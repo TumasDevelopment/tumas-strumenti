@@ -3,7 +3,7 @@ use std::{io::ErrorKind, sync::mpsc, thread, time::Duration};
 use anyhow::{Context, Result, anyhow, bail};
 use serde::Serialize;
 use zbus::{
-    DBusError, Error,
+    DBusError, Error, Message,
     blocking::{Proxy, connection::Builder, proxy::SignalIterator},
     zvariant::DynamicType,
 };
@@ -17,17 +17,31 @@ const NON_RAGGIUNGIBILE: &str =
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct EsitoOperazione {
+    id: u64,
     operazione: String,
     riuscita: bool,
     messaggio: String,
 }
 
+impl EsitoOperazione {
+    fn da_segnale(segnale: Message) -> Result<Self> {
+        let (id, operazione, riuscita, messaggio) =
+            segnale.body().deserialize().map_err(traduci_errore)?;
+        Ok(Self {
+            id,
+            operazione,
+            riuscita,
+            messaggio,
+        })
+    }
+}
+
 pub(crate) trait ClientTumasd {
     fn iscrivi_operazione_finita(&mut self) -> Result<()>;
-    fn aggiorna(&mut self) -> Result<()>;
-    fn torna_indietro(&mut self) -> Result<()>;
-    fn imposta_tema_avvio(&mut self, palette: &str, variante: &str) -> Result<()>;
-    fn attendi_operazione_finita(&mut self, operazione: &str) -> Result<EsitoOperazione>;
+    fn aggiorna(&mut self) -> Result<u64>;
+    fn torna_indietro(&mut self) -> Result<u64>;
+    fn imposta_tema_avvio(&mut self, palette: &str, variante: &str) -> Result<u64>;
+    fn attendi_operazione_finita(&mut self, id: u64, operazione: &str) -> Result<EsitoOperazione>;
 }
 
 pub(crate) fn esegui_aggiorna(client: &mut impl ClientTumasd) -> Result<&'static str> {
@@ -51,12 +65,12 @@ pub(crate) fn esegui_torna_indietro(client: &mut impl ClientTumasd) -> Result<&'
 pub(crate) fn esegui_operazione<C: ClientTumasd>(
     client: &mut C,
     operazione: &str,
-    chiama: impl FnOnce(&mut C) -> Result<()>,
+    chiama: impl FnOnce(&mut C) -> Result<u64>,
     successo: &'static str,
 ) -> Result<&'static str> {
     client.iscrivi_operazione_finita()?;
-    chiama(client)?;
-    let esito = client.attendi_operazione_finita(operazione)?;
+    let id = chiama(client)?;
+    let esito = client.attendi_operazione_finita(id, operazione)?;
     if !esito.riuscita {
         bail!("{}", esito.messaggio);
     }
@@ -69,7 +83,7 @@ pub(crate) struct ClientDbus {
 }
 
 impl ClientDbus {
-    fn chiama(&self, metodo: &str, argomenti: &(impl Serialize + DynamicType)) -> Result<()> {
+    fn chiama(&self, metodo: &str, argomenti: &(impl Serialize + DynamicType)) -> Result<u64> {
         let (proxy, _) = self
             .iscrizione
             .as_ref()
@@ -94,38 +108,29 @@ impl ClientTumasd for ClientDbus {
         Ok(())
     }
 
-    fn aggiorna(&mut self) -> Result<()> {
+    fn aggiorna(&mut self) -> Result<u64> {
         self.chiama("Aggiorna", &())
     }
 
-    fn torna_indietro(&mut self) -> Result<()> {
+    fn torna_indietro(&mut self) -> Result<u64> {
         self.chiama("TornaIndietro", &())
     }
 
-    fn imposta_tema_avvio(&mut self, palette: &str, variante: &str) -> Result<()> {
+    fn imposta_tema_avvio(&mut self, palette: &str, variante: &str) -> Result<u64> {
         self.chiama("ImpostaTemaAvvio", &(palette, variante))
     }
 
-    fn attendi_operazione_finita(&mut self, operazione: &str) -> Result<EsitoOperazione> {
-        let (proxy, mut segnali) = self
+    fn attendi_operazione_finita(&mut self, id: u64, _operazione: &str) -> Result<EsitoOperazione> {
+        let (proxy, segnali) = self
             .iscrizione
             .take()
             .context("Errore di tumasd: iscrizione al segnale mancante")?;
-        let operazione = operazione.to_owned();
         let (invia, ricevi) = mpsc::channel();
         thread::Builder::new()
             .spawn(move || {
-                let eventi = segnali.by_ref().map(|segnale| {
-                    let (operazione, riuscita, messaggio) =
-                        segnale.body().deserialize().map_err(traduci_errore)?;
-                    Ok(EsitoOperazione {
-                        operazione,
-                        riuscita,
-                        messaggio,
-                    })
-                });
-                let esito = scegli_esito(eventi, &operazione)
-                    .unwrap_or_else(|| Err(anyhow!(NON_RAGGIUNGIBILE)));
+                let eventi = segnali.map(EsitoOperazione::da_segnale);
+                let esito =
+                    scegli_esito(eventi, id).unwrap_or_else(|| Err(anyhow!(NON_RAGGIUNGIBILE)));
                 let _ = invia.send(esito);
             })
             .context("Errore di tumasd: impossibile avviare l'ascolto del segnale")?;
@@ -144,10 +149,10 @@ impl ClientTumasd for ClientDbus {
 
 fn scegli_esito(
     eventi: impl IntoIterator<Item = Result<EsitoOperazione>>,
-    operazione: &str,
+    id: u64,
 ) -> Option<Result<EsitoOperazione>> {
     eventi.into_iter().find(|esito| match esito {
-        Ok(esito) => esito.operazione == operazione,
+        Ok(esito) => esito.id == id,
         Err(_) => true,
     })
 }

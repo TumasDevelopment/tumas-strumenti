@@ -6,14 +6,18 @@ struct ClientFinto {
     chiamate: Vec<String>,
     errore_metodo: Option<Error>,
     esito: Option<Result<EsitoOperazione>>,
+    ultimo_id: u64,
 }
 
 impl ClientFinto {
-    fn registra_metodo(&mut self, chiamata: String) -> Result<()> {
+    fn registra_metodo(&mut self, chiamata: String) -> Result<u64> {
         self.chiamate.push(chiamata);
         match self.errore_metodo.take() {
             Some(errore) => Err(traduci_errore(errore)),
-            None => Ok(()),
+            None => {
+                self.ultimo_id += 1;
+                Ok(self.ultimo_id)
+            }
         }
     }
 }
@@ -24,28 +28,29 @@ impl ClientTumasd for ClientFinto {
         Ok(())
     }
 
-    fn aggiorna(&mut self) -> Result<()> {
+    fn aggiorna(&mut self) -> Result<u64> {
         self.registra_metodo("aggiorna".into())
     }
 
-    fn torna_indietro(&mut self) -> Result<()> {
+    fn torna_indietro(&mut self) -> Result<u64> {
         self.registra_metodo("torna_indietro".into())
     }
 
-    fn imposta_tema_avvio(&mut self, palette: &str, variante: &str) -> Result<()> {
+    fn imposta_tema_avvio(&mut self, palette: &str, variante: &str) -> Result<u64> {
         self.registra_metodo(format!("imposta_tema_avvio:{palette}:{variante}"))
     }
 
-    fn attendi_operazione_finita(&mut self, operazione: &str) -> Result<EsitoOperazione> {
-        self.chiamate.push(format!("attendi:{operazione}"));
+    fn attendi_operazione_finita(&mut self, id: u64, operazione: &str) -> Result<EsitoOperazione> {
+        self.chiamate.push(format!("attendi:{id}:{operazione}"));
         self.esito
             .take()
-            .unwrap_or_else(|| Ok(esito(operazione, true, "")))
+            .unwrap_or_else(|| Ok(esito(id, operazione, true, "")))
     }
 }
 
-fn esito(operazione: &str, riuscita: bool, messaggio: &str) -> EsitoOperazione {
+fn esito(id: u64, operazione: &str, riuscita: bool, messaggio: &str) -> EsitoOperazione {
     EsitoOperazione {
+        id,
         operazione: operazione.into(),
         riuscita,
         messaggio: messaggio.into(),
@@ -61,13 +66,16 @@ fn aggiorna_e_attende_il_segnale() {
     );
     assert_eq!(
         client.chiamate,
-        ["iscrivi", "aggiorna", "attendi:aggiornamento"]
+        ["iscrivi", "aggiorna", "attendi:1:aggiornamento"]
     );
 }
 
 #[test]
 fn torna_indietro_e_attende_il_segnale() {
-    let mut client = ClientFinto::default();
+    let mut client = ClientFinto {
+        ultimo_id: 1,
+        ..Default::default()
+    };
     assert_eq!(
         esegui_torna_indietro(&mut client).unwrap(),
         "Ritorno alla versione precedente preparato. Sarà attivo dal prossimo riavvio."
@@ -77,7 +85,7 @@ fn torna_indietro_e_attende_il_segnale() {
         [
             "iscrivi",
             "torna_indietro",
-            "attendi:ritorno alla versione precedente"
+            "attendi:2:ritorno alla versione precedente"
         ]
     );
 }
@@ -86,7 +94,10 @@ fn torna_indietro_e_attende_il_segnale() {
 fn imposta_tutte_le_palette_e_varianti_di_avvio() {
     for palette in ["tumas-it", "solarized", "tumas-net", "tumas-org"] {
         for variante in ["chiaro", "scuro"] {
-            let mut client = ClientFinto::default();
+            let mut client = ClientFinto {
+                ultimo_id: 2,
+                ..Default::default()
+            };
             assert_eq!(
                 esegui_tema_avvio(&mut client, palette, variante).unwrap(),
                 "Tema di avvio impostato. Sarà attivo dal prossimo riavvio."
@@ -96,7 +107,7 @@ fn imposta_tutte_le_palette_e_varianti_di_avvio() {
                 [
                     "iscrivi",
                     &format!("imposta_tema_avvio:{palette}:{variante}"),
-                    "attendi:tema di avvio"
+                    "attendi:3:tema di avvio"
                 ]
             );
         }
@@ -170,17 +181,19 @@ fn traduce_gli_errori_del_metodo_senza_attendere_il_segnale() {
 
 #[test]
 fn restituisce_il_messaggio_di_un_segnale_fallito() {
+    let messaggio =
+        "Aggiornamento non riuscito. Dettagli nel registro di sistema: journalctl -u tumasd.";
     let mut client = ClientFinto {
-        esito: Some(Ok(esito("aggiornamento", false, "Aggiornamento fallito."))),
+        esito: Some(Ok(esito(1, "aggiornamento", false, messaggio))),
         ..Default::default()
     };
     assert_eq!(
         esegui_aggiorna(&mut client).unwrap_err().to_string(),
-        "Aggiornamento fallito."
+        messaggio
     );
     assert_eq!(
         client.chiamate,
-        ["iscrivi", "aggiorna", "attendi:aggiornamento"]
+        ["iscrivi", "aggiorna", "attendi:1:aggiornamento"]
     );
 }
 
@@ -196,21 +209,40 @@ fn segnala_il_timeout_in_attesa_del_segnale() {
     );
     assert_eq!(
         client.chiamate,
-        ["iscrivi", "aggiorna", "attendi:aggiornamento"]
+        ["iscrivi", "aggiorna", "attendi:1:aggiornamento"]
     );
 }
 
 #[test]
 fn sceglie_solo_il_primo_esito_dell_operazione_attesa() {
-    let estraneo = esito("tema di avvio", true, "");
-    let primo = esito("aggiornamento", false, "Primo esito");
-    let secondo = esito("aggiornamento", true, "Secondo esito");
-    assert!(scegli_esito([Ok(esito("tema di avvio", true, ""))], "aggiornamento").is_none());
+    let estraneo = esito(1, "tema di avvio", true, "");
+    let stesso_nome = esito(2, "aggiornamento", true, "");
+    let primo = esito(3, "aggiornamento", false, "Primo esito");
+    let secondo = esito(3, "aggiornamento", true, "Secondo esito");
+    assert!(scegli_esito([Ok(esito(2, "aggiornamento", true, ""))], 3).is_none());
     assert_eq!(
-        scegli_esito([Ok(estraneo), Ok(primo), Ok(secondo)], "aggiornamento")
+        scegli_esito([Ok(estraneo), Ok(stesso_nome), Ok(primo), Ok(secondo)], 3)
             .unwrap()
             .unwrap(),
-        esito("aggiornamento", false, "Primo esito")
+        esito(3, "aggiornamento", false, "Primo esito")
+    );
+}
+
+#[test]
+fn ignora_il_segnale_dbus_con_id_diverso_e_accetta_quello_atteso() {
+    let eventi = [(4_u64, false, "Esito estraneo"), (5, true, "Esito atteso")].map(
+        |(id, riuscita, messaggio)| {
+            Message::signal(OGGETTO, NOME, "OperazioneFinita")
+                .unwrap()
+                .build(&(id, "aggiornamento", riuscita, messaggio))
+                .unwrap()
+        },
+    );
+    assert_eq!(
+        scegli_esito(eventi.into_iter().map(EsitoOperazione::da_segnale), 5)
+            .unwrap()
+            .unwrap(),
+        esito(5, "aggiornamento", true, "Esito atteso")
     );
 }
 

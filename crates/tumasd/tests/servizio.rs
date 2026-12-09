@@ -86,13 +86,13 @@ impl Scrittore for Finti {
     }
 }
 
-type Segnale = (String, bool, String);
+type Segnale = (u64, String, bool, String);
 
 struct Notifica(mpsc::Sender<Segnale>);
 
 impl Notificatore for Notifica {
-    fn operazione_finita(&self, operazione: &str, riuscita: bool, messaggio: &str) {
-        let segnale = (operazione.into(), riuscita, messaggio.into());
+    fn operazione_finita(&self, id: u64, operazione: &str, riuscita: bool, messaggio: &str) {
+        let segnale = (id, operazione.into(), riuscita, messaggio.into());
         self.0.send(segnale).unwrap();
     }
 }
@@ -121,7 +121,7 @@ fn verifica_in_attesa<'a>(
     mittente: &'a str,
 ) -> (
     mpsc::Sender<EsitoPolkit>,
-    Pin<Box<impl Future<Output = Result<(), Errore>> + 'a>>,
+    Pin<Box<impl Future<Output = Result<u64, Errore>> + 'a>>,
 ) {
     let (sblocca, attesa) = mpsc::channel();
     finti.0.lock().unwrap().attese_auth.push_back(attesa);
@@ -138,10 +138,13 @@ fn comando(programma: Programma, args: &[&str]) -> Evento {
     Evento::Comando(programma, args.iter().map(|arg| (*arg).into()).collect())
 }
 
-fn successo(servizio: &Servizio<Finti>, rx: &mpsc::Receiver<Segnale>, nome: &str) {
-    let (operazione, riuscita, messaggio) = rx.recv_timeout(ATTESA).unwrap();
-    assert_eq!((operazione.as_str(), riuscita), (nome, true));
-    assert!(messaggio.contains("prossimo riavvio"));
+fn successo(servizio: &Servizio<Finti>, rx: &mpsc::Receiver<Segnale>, id: u64, nome: &str) {
+    let (id_segnale, operazione, riuscita, messaggio) = rx.recv_timeout(ATTESA).unwrap();
+    assert_eq!(
+        (id_segnale, operazione.as_str(), riuscita),
+        (id, nome, true)
+    );
+    assert_eq!(messaggio, "La modifica sarà attiva dal prossimo riavvio.");
     assert_eq!(servizio.operazione_in_corso(), "");
 }
 
@@ -151,7 +154,7 @@ fn aggiornamento_e_ritorno_con_una_sola_operazione_alla_volta() {
     let (sblocca, blocco) = mpsc::channel();
     finti.0.lock().unwrap().blocco = Some(blocco);
     assert_eq!(servizio.operazione_in_corso(), "");
-    chiama(servizio.aggiorna(MITTENTE)).unwrap();
+    let id_aggiornamento = chiama(servizio.aggiorna(MITTENTE)).unwrap();
     assert_eq!(servizio.operazione_in_corso(), "aggiornamento");
     let invalida = chiama(servizio.imposta_tema_avvio(MITTENTE, "solarized", "auto"));
     assert!(matches!(invalida, Err(Errore::ArgomentiNonValidi(_))));
@@ -160,13 +163,29 @@ fn aggiornamento_e_ritorno_con_una_sola_operazione_alla_volta() {
     };
     assert_eq!(msg, "Operazione già in corso: aggiornamento.");
     sblocca.send(()).unwrap();
-    successo(&servizio, &rx, "aggiornamento");
+    successo(&servizio, &rx, id_aggiornamento, "aggiornamento");
     let upgrade = comando(Programma::Bootc, &["upgrade"]);
     assert_eq!(finti.eventi(), [autorizzazione("aggiorna"), upgrade]);
-    chiama(servizio.torna_indietro(MITTENTE)).unwrap();
-    successo(&servizio, &rx, "ritorno alla versione precedente");
+    let id_ritorno = chiama(servizio.torna_indietro(MITTENTE)).unwrap();
+    assert_eq!(id_ritorno, id_aggiornamento + 1);
+    successo(
+        &servizio,
+        &rx,
+        id_ritorno,
+        "ritorno alla versione precedente",
+    );
     let rollback = comando(Programma::Bootc, &["rollback"]);
     assert_eq!(finti.eventi(), [autorizzazione("torna-indietro"), rollback]);
+}
+
+#[test]
+fn operazioni_accettate_hanno_id_crescenti_riportati_nei_segnali() {
+    let (servizio, _, rx) = prepara();
+    let primo = chiama(servizio.aggiorna(MITTENTE)).unwrap();
+    successo(&servizio, &rx, primo, "aggiornamento");
+    let secondo = chiama(servizio.aggiorna(MITTENTE)).unwrap();
+    successo(&servizio, &rx, secondo, "aggiornamento");
+    assert_eq!((primo, secondo), (1, 2));
 }
 
 #[test]
@@ -182,8 +201,8 @@ fn tutte_le_palette_e_varianti() {
             ("chiaro", "images", chiaro),
             ("scuro", "images_dark", scuro),
         ] {
-            chiama(servizio.imposta_tema_avvio(MITTENTE, palette, variante)).unwrap();
-            successo(&servizio, &rx, "tema di avvio");
+            let id = chiama(servizio.imposta_tema_avvio(MITTENTE, palette, variante)).unwrap();
+            successo(&servizio, &rx, id, "tema di avvio");
             let uri = format!(
                 "file:///usr/share/wallpapers/{cartella}/contents/{immagini}/3840x2160.png"
             );
@@ -235,8 +254,9 @@ fn rifiuti_e_errore_polkit_lasciano_lo_stato_libero() {
         assert_eq!(finti.eventi(), [autorizzazione("tema-avvio")]);
     }
     assert!(rx.try_recv().is_err());
-    chiama(servizio.aggiorna(MITTENTE)).unwrap();
-    successo(&servizio, &rx, "aggiornamento");
+    let id = chiama(servizio.aggiorna(MITTENTE)).unwrap();
+    assert_eq!(id, 1);
+    successo(&servizio, &rx, id, "aggiornamento");
 }
 
 #[test]
@@ -248,7 +268,8 @@ fn verifica_lenta_non_blocca_un_altro_mittente_autorizzato() {
     let (sblocca, blocco) = mpsc::channel();
     finti.0.lock().unwrap().blocco = Some(blocco);
     let altro_mittente = ":1.43";
-    chiama(servizio.aggiorna(altro_mittente)).unwrap();
+    let id = chiama(servizio.aggiorna(altro_mittente)).unwrap();
+    assert_eq!(id, 1);
     assert_eq!(servizio.operazione_in_corso(), "aggiornamento");
 
     rispondi.send(Ok(true)).unwrap();
@@ -257,7 +278,7 @@ fn verifica_lenta_non_blocca_un_altro_mittente_autorizzato() {
         Err(Errore::OperazioneInCorso(msg)) if msg == "Operazione già in corso: aggiornamento."
     ));
     sblocca.send(()).unwrap();
-    successo(&servizio, &rx, "aggiornamento");
+    successo(&servizio, &rx, id, "aggiornamento");
     assert_eq!(
         finti.eventi(),
         [
@@ -344,11 +365,16 @@ fn diniego_ed_errore_restituiscono_i_posti_in_attesa() {
 fn errore_del_comando_notificato_con_file_gia_scritto() {
     let (servizio, finti, rx) = prepara();
     finti.0.lock().unwrap().comando_fallisce = true;
-    chiama(servizio.imposta_tema_avvio(MITTENTE, "tumas-it", "chiaro")).unwrap();
-    let (operazione, riuscita, messaggio) = rx.recv_timeout(ATTESA).unwrap();
-    assert_eq!((operazione.as_str(), riuscita), ("tema di avvio", false));
-    assert!(messaggio.contains("resta modificato"));
-    assert!(messaggio.contains("comando di prova fallito"));
+    let id = chiama(servizio.imposta_tema_avvio(MITTENTE, "tumas-it", "chiaro")).unwrap();
+    let (id_segnale, operazione, riuscita, messaggio) = rx.recv_timeout(ATTESA).unwrap();
+    assert_eq!(
+        (id_segnale, operazione.as_str(), riuscita),
+        (id, "tema di avvio", false)
+    );
+    assert_eq!(
+        messaggio,
+        "Impostazione del tema di avvio non riuscita. Dettagli nel registro di sistema: journalctl -u tumasd."
+    );
     assert_eq!(servizio.operazione_in_corso(), "");
     let eventi = finti.eventi();
     assert!(matches!(eventi[1], Evento::Scrive(..)));

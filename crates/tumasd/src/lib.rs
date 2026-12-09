@@ -2,6 +2,7 @@ mod operazioni;
 
 use std::collections::HashSet;
 use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -34,7 +35,7 @@ pub trait Scrittore: Send + Sync {
 }
 
 pub trait Notificatore: Send + Sync {
-    fn operazione_finita(&self, operazione: &str, riuscita: bool, messaggio: &str);
+    fn operazione_finita(&self, id: u64, operazione: &str, riuscita: bool, messaggio: &str);
 }
 
 pub struct Servizio<A> {
@@ -44,6 +45,7 @@ pub struct Servizio<A> {
     notificatore: Arc<dyn Notificatore>,
     stato: Arc<Mutex<Option<&'static str>>>,
     verifiche_in_attesa: Mutex<HashSet<String>>,
+    prossimo_id: AtomicU64,
 }
 
 impl<A: Autorizzatore> Servizio<A> {
@@ -60,6 +62,7 @@ impl<A: Autorizzatore> Servizio<A> {
             notificatore: Arc::new(notificatore),
             stato: Arc::default(),
             verifiche_in_attesa: Mutex::default(),
+            prossimo_id: AtomicU64::new(1),
         }
     }
 
@@ -67,11 +70,11 @@ impl<A: Autorizzatore> Servizio<A> {
         self.stato.lock().unwrap().unwrap_or_default()
     }
 
-    pub async fn aggiorna(&self, chiamante: &str) -> Result<(), Errore> {
+    pub async fn aggiorna(&self, chiamante: &str) -> Result<u64, Errore> {
         self.avvia(Operazione::Aggiorna, chiamante).await
     }
 
-    pub async fn torna_indietro(&self, chiamante: &str) -> Result<(), Errore> {
+    pub async fn torna_indietro(&self, chiamante: &str) -> Result<u64, Errore> {
         self.avvia(Operazione::TornaIndietro, chiamante).await
     }
 
@@ -80,13 +83,13 @@ impl<A: Autorizzatore> Servizio<A> {
         chiamante: &str,
         palette: &str,
         variante: &str,
-    ) -> Result<(), Errore> {
+    ) -> Result<u64, Errore> {
         let tema = Tema::valida(palette, variante)?;
         self.avvia(Operazione::ImpostaTemaAvvio(tema), chiamante)
             .await
     }
 
-    async fn avvia(&self, operazione: Operazione, chiamante: &str) -> Result<(), Errore> {
+    async fn avvia(&self, operazione: Operazione, chiamante: &str) -> Result<u64, Errore> {
         let (nome, azione) = operazione.identita();
         let corrente = *self.stato.lock().unwrap();
         Prenotazione::verifica_libera(corrente)?;
@@ -105,25 +108,42 @@ impl<A: Autorizzatore> Servizio<A> {
         }
 
         let prenotazione = Prenotazione::prendi(&self.stato, nome)?;
+        let id = self
+            .prossimo_id
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .map_err(|_| {
+                Errore::OperazioneFallita("Identificativi delle operazioni esauriti.".into())
+            })?;
         let esecutore = Arc::clone(&self.esecutore);
         let scrittore = Arc::clone(&self.scrittore);
         let notificatore = Arc::clone(&self.notificatore);
         thread::Builder::new()
             .spawn(move || {
+                let messaggio_errore = match &operazione {
+                    Operazione::Aggiorna => "Aggiornamento non riuscito.",
+                    Operazione::TornaIndietro => "Ritorno alla versione precedente non riuscito.",
+                    Operazione::ImpostaTemaAvvio(_) => "Impostazione del tema di avvio non riuscita.",
+                };
                 let risultato = operazione.esegui(esecutore.as_ref(), scrittore.as_ref());
                 let (riuscita, messaggio) = match risultato {
                     Ok(()) => (true, "La modifica sarà attiva dal prossimo riavvio.".into()),
-                    Err(errore) => (false, format!("{errore:#}")),
+                    Err(errore) => {
+                        eprintln!("Operazione {id} ({nome}) non riuscita: {errore:#}");
+                        (
+                            false,
+                            format!("{messaggio_errore} Dettagli nel registro di sistema: journalctl -u tumasd."),
+                        )
+                    }
                 };
                 drop(prenotazione);
-                notificatore.operazione_finita(nome, riuscita, &messaggio);
+                notificatore.operazione_finita(id, nome, riuscita, &messaggio);
             })
             .map_err(|errore| {
                 Errore::OperazioneFallita(format!(
                     "Impossibile avviare il thread dell'operazione: {errore}."
                 ))
             })?;
-        Ok(())
+        Ok(id)
     }
 }
 

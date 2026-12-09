@@ -40,10 +40,10 @@ impl Autorizzatore for Bus {
 }
 
 impl Notificatore for Bus {
-    fn operazione_finita(&self, operazione: &str, riuscita: bool, messaggio: &str) {
+    fn operazione_finita(&self, id: u64, operazione: &str, riuscita: bool, messaggio: &str) {
         let invia = || -> anyhow::Result<()> {
             let connessione = self.0.upgrade().context("Connessione D-Bus chiusa")?;
-            let esito = (operazione, riuscita, messaggio);
+            let esito = (id, operazione, riuscita, messaggio);
             connessione.emit_signal(None::<&str>, OGGETTO, NOME, "OperazioneFinita", &esito)?;
             Ok(())
         };
@@ -62,12 +62,12 @@ fn mittente<'a>(header: &'a Header<'_>) -> &'a str {
 #[zbus::interface(name = "net.tumas.Tumasd1")]
 impl Interfaccia {
     #[zbus(name = "Aggiorna")]
-    async fn aggiorna(&self, #[zbus(header)] header: Header<'_>) -> Result<(), Errore> {
+    async fn aggiorna(&self, #[zbus(header)] header: Header<'_>) -> Result<u64, Errore> {
         self.0.aggiorna(mittente(&header)).await
     }
 
     #[zbus(name = "TornaIndietro")]
-    async fn torna_indietro(&self, #[zbus(header)] header: Header<'_>) -> Result<(), Errore> {
+    async fn torna_indietro(&self, #[zbus(header)] header: Header<'_>) -> Result<u64, Errore> {
         self.0.torna_indietro(mittente(&header)).await
     }
 
@@ -77,7 +77,7 @@ impl Interfaccia {
         palette: &str,
         variante: &str,
         #[zbus(header)] header: Header<'_>,
-    ) -> Result<(), Errore> {
+    ) -> Result<u64, Errore> {
         self.0
             .imposta_tema_avvio(mittente(&header), palette, variante)
             .await
@@ -91,6 +91,7 @@ impl Interfaccia {
     #[zbus(signal, name = "OperazioneFinita")]
     async fn operazione_finita(
         emettitore: &SignalEmitter<'_>,
+        id: u64,
         operazione: &str,
         riuscita: bool,
         messaggio: &str,
