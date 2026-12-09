@@ -1,0 +1,140 @@
+use std::fs::{self, OpenOptions, Permissions};
+use std::io::{self, Write};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use anyhow::Context;
+
+use crate::{Errore, Esecutore, Scrittore};
+
+pub const PERCORSO_TEMA: &str = "/etc/plasmalogin.conf.d/50-tumas-palette.conf";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Programma {
+    Bootc,
+    RpmOstree,
+}
+
+impl Programma {
+    pub fn percorso(self) -> &'static str {
+        match self {
+            Self::Bootc => "/usr/bin/bootc",
+            Self::RpmOstree => "/usr/bin/rpm-ostree",
+        }
+    }
+}
+
+pub(crate) enum Operazione {
+    Aggiorna,
+    TornaIndietro,
+    ImpostaTemaAvvio(Tema),
+}
+
+impl Operazione {
+    pub(crate) fn identita(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::Aggiorna => ("aggiornamento", "net.tumas.tumasd.aggiorna"),
+            Self::TornaIndietro => (
+                "ritorno alla versione precedente",
+                "net.tumas.tumasd.torna-indietro",
+            ),
+            Self::ImpostaTemaAvvio(_) => ("tema di avvio", "net.tumas.tumasd.tema-avvio"),
+        }
+    }
+
+    pub(crate) fn esegui(
+        self,
+        esecutore: &dyn Esecutore,
+        scrittore: &dyn Scrittore,
+    ) -> anyhow::Result<()> {
+        match self {
+            Self::Aggiorna => esecutore
+                .esegui(Programma::Bootc, &["upgrade"])
+                .context("Aggiornamento fallito"),
+            Self::TornaIndietro => esecutore
+                .esegui(Programma::Bootc, &["rollback"])
+                .context("Ritorno alla versione precedente fallito"),
+            Self::ImpostaTemaAvvio(tema) => tema.applica(esecutore, scrittore),
+        }
+    }
+}
+
+pub(crate) struct Tema {
+    cartella: &'static str,
+    immagini: &'static str,
+    plymouth: &'static str,
+}
+
+impl Tema {
+    pub(crate) fn valida(palette: &str, variante: &str) -> Result<Self, Errore> {
+        let (chiaro, scuro, cartella) = match palette {
+            "tumas-it" => ("tumas-it", "tumas-it", "TumasIT"),
+            "solarized" => ("solarized-chiaro", "solarized", "Solarized"),
+            "tumas-net" => ("tumas-net", "tumas-net", "TumasDevelopment"),
+            "tumas-org" => ("tumas-org", "tumas-org", "TumasFoundation"),
+            _ => return Err(Errore::ArgomentiNonValidi("Palette non valida.".into())),
+        };
+        let (immagini, plymouth) = match variante {
+            "chiaro" => ("images", chiaro),
+            "scuro" => ("images_dark", scuro),
+            _ => return Err(Errore::ArgomentiNonValidi("Variante non valida.".into())),
+        };
+        Ok(Self {
+            cartella,
+            immagini,
+            plymouth,
+        })
+    }
+
+    fn applica(self, esecutore: &dyn Esecutore, scrittore: &dyn Scrittore) -> anyhow::Result<()> {
+        let uri = format!(
+            "file:///usr/share/wallpapers/{}/contents/{}/3840x2160.png",
+            self.cartella, self.immagini
+        );
+        let contenuto = format!(
+            "[Greeter]\nWallpaperPlugin=org.kde.image\n\n[Greeter][Wallpaper][org.kde.image][General]\nImage={uri}\nPreviewImage={uri}\n"
+        );
+        scrittore
+            .scrivi(PERCORSO_TEMA, &contenuto, 0o644)
+            .context("Impossibile scrivere la configurazione della schermata di accesso")?;
+        esecutore.esegui(Programma::RpmOstree, &[
+            "kargs",
+            "--delete-if-present=plymouth.splash=tumas-it",
+            "--delete-if-present=plymouth.splash=solarized",
+            "--delete-if-present=plymouth.splash=solarized-chiaro",
+            "--delete-if-present=plymouth.splash=tumas-net",
+            "--delete-if-present=plymouth.splash=tumas-org",
+            &format!("--append=plymouth.splash={}", self.plymouth),
+        ]).context("Impossibile aggiornare il tema Plymouth. Il file della schermata di accesso resta modificato")
+    }
+}
+
+pub fn scrivi_atomicamente(destinazione: &Path, contenuto: &str, modo: u32) -> io::Result<()> {
+    static CONTATORE: AtomicU64 = AtomicU64::new(0);
+    let cartella = destinazione.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let (temporaneo, mut file) = loop {
+        let numero = CONTATORE.fetch_add(1, Ordering::Relaxed);
+        let percorso = cartella.join(format!(".tumasd.{}.{numero}", std::process::id()));
+        let mut opzioni = OpenOptions::new();
+        opzioni.create_new(true).write(true).mode(0o600);
+        match opzioni.open(&percorso) {
+            Ok(file) => break (percorso, file),
+            Err(errore) if errore.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(errore) => return Err(errore),
+        }
+    };
+
+    let risultato = (|| {
+        file.write_all(contenuto.as_bytes())?;
+        file.sync_all()?;
+        file.set_permissions(Permissions::from_mode(modo))?;
+        fs::rename(&temporaneo, destinazione)
+    })();
+    if risultato.is_err()
+        && let Err(errore) = fs::remove_file(temporaneo)
+    {
+        eprintln!("Impossibile rimuovere il file temporaneo: {errore}");
+    }
+    risultato
+}

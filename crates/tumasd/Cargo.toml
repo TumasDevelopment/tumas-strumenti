@@ -1,0 +1,10 @@
+[package]
+name = "tumasd"
+version = "0.3.2"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[dependencies]
+anyhow = "1"
+zbus = "5"
