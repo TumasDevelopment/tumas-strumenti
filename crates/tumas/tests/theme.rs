@@ -254,10 +254,20 @@ fn si_ferma_al_primo_comando_fallito() {
     let nome = percorso.display();
     assert_eq!(
         errore,
-        format!("Il comando {nome} e fallito con codice 42.\n")
+        format!("Il comando {nome} è fallito con codice 42.\n")
     );
     assert_eq!(
         prova.chiamate(),
         format!("apply -a org.tumas.tumasit.desktop\n{KDE} AutomaticLookAndFeel false\n")
     );
+}
+
+#[test]
+fn segnala_comando_interrotto() {
+    let prova = Prova::nuova("interrotto");
+    prova.script("apply", "kill -TERM $$");
+    let errore = verifica_errore(prova.esegui(&["set", "tumas-it", "chiaro"], None));
+    let percorso = prova.0.join("apply");
+    let nome = percorso.display();
+    assert_eq!(errore, format!("Il comando {nome} è stato interrotto.\n"));
 }

@@ -163,6 +163,73 @@ fn mostra_rollback_con_nome_sistema_e_checksum_corto() {
 }
 
 #[test]
+fn preferisce_i_digest_delle_immagini() {
+    let prova = Prova::nuova("digest");
+    let file = "stato-digest.json";
+    verifica_uscita(
+        prova.da_file(file, &[]),
+        &testo_atteso(
+            IMMAGINE,
+            "1234567890ab",
+            "45.2 (fedcba987654)",
+            "non disponibile",
+        ),
+    );
+    verifica_uscita(
+        prova.da_file(file, &["--json"]),
+        &format!(
+            r#"{{
+  "avviata": {{
+    "immagine": "{IMMAGINE}",
+    "versione": "45.1",
+    "digest": "1234567890ab"
+  }},
+  "aggiornamento": {{
+    "versione": "45.2",
+    "digest": "fedcba987654"
+  }},
+  "rollback": false
+}}
+"#
+        ),
+    );
+}
+
+#[test]
+fn mostra_versioni_sconosciute() {
+    let prova = Prova::nuova("senza-versione");
+    let file = "stato-senza-versione.json";
+    verifica_uscita(
+        prova.da_file(file, &[]),
+        &format!(
+            "Immagine avviata: {IMMAGINE}\n\
+             Versione: sconosciuta\n\
+             Digest: 0123456789ab\n\
+             Aggiornamento pronto per il prossimo avvio: sconosciuta (abcdef012345)\n\
+             Ritorno alla versione precedente: non disponibile\n"
+        ),
+    );
+    verifica_uscita(
+        prova.da_file(file, &["--json"]),
+        &format!(
+            r#"{{
+  "avviata": {{
+    "immagine": "{IMMAGINE}",
+    "versione": "sconosciuta",
+    "digest": "0123456789ab"
+  }},
+  "aggiornamento": {{
+    "versione": "sconosciuta",
+    "digest": "abcdef012345"
+  }},
+  "rollback": false
+}}
+"#
+        ),
+    );
+}
+
+#[test]
 fn segnala_comando_mancante() {
     let prova = Prova::nuova("comando-mancante");
     let errore = verifica_errore(prova.esegui(None, "stato-base.json", &[]));
@@ -177,7 +244,7 @@ fn segnala_uscita_non_riuscita() {
         "stato-base.json",
         &[],
     ));
-    assert_eq!(errore, "rpm-ostree status e fallito: errore finto\n");
+    assert_eq!(errore, "rpm-ostree status è fallito: errore finto\n");
 }
 
 #[test]

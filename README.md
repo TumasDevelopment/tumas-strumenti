@@ -26,7 +26,7 @@ tumas stato --json
 ```
 
 In sola lettura, esegue `rpm-ostree status --json` e mostra l'immagine avviata,
-la versione, il digest breve (i primi 12 caratteri del checksum), l'eventuale
+la versione, il digest breve (i primi 12 caratteri del digest dell'immagine dopo `sha256:`, o del `checksum` se il digest manca), l'eventuale
 aggiornamento preparato per il prossimo avvio e la disponibilità del ritorno alla
 versione precedente. L'opzione `--json` stampa lo stesso riepilogo in formato JSON.
 Per i test, `TUMAS_RPM_OSTREE` può indicare un eseguibile alternativo.

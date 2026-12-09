@@ -13,8 +13,11 @@ struct Deployment {
     booted: bool,
     #[serde(default)]
     staged: bool,
-    version: String,
+    #[serde(default)]
+    version: Option<String>,
     checksum: String,
+    #[serde(rename = "container-image-reference-digest", default)]
+    digest_immagine: Option<String>,
     #[serde(rename = "container-image-reference")]
     immagine: Option<String>,
     osname: String,
@@ -22,7 +25,13 @@ struct Deployment {
 
 impl Deployment {
     fn digest_breve(&self) -> String {
-        self.checksum.chars().take(12).collect()
+        let digest = self
+            .digest_immagine
+            .as_deref()
+            .map_or(self.checksum.as_str(), |digest| {
+                digest.strip_prefix("sha256:").unwrap_or(digest)
+            });
+        digest.chars().take(12).collect()
     }
 }
 
@@ -61,7 +70,7 @@ pub(super) fn mostra(json: bool) -> Result<()> {
         })?;
     if !output.status.success() {
         bail!(
-            "rpm-ostree status e fallito: {}",
+            "rpm-ostree status è fallito: {}",
             String::from_utf8_lossy(&output.stderr).trim_end()
         );
     }
@@ -75,14 +84,14 @@ pub(super) fn mostra(json: bool) -> Result<()> {
     let riepilogo = Riepilogo {
         avviata: ImmagineAvviata {
             immagine: avviata.immagine.as_deref().unwrap_or(&avviata.osname),
-            versione: &avviata.version,
+            versione: avviata.version.as_deref().unwrap_or("sconosciuta"),
             digest: avviata.digest_breve(),
         },
         aggiornamento: deployments
             .iter()
             .find(|deployment| deployment.staged)
             .map(|deployment| Aggiornamento {
-                versione: &deployment.version,
+                versione: deployment.version.as_deref().unwrap_or("sconosciuta"),
                 digest: deployment.digest_breve(),
             }),
         rollback: deployments

@@ -162,7 +162,7 @@ fn esegui_comando(comando: &mut Command) -> Result<()> {
         risultato.map_err(|errore| anyhow::anyhow!("Impossibile eseguire {nome}: {errore}"))?;
     match output.status.code() {
         Some(0) => Ok(()),
-        Some(codice) => bail!("Il comando {nome} e fallito con codice {codice}."),
-        None => bail!("Il comando {nome} e stato interrotto."),
+        Some(codice) => bail!("Il comando {nome} è fallito con codice {codice}."),
+        None => bail!("Il comando {nome} è stato interrotto."),
     }
 }

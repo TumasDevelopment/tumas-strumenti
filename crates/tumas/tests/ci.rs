@@ -45,10 +45,18 @@ fn workflow_ci_su_main() {
             "- run: cargo fmt --check",
             "- run: cargo clippy --all-targets -- -D warnings",
             "- run: cargo test --locked",
-            "- run: cargo install cargo-deny --locked",
             "- run: cargo deny check",
         ],
     );
+    let mut installazioni = workflow
+        .lines()
+        .map(str::trim)
+        .filter(|riga| riga.starts_with("- run: cargo install cargo-deny"));
+    let versione = installazioni
+        .next()
+        .and_then(|riga| riga.strip_prefix("- run: cargo install cargo-deny --locked --version "));
+    assert!(versione.is_some_and(|versione| !versione.is_empty()));
+    assert!(installazioni.next().is_none());
     let workflow = workflow.to_ascii_lowercase();
     for vietato in [
         "continue-on-error",
