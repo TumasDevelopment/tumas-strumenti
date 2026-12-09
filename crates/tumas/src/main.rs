@@ -3,6 +3,7 @@ use std::{env, fs, path::PathBuf, process::ExitCode};
 use anyhow::{Context, Result, bail};
 use clap::{Arg, ArgAction, CommandFactory, Parser, Subcommand, error::ErrorKind};
 
+mod app;
 mod stato;
 mod theme;
 mod tumasd;
@@ -58,17 +59,62 @@ enum Comando {
         #[command(subcommand)]
         comando: theme::Comando,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas install ID [--si]"
+    )]
+    /// Installa un'applicazione da Flathub
+    Install {
+        #[arg(hide = true, allow_hyphen_values = true)]
+        id: Option<String>,
+        /// Non chiede conferma a flatpak
+        #[arg(long, help_heading = "Opzioni")]
+        si: bool,
+    },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas remove ID [--si]"
+    )]
+    /// Rimuove un'applicazione installata
+    Remove {
+        #[arg(hide = true, allow_hyphen_values = true)]
+        id: Option<String>,
+        /// Non chiede conferma a flatpak
+        #[arg(long, help_heading = "Opzioni")]
+        si: bool,
+    },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas list"
+    )]
+    /// Elenca le applicazioni installate
+    List,
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas search TESTO"
+    )]
+    /// Cerca applicazioni su Flathub
+    Search {
+        #[arg(hide = true, allow_hyphen_values = true)]
+        testo: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
-    if let Err(errore) = esegui() {
-        eprintln!("{errore}");
-        return ExitCode::FAILURE;
+    match esegui() {
+        Ok(codice) => codice,
+        Err(errore) => {
+            eprintln!("{errore}");
+            ExitCode::FAILURE
+        }
     }
-    ExitCode::SUCCESS
 }
 
-fn esegui() -> Result<()> {
+fn esegui() -> Result<ExitCode> {
     match Cli::try_parse().map(|cli| cli.comando) {
         Ok(Some(Comando::Versione)) => mostra_versione(),
         Ok(Some(Comando::Stato { json })) => stato::mostra(json),
@@ -79,6 +125,16 @@ fn esegui() -> Result<()> {
             &mut tumasd::ClientDbus::default(),
         )),
         Ok(Some(Comando::Theme { comando })) => comando.esegui(),
+        Ok(Some(Comando::Install { id, si })) => {
+            return app::installa(&id.context("Uso: tumas install ID [--si]")?, si);
+        }
+        Ok(Some(Comando::Remove { id, si })) => {
+            return app::rimuovi(&id.context("Uso: tumas remove ID [--si]")?, si);
+        }
+        Ok(Some(Comando::List)) => return app::elenca(),
+        Ok(Some(Comando::Search { testo })) => {
+            return app::cerca(&testo.context("Uso: tumas search TESTO")?);
+        }
         Ok(None) => Cli::command()
             .print_help()
             .context("Impossibile mostrare l’aiuto"),
@@ -86,7 +142,8 @@ fn esegui() -> Result<()> {
             errore.print().context("Impossibile mostrare l’aiuto")
         }
         Err(_) => bail!("Argomenti non validi. Usa «tumas --help» per vedere l’aiuto."),
-    }
+    }?;
+    Ok(ExitCode::SUCCESS)
 }
 
 fn stampa_esito(esito: Result<&str>) -> Result<()> {

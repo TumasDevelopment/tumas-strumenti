@@ -59,12 +59,54 @@ fn mostra_lo_stesso_aiuto_in_italiano() {
     assert!(aiuto.contains("Uso: tumas [COMANDO]"));
     assert!(aiuto.contains("Comandi:\n  versione"));
     assert!(aiuto.contains("Opzioni:\n  -h, --help  Mostra questo aiuto"));
-    for comando in ["update", "rollback", "theme"] {
+    for comando in [
+        "update", "rollback", "theme", "install", "remove", "list", "search",
+    ] {
         assert!(
             aiuto
                 .lines()
                 .any(|riga| riga.split_whitespace().next() == Some(comando))
         );
+    }
+}
+
+#[test]
+fn mostra_aiuto_dei_comandi_flatpak() {
+    for (comando, uso, descrizione) in [
+        (
+            "install",
+            "Uso: tumas install ID [--si]",
+            "Installa un'applicazione da Flathub",
+        ),
+        (
+            "remove",
+            "Uso: tumas remove ID [--si]",
+            "Rimuove un'applicazione installata",
+        ),
+        (
+            "list",
+            "Uso: tumas list",
+            "Elenca le applicazioni installate",
+        ),
+        (
+            "search",
+            "Uso: tumas search TESTO",
+            "Cerca applicazioni su Flathub",
+        ),
+    ] {
+        let output = tumas().args([comando, "-h"]).output().unwrap();
+        assert!(output.status.success(), "{comando}: {output:?}");
+        assert!(output.stderr.is_empty(), "{comando}: {output:?}");
+        let aiuto = String::from_utf8(output.stdout).unwrap();
+        assert!(aiuto.lines().any(|riga| riga == uso), "{aiuto}");
+        assert!(aiuto.contains(descrizione), "{aiuto}");
+        if matches!(comando, "install" | "remove") {
+            let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
+            assert!(opzioni.lines().any(|riga| {
+                riga.trim_start().starts_with("--si")
+                    && riga.contains("Non chiede conferma a flatpak")
+            }));
+        }
     }
 }
 
