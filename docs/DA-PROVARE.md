@@ -108,15 +108,7 @@ versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`
    Il comando deve dire che l'aggiornamento sarà attivo dal prossimo riavvio.
    Lo stato deve mostrare l'aggiornamento pronto per il prossimo avvio.
 
-3. Prima di impostare il tema di avvio, verifica che esista la cartella in cui
-   `tumasd` scrive `50-tumas-palette.conf`. Se manca, riportalo nell'esito
-   della prova.
-
-   ```sh
-   ls -ld /etc/plasmalogin.conf.d
-   ```
-
-   Imposta il tema di avvio Solarized scuro. Polkit deve chiedere di nuovo la
+3. Imposta il tema di avvio Solarized scuro. Polkit deve chiedere di nuovo la
    password perché il tema di avvio usa un'altra azione. Inseriscila e verifica
    che il comando confermi il successo.
 
@@ -274,3 +266,13 @@ che i messaggi su standard error contengano rispettivamente
 `Palette sconosciuta: sconosciuta` e `Variante sconosciuta: auto`. Il comando
 controlla questi argomenti prima di contattare `tumasd`, quindi polkit non deve
 chiedere la password.
+
+## Verificato
+
+Verificato il 09/12/2026 in una costruzione di prova dell'immagine.
+La cartella `/etc/plasmalogin.conf.d` esiste e `tumasd` vi scrive
+`50-tumas-palette.conf`.
+
+```sh
+ls -ld /etc/plasmalogin.conf.d
+```

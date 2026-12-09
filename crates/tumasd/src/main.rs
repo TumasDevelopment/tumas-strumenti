@@ -121,6 +121,23 @@ impl Esecutore for Sistema {
     }
 }
 
+fn formatta_durata(durata: Duration) -> String {
+    let secondi_totali = durata.as_secs();
+    let minuti = secondi_totali / 60;
+    let secondi = secondi_totali % 60;
+    let testo_minuti = match minuti {
+        0 => return "meno di un minuto".into(),
+        1 => "1 minuto".into(),
+        _ => format!("{minuti} minuti"),
+    };
+
+    match secondi {
+        0 => testo_minuti,
+        1 => format!("{testo_minuti} e 1 secondo"),
+        _ => format!("{testo_minuti} e {secondi} secondi"),
+    }
+}
+
 fn attendi_figlio(
     figlio: &mut Child,
     percorso: &str,
@@ -144,8 +161,8 @@ fn attendi_figlio(
                 .wait()
                 .with_context(|| format!("Impossibile raccogliere {percorso} dopo la scadenza"))?;
             bail!(
-                "Il comando {percorso} ha superato il tempo massimo di {} secondi ed è stato terminato.",
-                tempo_massimo.as_secs_f64()
+                "Il comando {percorso} ha superato il tempo massimo di {} ed è stato terminato.",
+                formatta_durata(tempo_massimo)
             );
         }
         thread::sleep(rimanente.min(Duration::from_millis(100)));
@@ -189,6 +206,21 @@ mod prove {
     use super::*;
 
     #[test]
+    fn formatta_la_durata_in_minuti() {
+        for (durata, testo_atteso) in [
+            (Duration::from_secs(45 * 60), "45 minuti"),
+            (Duration::from_secs(10 * 60), "10 minuti"),
+            (Duration::from_secs(60), "1 minuto"),
+            (Duration::from_secs(61), "1 minuto e 1 secondo"),
+            (Duration::from_secs(90), "1 minuto e 30 secondi"),
+            (Duration::from_millis(100), "meno di un minuto"),
+            (Duration::ZERO, "meno di un minuto"),
+        ] {
+            assert_eq!(formatta_durata(durata), testo_atteso);
+        }
+    }
+
+    #[test]
     fn termina_e_raccoglie_il_figlio_alla_scadenza() {
         let percorso = "/bin/sleep";
         let mut figlio = Command::new(percorso).arg("3").spawn().unwrap();
@@ -202,7 +234,10 @@ mod prove {
             figlio.wait().unwrap();
         }
 
-        assert!(risultato.unwrap_err().to_string().contains("tempo massimo"));
+        assert_eq!(
+            risultato.unwrap_err().to_string(),
+            "Il comando /bin/sleep ha superato il tempo massimo di meno di un minuto ed è stato terminato."
+        );
         assert!(durata < Duration::from_secs(2));
         assert!(!ancora_presente);
     }
