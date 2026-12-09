@@ -1,0 +1,10 @@
+{
+  "deployments": [
+    {
+      "booted": false,
+      "version": "45.0",
+      "checksum": "9876543210abcdef9876543210abcdef9876543210abcdef9876543210abcdef",
+      "osname": "tumas"
+    }
+  ]
+}

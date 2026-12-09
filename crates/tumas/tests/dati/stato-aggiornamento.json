@@ -1,0 +1,18 @@
+{
+  "deployments": [
+    {
+      "booted": false,
+      "staged": true,
+      "version": "45.2",
+      "checksum": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      "osname": "tumas"
+    },
+    {
+      "booted": true,
+      "version": "45.1",
+      "checksum": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "container-image-reference": "ostree-image-signed:docker://quay.io/tumas/os:stable",
+      "osname": "tumas"
+    }
+  ]
+}

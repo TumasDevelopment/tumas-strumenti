@@ -3,6 +3,8 @@ use std::{env, fs, path::PathBuf, process::ExitCode};
 use anyhow::{Context, Result, bail};
 use clap::{Arg, ArgAction, CommandFactory, Parser, Subcommand, error::ErrorKind};
 
+mod stato;
+
 const MODELLO_AIUTO: &str = "{about}\n\nUso: {usage}\n\n{all-args}";
 
 #[derive(Parser)]
@@ -26,6 +28,17 @@ enum Comando {
     #[command(disable_help_flag = true, help_template = MODELLO_AIUTO)]
     /// Mostra il nome e la versione del sistema
     Versione,
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas stato [--json]"
+    )]
+    /// Mostra lo stato dell'immagine di sistema
+    Stato {
+        /// Stampa il riepilogo in formato JSON
+        #[arg(long, help_heading = "Opzioni")]
+        json: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -39,6 +52,7 @@ fn main() -> ExitCode {
 fn esegui() -> Result<()> {
     match Cli::try_parse().map(|cli| cli.comando) {
         Ok(Some(Comando::Versione)) => mostra_versione(),
+        Ok(Some(Comando::Stato { json })) => stato::mostra(json),
         Ok(None) => Cli::command()
             .print_help()
             .context("Impossibile mostrare l’aiuto"),
