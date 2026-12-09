@@ -59,4 +59,46 @@ fn mostra_lo_stesso_aiuto_in_italiano() {
     assert!(aiuto.contains("Uso: tumas [COMANDO]"));
     assert!(aiuto.contains("Comandi:\n  versione"));
     assert!(aiuto.contains("Opzioni:\n  -h, --help  Mostra questo aiuto"));
+    for comando in ["update", "rollback", "theme"] {
+        assert!(
+            aiuto
+                .lines()
+                .any(|riga| riga.split_whitespace().next() == Some(comando))
+        );
+    }
+}
+
+#[test]
+fn mostra_aiuto_del_tema_e_uso_di_avvio() {
+    let output = tumas().args(["theme", "--help"]).output().unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let aiuto = String::from_utf8(output.stdout).unwrap();
+    for comando in ["elenco", "set", "avvio"] {
+        assert!(
+            aiuto
+                .lines()
+                .any(|riga| riga.split_whitespace().next() == Some(comando))
+        );
+    }
+
+    let output = tumas().args(["theme", "avvio", "--help"]).output().unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let aiuto = String::from_utf8(output.stdout).unwrap();
+    assert!(aiuto.contains("Uso: tumas theme avvio PALETTE {chiaro,scuro}"));
+}
+
+#[test]
+fn avvio_rifiuta_auto_su_stderr() {
+    let output = tumas()
+        .args(["theme", "avvio", "tumas-it", "auto"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "Variante sconosciuta: auto\nUso: tumas theme avvio PALETTE {chiaro,scuro}\n"
+    );
 }

@@ -3,9 +3,13 @@ use std::{env, ffi::OsStr, process::Command};
 use anyhow::{Context, Result, bail};
 use clap::Subcommand;
 
-use crate::MODELLO_AIUTO;
+use crate::{
+    MODELLO_AIUTO, stampa_esito,
+    tumasd::{ClientDbus, ClientTumasd, esegui_operazione},
+};
 
 const USO_SET: &str = "tumas theme set PALETTE {chiaro,scuro,auto}";
+const USO_AVVIO: &str = "tumas theme avvio PALETTE {chiaro,scuro}";
 
 #[derive(Subcommand)]
 pub(crate) enum Comando {
@@ -29,6 +33,18 @@ pub(crate) enum Comando {
         #[arg(hide = true)]
         variante: Option<String>,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = USO_AVVIO
+    )]
+    /// Imposta il tema di avvio per il prossimo riavvio
+    Avvio {
+        #[arg(hide = true)]
+        palette: Option<String>,
+        #[arg(hide = true)]
+        variante: Option<String>,
+    },
 }
 
 impl Comando {
@@ -45,8 +61,36 @@ impl Comando {
                 variante: Some(variante),
             } => imposta(&palette, &variante),
             Self::Set { .. } => bail!("Uso: {USO_SET}"),
+            Self::Avvio {
+                palette: Some(palette),
+                variante: Some(variante),
+            } => stampa_esito(esegui_tema_avvio(
+                &mut ClientDbus::default(),
+                &palette,
+                &variante,
+            )),
+            Self::Avvio { .. } => bail!("Uso: {USO_AVVIO}"),
         }
     }
+}
+
+pub(crate) fn esegui_tema_avvio(
+    client: &mut impl ClientTumasd,
+    palette: &str,
+    variante: &str,
+) -> Result<&'static str> {
+    if !PALETTE.iter().any(|voce| voce.nome == palette) {
+        bail!("Palette sconosciuta: {palette}\nUso: {USO_AVVIO}");
+    }
+    if !matches!(variante, "chiaro" | "scuro") {
+        bail!("Variante sconosciuta: {variante}\nUso: {USO_AVVIO}");
+    }
+    esegui_operazione(
+        client,
+        "tema di avvio",
+        |client| client.imposta_tema_avvio(palette, variante),
+        "Tema di avvio impostato. Sarà attivo dal prossimo riavvio.",
+    )
 }
 
 struct Palette {

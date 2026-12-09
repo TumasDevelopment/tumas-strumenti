@@ -5,6 +5,7 @@ use clap::{Arg, ArgAction, CommandFactory, Parser, Subcommand, error::ErrorKind}
 
 mod stato;
 mod theme;
+mod tumasd;
 
 const MODELLO_AIUTO: &str = "{about}\n\nUso: {usage}\n\n{all-args}";
 
@@ -40,6 +41,12 @@ enum Comando {
         #[arg(long, help_heading = "Opzioni")]
         json: bool,
     },
+    #[command(disable_help_flag = true, help_template = MODELLO_AIUTO)]
+    /// Prepara l'aggiornamento del sistema per il prossimo riavvio
+    Update,
+    #[command(disable_help_flag = true, help_template = MODELLO_AIUTO)]
+    /// Prepara il ritorno alla versione precedente per il prossimo riavvio
+    Rollback,
     #[command(
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
@@ -65,6 +72,12 @@ fn esegui() -> Result<()> {
     match Cli::try_parse().map(|cli| cli.comando) {
         Ok(Some(Comando::Versione)) => mostra_versione(),
         Ok(Some(Comando::Stato { json })) => stato::mostra(json),
+        Ok(Some(Comando::Update)) => {
+            stampa_esito(tumasd::esegui_aggiorna(&mut tumasd::ClientDbus::default()))
+        }
+        Ok(Some(Comando::Rollback)) => stampa_esito(tumasd::esegui_torna_indietro(
+            &mut tumasd::ClientDbus::default(),
+        )),
         Ok(Some(Comando::Theme { comando })) => comando.esegui(),
         Ok(None) => Cli::command()
             .print_help()
@@ -74,6 +87,11 @@ fn esegui() -> Result<()> {
         }
         Err(_) => bail!("Argomenti non validi. Usa «tumas --help» per vedere l’aiuto."),
     }
+}
+
+fn stampa_esito(esito: Result<&str>) -> Result<()> {
+    println!("{}", esito?);
+    Ok(())
 }
 
 fn mostra_versione() -> Result<()> {
