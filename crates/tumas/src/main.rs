@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Arg, ArgAction, CommandFactory, Parser, Subcommand, error::ErrorKind};
 
 mod stato;
+mod theme;
 
 const MODELLO_AIUTO: &str = "{about}\n\nUso: {usage}\n\n{all-args}";
 
@@ -39,6 +40,17 @@ enum Comando {
         #[arg(long, help_heading = "Opzioni")]
         json: bool,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas theme <COMANDO>",
+        subcommand_help_heading = "Comandi"
+    )]
+    /// Gestisce il tema e lo sfondo del blocco schermo di Plasma
+    Theme {
+        #[command(subcommand)]
+        comando: theme::Comando,
+    },
 }
 
 fn main() -> ExitCode {
@@ -53,6 +65,7 @@ fn esegui() -> Result<()> {
     match Cli::try_parse().map(|cli| cli.comando) {
         Ok(Some(Comando::Versione)) => mostra_versione(),
         Ok(Some(Comando::Stato { json })) => stato::mostra(json),
+        Ok(Some(Comando::Theme { comando })) => comando.esegui(),
         Ok(None) => Cli::command()
             .print_help()
             .context("Impossibile mostrare l’aiuto"),
