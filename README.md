@@ -2,7 +2,7 @@
 
 Strumenti di sistema di Tumas OS (Fase 3 del piano, `tumas-docs/PIANO.md`):
 
-- **`tumas`**: il comando da terminale (`versione`, `stato`, `theme`, `update`, `rollback`, poi `install`);
+- **`tumas`**: il comando da terminale (`versione`, `stato`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`);
 - **`tumasd`**: il servizio di sistema su D-Bus, con le autorizzazioni di polkit (dal giro 0.3.2).
 
 Linguaggio: Rust (toolchain di Fedora, 1.100). Le librerie usate sono fissate in `Cargo.lock`;
@@ -64,6 +64,53 @@ varianti, `chiaro` o `scuro`.
 `update`, `rollback` e `theme avvio` chiamano `tumasd` sul bus D-Bus di sistema.
 Polkit chiede l'autorizzazione di amministratore. `theme set` resta senza
 privilegi e funziona senza passare da `tumasd`.
+
+### Applicazioni Flatpak
+
+```sh
+tumas install ID
+tumas install --si ID
+tumas remove ID
+tumas remove --si ID
+tumas list
+tumas search TESTO
+```
+
+`install` installa l'applicazione `ID` dal remoto Flathub di sistema (`flathub`).
+`remove` rimuove l'applicazione di sistema. Per entrambi i comandi Flatpak
+chiede conferma quando si procede con l'operazione. Con `--si` salta la conferma.
+
+`list` elenca le applicazioni installate in una tabella con le colonne
+`ID`, `Nome`, `Versione` e `Origine`, separate da tabulazioni. Se manca la
+versione, mostra `sconosciuta`. `search` passa `TESTO` a `flatpak search` e ne
+stampa i risultati. La ricerca usa i remoti configurati, tra cui Flathub
+nell'immagine Tumas OS.
+
+`ID` può contenere al massimo 255 byte e deve avere almeno tre parti
+separate da punti. Ogni parte inizia con una lettera ASCII o un trattino
+basso e può contenere solo lettere e cifre ASCII, trattini bassi e trattini.
+`tumas` rifiuta un identificativo non valido prima di chiamare Flatpak.
+`TESTO` deve contenere da 1 a 100 caratteri e non può cominciare con un
+trattino. Anche il testo viene controllato prima di chiamare Flatpak.
+
+Flatpak gestisce i permessi tramite polkit. Gli utenti del gruppo `wheel`
+in una sessione locale e attiva possono installare e rimuovere applicazioni
+di sistema senza password. Gli altri utenti devono autenticarsi con la
+password di amministratore. `tumas install` e `tumas remove` chiamano Flatpak
+direttamente, senza passare da `tumasd` e senza usare `sudo` o `pkexec`.
+
+Esempi con Calcolatrice di GNOME, disponibile su Flathub. Le due righe di
+installazione sono alternative.
+
+```sh
+tumas install org.gnome.Calculator
+tumas install --si org.gnome.Calculator
+tumas list
+tumas search calcolatrice
+tumas remove org.gnome.Calculator
+```
+
+Per i test, `TUMAS_FLATPAK` può indicare un eseguibile alternativo.
 
 ## Servizio tumasd
 

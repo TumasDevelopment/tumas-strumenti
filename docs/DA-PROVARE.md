@@ -5,7 +5,10 @@ una sessione Plasma con un utente normale e il binario `tumas` nel `PATH`.
 Durante le prove di `versione`, `stato`, `theme elenco` e `theme set` non
 devono comparire richieste di `sudo` o polkit. `update`, `rollback` e
 `theme avvio` richiedono invece l'autorizzazione di amministratore tramite
-polkit.
+polkit. `install` e `remove` usano la regola polkit di Flatpak e chiamano
+Flatpak direttamente, senza passare da `tumasd` o usare `sudo` o `pkexec`.
+Gli utenti del gruppo `wheel` in una sessione locale e attiva operano senza
+password. Agli altri è richiesta la password di amministratore.
 
 ## Versione del sistema
 
@@ -266,6 +269,114 @@ che i messaggi su standard error contengano rispettivamente
 `Palette sconosciuta: sconosciuta` e `Variante sconosciuta: auto`. Il comando
 controlla questi argomenti prima di contattare `tumasd`, quindi polkit non deve
 chiedere la password.
+
+## Applicazioni Flatpak
+
+```sh
+tumas install ID
+tumas install --si ID
+tumas remove ID
+tumas remove --si ID
+tumas list
+tumas search TESTO
+```
+
+Usa una VM Tumas OS 0.3.3 con Flatpak 1.18 e il remoto di sistema `flathub`.
+Parti senza Calcolatrice di GNOME (`org.gnome.Calculator`) installata.
+Per le prove sui permessi usa una sessione locale e attiva.
+
+1. **Utente del gruppo `wheel`.** Esegui i comandi nell'ordine indicato.
+   Conferma l'installazione e la rimozione quando lo chiede Flatpak. In
+   entrambi i casi non deve essere richiesta la password. Verifica che il
+   primo `tumas list` mostri `org.gnome.Calculator` e che il secondo non lo
+   mostri più.
+
+   ```sh
+   tumas install org.gnome.Calculator
+   tumas list
+   tumas remove org.gnome.Calculator
+   tumas list
+   ```
+
+2. **Opzione `--si`.** Ripeti installazione e rimozione nella stessa sessione.
+   Flatpak non deve chiedere conferma. Annota se compare una richiesta di
+   password e controlla l'elenco dopo ogni operazione.
+
+   ```sh
+   tumas install --si org.gnome.Calculator
+   tumas list
+   tumas remove --si org.gnome.Calculator
+   tumas list
+   ```
+
+3. **Utente non wheel.** Avvia l'installazione e confermala. Alla richiesta
+   della password di amministratore, annulla. Verifica che il codice di uscita
+   sia diverso da zero, che compaia `Installazione non riuscita` e che
+   l'applicazione non risulti nell'elenco.
+
+   ```sh
+   tumas install org.gnome.Calculator
+   echo "$?"
+   tumas list
+   ```
+
+   Ripeti l'installazione inserendo la password di amministratore e verifica
+   che l'applicazione compaia. Poi conferma la rimozione e annota se la
+   password viene chiesta di nuovo. Può dipendere dall'agente polkit e dalla
+   sessione. Controlla che l'applicazione sia stata rimossa.
+
+   ```sh
+   tumas install org.gnome.Calculator
+   tumas list
+   tumas remove org.gnome.Calculator
+   tumas list
+   ```
+
+4. **Identificativo non valido e testo di ricerca non valido.** Esegui i
+   comandi seguenti uno alla volta. Le installazioni devono segnalare
+   `Identificativo Flatpak non valido`. Le ricerche devono segnalare
+   `Testo di ricerca non valido` e indicare il motivo. Tutti e cinque i
+   comandi devono fallire prima di chiamare Flatpak, senza richieste di
+   password. Verifica con `tumas list` che l'elenco sia invariato.
+
+   ```sh
+   tumas install org.esempio
+   tumas install -org.esempio.App
+   tumas search ''
+   tumas search "$(printf '%0101d' 0)"
+   tumas search -calcolatrice
+   ```
+
+5. **Rete assente.** Disconnetti la rete della VM. Per provare l'errore di
+   installazione, parti da uno stato in cui Flatpak debba ancora scaricare
+   l'applicazione. Conferma se richiesto. Verifica che il codice di uscita
+   sia diverso da zero e che compaia `Installazione non riuscita`.
+   Annota anche il codice di uscita della ricerca. Flatpak può usare il
+   catalogo locale e può terminare con successo anche se non riesce ad
+   aggiornarlo. Se Flatpak fallisce, `tumas search` deve uscire con un codice
+   diverso da zero e mostrare `Ricerca non riuscita`. `tumas list` deve
+   continuare a funzionare. Ricollega la rete al termine.
+
+   ```sh
+   tumas install org.gnome.Calculator
+   echo "$?"
+   tumas search calcolatrice
+   echo "$?"
+   tumas list
+   ```
+
+6. **Confronto con Flatpak.** Confronta gli elenchi e poi i risultati delle
+   due ricerche. `tumas list` deve riportare le stesse applicazioni nelle
+   colonne `ID`, `Nome`, `Versione` e `Origine`, con `sconosciuta` al posto
+   delle versioni mancanti. `tumas search` deve stampare i risultati di
+   `flatpak search`.
+
+   ```sh
+   tumas list
+   flatpak list --app --columns=application,name,version,origin
+   tumas search calcolatrice
+   flatpak search calcolatrice
+   ```
 
 ## Verificato
 
