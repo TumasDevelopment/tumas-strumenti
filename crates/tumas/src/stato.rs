@@ -28,9 +28,9 @@ impl Deployment {
         let digest = self
             .digest_immagine
             .as_deref()
-            .map_or(self.checksum.as_str(), |digest| {
-                digest.strip_prefix("sha256:").unwrap_or(digest)
-            });
+            .map(|digest| digest.strip_prefix("sha256:").unwrap_or(digest))
+            .filter(|digest| !digest.is_empty())
+            .unwrap_or(&self.checksum);
         digest.chars().take(12).collect()
     }
 }

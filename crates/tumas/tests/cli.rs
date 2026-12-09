@@ -17,14 +17,14 @@ fn versione(file: &str) -> std::process::Output {
 
 #[test]
 fn mostra_nome_e_versione() {
-    for (file, nome) in [
-        ("tumas", "Tumas OS 0.2.3 Alpha"),
-        ("senza-virgolette", "Tumas OS"),
-        ("virgolette-singole", "Tumas OS"),
+    for (file, nome, versione_attesa) in [
+        ("tumas", "Tumas OS 0.2.3 Alpha", "0.2.3.20261209"),
+        ("senza-virgolette", "Tumas OS", "45"),
+        ("virgolette-singole", "Tumas OS", "0.2.3.20261209"),
     ] {
         let output = versione(file);
         assert!(output.status.success(), "{file}: {:?}", output.stderr);
-        let atteso = format!("Nome: {nome}\nVersione: 45\n");
+        let atteso = format!("Nome: {nome}\nVersione: {versione_attesa}\n");
         assert_eq!(output.stdout, atteso.as_bytes());
         assert!(output.stderr.is_empty());
     }
@@ -34,7 +34,10 @@ fn mostra_nome_e_versione() {
 fn segnala_file_o_campi_mancanti() {
     for (file, messaggio) in [
         ("senza-nome", "Chiave PRETTY_NAME mancante"),
-        ("senza-versione", "Chiave VERSION_ID mancante"),
+        (
+            "senza-versione",
+            "Chiave IMAGE_VERSION o VERSION_ID mancante",
+        ),
         ("inesistente", "Impossibile leggere il file"),
     ] {
         let output = versione(file);

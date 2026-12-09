@@ -18,7 +18,8 @@ tumas versione
 ```
 
 Legge `/etc/os-release` e stampa `Nome: ...` da `PRETTY_NAME` e `Versione: ...`
-da `VERSION_ID`. Per i test, `TUMAS_OS_RELEASE` può indicare un file alternativo.
+da `IMAGE_VERSION`, con `VERSION_ID` come ripiego se `IMAGE_VERSION` manca.
+Per i test, `TUMAS_OS_RELEASE` può indicare un file alternativo.
 
 ```sh
 tumas stato

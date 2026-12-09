@@ -82,16 +82,19 @@ fn mostra_versione() -> Result<()> {
         .unwrap_or_else(|| PathBuf::from("/etc/os-release"));
     let contenuto = fs::read_to_string(&percorso)
         .with_context(|| format!("Impossibile leggere il file «{}»", percorso.display()))?;
-    let (mut nome, mut versione) = (None, None);
+    let (mut nome, mut image_version, mut version_id) = (None, None, None);
     for (chiave, valore) in contenuto.lines().filter_map(|riga| riga.split_once('=')) {
         match chiave.trim() {
             "PRETTY_NAME" => nome = Some(togli_virgolette(valore.trim())),
-            "VERSION_ID" => versione = Some(togli_virgolette(valore.trim())),
+            "IMAGE_VERSION" => image_version = Some(togli_virgolette(valore.trim())),
+            "VERSION_ID" => version_id = Some(togli_virgolette(valore.trim())),
             _ => {}
         }
     }
     let nome = nome.context("Chiave PRETTY_NAME mancante nel file del sistema")?;
-    let versione = versione.context("Chiave VERSION_ID mancante nel file del sistema")?;
+    let versione = image_version
+        .or(version_id)
+        .context("Chiave IMAGE_VERSION o VERSION_ID mancante nel file del sistema")?;
     println!("Nome: {nome}\nVersione: {versione}");
     Ok(())
 }

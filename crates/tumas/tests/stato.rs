@@ -110,10 +110,20 @@ fn mostra_solo_immagine_avviata() {
 fn mostra_aggiornamento_preparato() {
     let prova = Prova::nuova("aggiornamento");
     let file = "stato-aggiornamento.json";
+    verifica_aggiornamento_con_checksum(&prova, file, IMMAGINE);
+}
+
+#[test]
+fn usa_i_checksum_quando_i_digest_sono_vuoti() {
+    let prova = Prova::nuova("digest-vuoto");
+    verifica_aggiornamento_con_checksum(&prova, "stato-digest-vuoto.json", "tumas");
+}
+
+fn verifica_aggiornamento_con_checksum(prova: &Prova, file: &str, immagine: &str) {
     verifica_uscita(
         prova.da_file(file, &[]),
         &testo_atteso(
-            IMMAGINE,
+            immagine,
             "0123456789ab",
             "45.2 (abcdef012345)",
             "non disponibile",
@@ -124,7 +134,7 @@ fn mostra_aggiornamento_preparato() {
         &format!(
             r#"{{
   "avviata": {{
-    "immagine": "{IMMAGINE}",
+    "immagine": "{immagine}",
     "versione": "45.1",
     "digest": "0123456789ab"
   }},

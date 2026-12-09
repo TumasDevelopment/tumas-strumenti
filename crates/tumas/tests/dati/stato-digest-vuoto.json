@@ -1,0 +1,19 @@
+{
+  "deployments": [
+    {
+      "booted": true,
+      "version": "45.1",
+      "checksum": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "container-image-reference-digest": "",
+      "osname": "tumas"
+    },
+    {
+      "booted": false,
+      "staged": true,
+      "version": "45.2",
+      "checksum": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      "container-image-reference-digest": "sha256:",
+      "osname": "tumas"
+    }
+  ]
+}

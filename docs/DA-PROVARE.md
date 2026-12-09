@@ -8,11 +8,11 @@ Durante tutte le prove verifica che non compaiano richieste di `sudo` o polkit.
 
 ```sh
 tumas versione
-grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
+grep -E '^(PRETTY_NAME|IMAGE_VERSION|VERSION_ID)=' /etc/os-release
 ```
 
-Confronta `Nome` con `PRETTY_NAME` e `Versione` con `VERSION_ID`, senza le
-eventuali virgolette del file.
+Confronta `Nome` con `PRETTY_NAME` e `Versione` con `IMAGE_VERSION`, usando
+`VERSION_ID` solo se `IMAGE_VERSION` manca. Ignora le eventuali virgolette del file.
 
 ## Stato dell'immagine
 
