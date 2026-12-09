@@ -1,8 +1,9 @@
-use std::fs::{self, OpenOptions, Permissions};
+use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use anyhow::Context;
 
@@ -21,6 +22,13 @@ impl Programma {
         match self {
             Self::Bootc => "/usr/bin/bootc",
             Self::RpmOstree => "/usr/bin/rpm-ostree",
+        }
+    }
+
+    pub fn tempo_massimo(self, argomenti: &[&str]) -> Duration {
+        match (self, argomenti.first().copied()) {
+            (Self::Bootc, Some("upgrade")) => Duration::from_secs(45 * 60),
+            _ => Duration::from_secs(10 * 60),
         }
     }
 }
@@ -113,6 +121,11 @@ impl Tema {
 pub fn scrivi_atomicamente(destinazione: &Path, contenuto: &str, modo: u32) -> io::Result<()> {
     static CONTATORE: AtomicU64 = AtomicU64::new(0);
     let cartella = destinazione.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let cartella = if cartella.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        cartella
+    };
     let (temporaneo, mut file) = loop {
         let numero = CONTATORE.fetch_add(1, Ordering::Relaxed);
         let percorso = cartella.join(format!(".tumasd.{}.{numero}", std::process::id()));
@@ -136,5 +149,28 @@ pub fn scrivi_atomicamente(destinazione: &Path, contenuto: &str, modo: u32) -> i
     {
         eprintln!("Impossibile rimuovere il file temporaneo: {errore}");
     }
-    risultato
+    risultato?;
+    File::open(cartella)?.sync_all()
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+
+    #[test]
+    fn assegna_il_tempo_massimo_in_base_al_comando() {
+        for (programma, argomenti, secondi) in [
+            (Programma::Bootc, &["upgrade", "--quiet"][..], 2700),
+            (Programma::Bootc, &["rollback"][..], 600),
+            (Programma::RpmOstree, &["kargs"][..], 600),
+            (Programma::RpmOstree, &["upgrade"][..], 600),
+            (Programma::Bootc, &["altro", "upgrade"][..], 600),
+            (Programma::Bootc, &[][..], 600),
+        ] {
+            assert_eq!(
+                programma.tempo_massimo(argomenti),
+                Duration::from_secs(secondi)
+            );
+        }
+    }
 }

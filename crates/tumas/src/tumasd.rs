@@ -11,6 +11,7 @@ use zbus::{
 const NOME: &str = "net.tumas.Tumasd1";
 const OGGETTO: &str = "/net/tumas/Tumasd1";
 const TEMPO_MASSIMO: Duration = Duration::from_secs(600);
+const TEMPO_ATTESA_SEGNALE: Duration = Duration::from_secs(45 * 60);
 const TEMPO_SCADUTO: &str = "Tempo scaduto in attesa di tumasd. Riprova.";
 const NON_RAGGIUNGIBILE: &str =
     "Impossibile contattare tumasd. Verifica che il servizio sia installato e attivo.";
@@ -135,7 +136,7 @@ impl ClientTumasd for ClientDbus {
             })
             .context("Errore di tumasd: impossibile avviare l'ascolto del segnale")?;
 
-        match ricevi.recv_timeout(TEMPO_MASSIMO) {
+        match ricevi.recv_timeout(TEMPO_ATTESA_SEGNALE) {
             Ok(esito) => esito,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 // La chiusura sblocca il thread se è ancora in attesa di un segnale.

@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use tumasd::{Autorizzatore, Errore, Esecutore, Notificatore, Programma, Scrittore, Servizio};
@@ -103,16 +104,51 @@ struct Sistema;
 impl Esecutore for Sistema {
     fn esegui(&self, programma: Programma, argomenti: &[&str]) -> anyhow::Result<()> {
         let percorso = programma.percorso();
-        let esito = Command::new(percorso)
+        let mut figlio = Command::new(percorso)
             .args(argomenti)
+            .env_clear()
+            .env("PATH", "/usr/bin:/usr/sbin")
+            .env("LANG", "C.UTF-8")
             .stdout(Stdio::null())
-            .status()
+            .spawn()
             .with_context(|| format!("Impossibile eseguire {percorso}"))?;
+        let esito = attendi_figlio(&mut figlio, percorso, programma.tempo_massimo(argomenti))?;
         anyhow::ensure!(
             esito.success(),
             "{percorso} terminato con esito negativo ({esito})"
         );
         Ok(())
+    }
+}
+
+fn attendi_figlio(
+    figlio: &mut Child,
+    percorso: &str,
+    tempo_massimo: Duration,
+) -> anyhow::Result<ExitStatus> {
+    let inizio = Instant::now();
+    loop {
+        if let Some(esito) = figlio
+            .try_wait()
+            .with_context(|| format!("Impossibile attendere {percorso}"))?
+        {
+            return Ok(esito);
+        }
+
+        let rimanente = tempo_massimo.saturating_sub(inizio.elapsed());
+        if rimanente.is_zero() {
+            figlio
+                .kill()
+                .with_context(|| format!("Impossibile terminare {percorso} alla scadenza"))?;
+            figlio
+                .wait()
+                .with_context(|| format!("Impossibile raccogliere {percorso} dopo la scadenza"))?;
+            bail!(
+                "Il comando {percorso} ha superato il tempo massimo di {} secondi ed è stato terminato.",
+                tempo_massimo.as_secs_f64()
+            );
+        }
+        thread::sleep(rimanente.min(Duration::from_millis(100)));
     }
 }
 
@@ -146,4 +182,36 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+
+    #[test]
+    fn termina_e_raccoglie_il_figlio_alla_scadenza() {
+        let percorso = "/bin/sleep";
+        let mut figlio = Command::new(percorso).arg("3").spawn().unwrap();
+        let processo = Path::new("/proc").join(figlio.id().to_string());
+        let inizio = Instant::now();
+        let risultato = attendi_figlio(&mut figlio, percorso, Duration::from_millis(100));
+        let durata = inizio.elapsed();
+        let ancora_presente = processo.exists();
+        if ancora_presente {
+            let _ = figlio.kill();
+            figlio.wait().unwrap();
+        }
+
+        assert!(risultato.unwrap_err().to_string().contains("tempo massimo"));
+        assert!(durata < Duration::from_secs(2));
+        assert!(!ancora_presente);
+    }
+
+    #[test]
+    fn restituisce_il_successo_del_figlio_rapido() {
+        let percorso = "/bin/true";
+        let mut figlio = Command::new(percorso).spawn().unwrap();
+        let esito = attendi_figlio(&mut figlio, percorso, Duration::from_secs(3)).unwrap();
+        assert!(esito.success());
+    }
 }
