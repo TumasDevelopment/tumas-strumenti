@@ -10,3 +10,69 @@ ogni libreria nuova va approvata prima di essere aggiunta.
 
 I binari vengono compilati nell'immagine di Tumas OS (`tumas-image`), in una fase di
 costruzione separata del Containerfile.
+
+## Comandi disponibili
+
+```sh
+tumas versione
+```
+
+Legge `/etc/os-release` e stampa `Nome: ...` da `PRETTY_NAME` e `Versione: ...`
+da `VERSION_ID`. Per i test, `TUMAS_OS_RELEASE` può indicare un file alternativo.
+
+```sh
+tumas stato
+tumas stato --json
+```
+
+In sola lettura, esegue `rpm-ostree status --json` e mostra l'immagine avviata,
+la versione, il digest breve (i primi 12 caratteri del checksum), l'eventuale
+aggiornamento preparato per il prossimo avvio e la disponibilità del ritorno alla
+versione precedente. L'opzione `--json` stampa lo stesso riepilogo in formato JSON.
+Per i test, `TUMAS_RPM_OSTREE` può indicare un eseguibile alternativo.
+
+```sh
+tumas theme elenco
+tumas theme set PALETTE chiaro
+tumas theme set PALETTE scuro
+tumas theme set PALETTE auto
+```
+
+`elenco` mostra le palette `tumas-it`, `solarized`, `tumas-net` e `tumas-org`.
+Sostituisci `PALETTE` con uno di questi nomi. `set` cambia il tema globale di
+Plasma e lo sfondo del blocco schermo. Quando si esegue `set` con `auto`, viene
+applicata la variante chiara dalle 07:00 incluse alle 19:00 escluse, secondo
+l'ora locale. Nelle altre ore viene applicata la variante scura.
+
+In questo giro `tumas` non usa `sudo`, `pkexec` o D-Bus. La gestione del tema di
+avvio e della schermata di accesso arriverà con `tumasd` nel giro 0.3.2.
+
+## Compilazione e test
+
+Il progetto usa Rust 1.100, edition 2024. Dalla radice del repository, con
+`rustfmt` e `clippy` disponibili, esegui questi comandi.
+
+```sh
+cargo build --release --locked
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test --locked
+```
+
+Il binario risultante è `target/release/tumas`. La CI esegue i controlli di
+formattazione, Clippy e i test. Controlla anche le dipendenze con il comando
+seguente.
+
+```sh
+cargo deny check
+```
+
+Le [prove manuali in una VM Tumas OS](docs/DA-PROVARE.md) coprono anche
+l'integrazione con Plasma e `rpm-ostree`.
+
+## Librerie
+
+Le sole librerie ammesse come dipendenze dirette sono `clap` e `serde`
+(entrambe con `derive`), `serde_json`, `toml` e `anyhow`. Ogni nuova libreria
+va approvata prima di essere aggiunta. `Cargo.lock` va committato. I test usano
+solo la libreria standard e i file di prova nel repository.
