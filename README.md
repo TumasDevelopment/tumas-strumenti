@@ -73,8 +73,9 @@ tramite l'attivazione D-Bus. Sul bus di sistema il nome e l'interfaccia sono
 
 I metodi `Aggiorna`, `TornaIndietro` e `ImpostaTemaAvvio` richiedono
 un'operazione. Il servizio ne gestisce una alla volta e comunica l'esito con
-il segnale `OperazioneFinita`. Il metodo `OperazioneInCorso` restituisce il
-nome dell'operazione corrente o una stringa vuota.
+il segnale `OperazioneFinita(id, operazione, riuscita, messaggio)`. Il metodo
+`OperazioneInCorso` restituisce il nome dell'operazione corrente o una stringa
+vuota.
 
 Polkit verifica l'azione associata a ciascun metodo che richiede un'operazione.
 
@@ -84,9 +85,10 @@ Polkit verifica l'azione associata a ciascun metodo che richiede un'operazione.
 | `TornaIndietro` | `net.tumas.tumasd.torna-indietro` |
 | `ImpostaTemaAvvio` | `net.tumas.tumasd.tema-avvio` |
 
-Le tre azioni usano `auth_admin_keep` nella sessione attiva, così
-l'autorizzazione per la stessa azione viene ricordata per qualche minuto.
-Negli altri casi usano `auth_admin`.
+Le tre azioni usano `auth_admin_keep` nella sessione attiva. L'autorizzazione
+temporanea vale per il processo che la richiede. Poiché `tumas` è un comando
+breve, polkit può chiedere di nuovo la password a ogni invocazione. Negli altri
+casi le tre azioni usano `auth_admin`.
 
 L'immagine installa questi file per il servizio.
 

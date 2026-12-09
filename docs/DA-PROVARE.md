@@ -3,9 +3,9 @@
 Esegui le prove in una VM Tumas OS, evitando la macchina di costruzione. Usa
 una sessione Plasma con un utente normale e il binario `tumas` nel `PATH`.
 Durante le prove di `versione`, `stato`, `theme elenco` e `theme set` non
-devono comparire richieste di `sudo` o polkit. Al primo uso di ciascuna azione
-di `update`, `rollback` e `theme avvio`, polkit deve chiedere la password di
-amministratore.
+devono comparire richieste di `sudo` o polkit. `update`, `rollback` e
+`theme avvio` richiedono invece l'autorizzazione di amministratore tramite
+polkit.
 
 ## Versione del sistema
 
@@ -108,7 +108,15 @@ versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`
    Il comando deve dire che l'aggiornamento sarà attivo dal prossimo riavvio.
    Lo stato deve mostrare l'aggiornamento pronto per il prossimo avvio.
 
-3. Imposta il tema di avvio Solarized scuro. Polkit deve chiedere di nuovo la
+3. Prima di impostare il tema di avvio, verifica che esista la cartella in cui
+   `tumasd` scrive `50-tumas-palette.conf`. Se manca, riportalo nell'esito
+   della prova.
+
+   ```sh
+   ls -ld /etc/plasmalogin.conf.d
+   ```
+
+   Imposta il tema di avvio Solarized scuro. Polkit deve chiedere di nuovo la
    password perché il tema di avvio usa un'altra azione. Inseriscila e verifica
    che il comando confermi il successo.
 
@@ -118,8 +126,9 @@ versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`
 
 4. Entro pochi minuti, dalla stessa sessione attiva, imposta Tumas IT scuro.
    L'azione `net.tumas.tumasd.tema-avvio` è la stessa del passo precedente.
-   Con `auth_admin_keep` il comando deve riuscire senza chiedere di nuovo la
-   password.
+   Annota se polkit chiede di nuovo la password. Con `auth_admin_keep`, può
+   chiederla di nuovo oppure accettare il comando senza chiederla, a seconda
+   dell'agente polkit e della sessione.
 
    ```sh
    tumas theme avvio tumas-it scuro
@@ -169,6 +178,67 @@ versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`
    systemctl status tumasd
    journalctl -u tumasd
    ```
+
+### Verifica SELinux con `NoNewPrivileges`
+
+Nella VM usa l'unità installata con `NoNewPrivileges=yes`. Esegui
+l'aggiornamento tramite `tumasd` e cerca subito eventuali negazioni SELinux.
+
+```sh
+tumas update
+sudo ausearch -m AVC,SELINUX_ERR -ts recent
+```
+
+Quando la VM è in uno stato che permette il ritorno alla versione precedente,
+esegui anche il rollback tramite `tumasd` e ripeti il controllo.
+
+```sh
+tumas rollback
+sudo ausearch -m AVC,SELINUX_ERR -ts recent
+```
+
+Entrambe le operazioni devono riuscire con `NoNewPrivileges` attivo. Annota
+se compaiono negazioni `AVC` o `SELINUX_ERR` relative a `tumasd`, `bootc` o
+`rpm-ostree` e riporta quelle che trovi.
+
+### Prove delle opzioni di hardening
+
+Prova queste direttive una per volta in un override temporaneo dell'unità
+nella VM. Lascia `NoNewPrivileges=yes` attivo.
+
+- `LockPersonality=yes`
+- `RestrictRealtime=yes`
+- `SystemCallArchitectures=native`
+- `ProtectHostname=yes`
+- `ProtectClock=yes`
+- `UMask=0022`
+
+Per ciascuna prova aggiungi solo la direttiva in esame nella sezione
+`[Service]` dell'override. Ricarica systemd, riavvia `tumasd` e ripeti le tre
+operazioni dalla sessione dell'utente normale. Esegui il rollback quando lo
+stato della VM lo consente. Dopo ciascuna operazione controlla il registro
+del servizio e cerca negazioni SELinux.
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl restart tumasd
+tumas update
+sudo journalctl -u tumasd
+sudo ausearch -m AVC,SELINUX_ERR -ts recent
+tumas rollback
+sudo journalctl -u tumasd
+sudo ausearch -m AVC,SELINUX_ERR -ts recent
+ls -ld /etc/plasmalogin.conf.d
+tumas theme avvio tumas-it scuro
+sudo journalctl -u tumasd
+sudo ausearch -m AVC,SELINUX_ERR -ts recent
+```
+
+Se una prova fallisce, annota l'errore e rimuovi la direttiva dall'override.
+Rimuovila anche dopo una prova riuscita, poi ricarica systemd e riavvia il
+servizio prima di passare alla successiva. Attiva una direttiva in modo
+permanente solo dopo una prova riuscita. Lascia invariato il file
+`crates/tumasd/dati/tumasd.service` durante queste prove.
 
 ## Errori attesi
 
