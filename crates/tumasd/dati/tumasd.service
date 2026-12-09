@@ -1,0 +1,8 @@
+[Unit]
+Description=Servizio di Tumas OS per aggiornamenti e tema di avvio
+
+[Service]
+Type=dbus
+BusName=net.tumas.Tumasd1
+ExecStart=/usr/libexec/tumasd
+NoNewPrivileges=yes

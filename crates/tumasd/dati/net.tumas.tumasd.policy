@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<policyconfig>
+  <vendor>Tumas OS</vendor>
+  <vendor_url>https://tumas.net</vendor_url>
+
+  <action id="net.tumas.tumasd.aggiorna">
+    <description>Aggiornare Tumas OS</description>
+    <message>Autenticati come amministratore per autorizzare l'aggiornamento di Tumas OS.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+
+  <action id="net.tumas.tumasd.torna-indietro">
+    <description>Tornare alla versione precedente di Tumas OS</description>
+    <message>Autenticati come amministratore per autorizzare il ritorno alla versione precedente di Tumas OS.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+
+  <action id="net.tumas.tumasd.tema-avvio">
+    <description>Modificare il tema di avvio di Tumas OS</description>
+    <message>Autenticati come amministratore per autorizzare la modifica del tema di avvio di Tumas OS.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

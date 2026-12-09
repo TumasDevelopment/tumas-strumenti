@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=net.tumas.Tumasd1
+Exec=/usr/libexec/tumasd
+User=root
+SystemdService=tumasd.service
