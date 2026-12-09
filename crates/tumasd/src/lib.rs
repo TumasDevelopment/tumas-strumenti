@@ -1,5 +1,6 @@
 mod operazioni;
 
+use std::collections::HashSet;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -42,6 +43,7 @@ pub struct Servizio<A> {
     scrittore: Arc<dyn Scrittore>,
     notificatore: Arc<dyn Notificatore>,
     stato: Arc<Mutex<Option<&'static str>>>,
+    verifiche_in_attesa: Mutex<HashSet<String>>,
 }
 
 impl<A: Autorizzatore> Servizio<A> {
@@ -57,6 +59,7 @@ impl<A: Autorizzatore> Servizio<A> {
             scrittore: Arc::new(scrittore),
             notificatore: Arc::new(notificatore),
             stato: Arc::default(),
+            verifiche_in_attesa: Mutex::default(),
         }
     }
 
@@ -85,8 +88,13 @@ impl<A: Autorizzatore> Servizio<A> {
 
     async fn avvia(&self, operazione: Operazione, chiamante: &str) -> Result<(), Errore> {
         let (nome, azione) = operazione.identita();
-        let prenotazione = Prenotazione::prendi(&self.stato, nome)?;
-        match self.autorizzatore.autorizza(chiamante, azione).await {
+        let corrente = *self.stato.lock().unwrap();
+        Prenotazione::verifica_libera(corrente)?;
+
+        let verifica = VerificaInAttesa::prendi(&self.verifiche_in_attesa, chiamante)?;
+        let esito = self.autorizzatore.autorizza(chiamante, azione).await;
+        drop(verifica);
+        match esito {
             Ok(true) => {}
             Ok(false) => return Err(Errore::NonAutorizzato("Autorizzazione negata.".into())),
             Err(errore) => {
@@ -96,6 +104,7 @@ impl<A: Autorizzatore> Servizio<A> {
             }
         }
 
+        let prenotazione = Prenotazione::prendi(&self.stato, nome)?;
         let esecutore = Arc::clone(&self.esecutore);
         let scrittore = Arc::clone(&self.scrittore);
         let notificatore = Arc::clone(&self.notificatore);
@@ -118,18 +127,52 @@ impl<A: Autorizzatore> Servizio<A> {
     }
 }
 
+const LIMITE_VERIFICHE_IN_ATTESA: usize = 8;
+
+struct VerificaInAttesa<'a> {
+    verifiche: &'a Mutex<HashSet<String>>,
+    chiamante: &'a str,
+}
+
+impl<'a> VerificaInAttesa<'a> {
+    fn prendi(verifiche: &'a Mutex<HashSet<String>>, chiamante: &'a str) -> Result<Self, Errore> {
+        let mut attesa = verifiche.lock().unwrap();
+        if attesa.len() >= LIMITE_VERIFICHE_IN_ATTESA || attesa.contains(chiamante) {
+            return Err(Errore::OperazioneInCorso(
+                "Troppe richieste in attesa.".into(),
+            ));
+        }
+        attesa.insert(chiamante.to_owned());
+        Ok(Self {
+            verifiche,
+            chiamante,
+        })
+    }
+}
+
+impl Drop for VerificaInAttesa<'_> {
+    fn drop(&mut self) {
+        self.verifiche.lock().unwrap().remove(self.chiamante);
+    }
+}
+
 struct Prenotazione(Arc<Mutex<Option<&'static str>>>);
 
 impl Prenotazione {
+    fn verifica_libera(corrente: Option<&str>) -> Result<(), Errore> {
+        if let Some(in_corso) = corrente {
+            let messaggio = format!("Operazione già in corso: {in_corso}.");
+            return Err(Errore::OperazioneInCorso(messaggio));
+        }
+        Ok(())
+    }
+
     fn prendi(
         stato: &Arc<Mutex<Option<&'static str>>>,
         nome: &'static str,
     ) -> Result<Self, Errore> {
         let mut corrente = stato.lock().unwrap();
-        if let Some(in_corso) = *corrente {
-            let messaggio = format!("Operazione già in corso: {in_corso}.");
-            return Err(Errore::OperazioneInCorso(messaggio));
-        }
+        Self::verifica_libera(*corrente)?;
         *corrente = Some(nome);
         Ok(Self(Arc::clone(stato)))
     }

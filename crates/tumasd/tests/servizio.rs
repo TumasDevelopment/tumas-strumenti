@@ -1,6 +1,8 @@
+use std::collections::VecDeque;
 use std::fs;
-use std::future::Future;
+use std::future::{Future, poll_fn};
 use std::os::unix::fs::PermissionsExt;
+use std::pin::{Pin, pin};
 use std::sync::{Arc, Mutex, mpsc};
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, SystemTime};
@@ -8,7 +10,12 @@ use std::time::{Duration, SystemTime};
 use tumasd::{Autorizzatore, Errore, Esecutore, Notificatore, Programma, Scrittore, Servizio};
 
 const MITTENTE: &str = ":1.42";
+const OTTO_MITTENTI: [&str; 8] = [
+    ":1.1", ":1.2", ":1.3", ":1.4", ":1.5", ":1.6", ":1.7", ":1.8",
+];
 const ATTESA: Duration = Duration::from_secs(5);
+
+type EsitoPolkit = anyhow::Result<bool>;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Evento {
@@ -20,7 +27,8 @@ enum Evento {
 #[derive(Default)]
 struct Registro {
     eventi: Vec<Evento>,
-    esiti_auth: std::collections::VecDeque<anyhow::Result<bool>>,
+    esiti_auth: VecDeque<EsitoPolkit>,
+    attese_auth: VecDeque<mpsc::Receiver<EsitoPolkit>>,
     comando_fallisce: bool,
     blocco: Option<mpsc::Receiver<()>>,
 }
@@ -36,10 +44,22 @@ impl Finti {
 
 impl Autorizzatore for Finti {
     async fn autorizza(&self, chiamante: &str, azione: &str) -> anyhow::Result<bool> {
-        let mut registro = self.0.lock().unwrap();
-        let evento = Evento::Autorizza(chiamante.into(), azione.into());
-        registro.eventi.push(evento);
-        registro.esiti_auth.pop_front().unwrap_or(Ok(true))
+        let attesa = {
+            let mut registro = self.0.lock().unwrap();
+            let evento = Evento::Autorizza(chiamante.into(), azione.into());
+            registro.eventi.push(evento);
+            match registro.attese_auth.pop_front() {
+                Some(attesa) => attesa,
+                None => return registro.esiti_auth.pop_front().unwrap_or(Ok(true)),
+            }
+        };
+        // Il test ripolla esplicitamente il futuro dopo avere inviato l'esito.
+        poll_fn(move |_| match attesa.try_recv() {
+            Ok(esito) => Poll::Ready(esito),
+            Err(mpsc::TryRecvError::Empty) => Poll::Pending,
+            Err(mpsc::TryRecvError::Disconnected) => panic!("Esito polkit di prova mancante"),
+        })
+        .await
     }
 }
 
@@ -84,11 +104,30 @@ fn prepara() -> (Servizio<Finti>, Finti, mpsc::Receiver<Segnale>) {
     (servizio, finti, rx)
 }
 
+fn sonda<T>(futuro: Pin<&mut impl Future<Output = T>>) -> Poll<T> {
+    futuro.poll(&mut Context::from_waker(Waker::noop()))
+}
+
 fn chiama<T>(futuro: impl Future<Output = T>) -> T {
-    match std::pin::pin!(futuro).poll(&mut Context::from_waker(Waker::noop())) {
+    match sonda(pin!(futuro)) {
         Poll::Ready(esito) => esito,
         Poll::Pending => panic!("L'autorizzatore finto deve rispondere subito"),
     }
+}
+
+fn verifica_in_attesa<'a>(
+    servizio: &'a Servizio<Finti>,
+    finti: &Finti,
+    mittente: &'a str,
+) -> (
+    mpsc::Sender<EsitoPolkit>,
+    Pin<Box<impl Future<Output = Result<(), Errore>> + 'a>>,
+) {
+    let (sblocca, attesa) = mpsc::channel();
+    finti.0.lock().unwrap().attese_auth.push_back(attesa);
+    let mut verifica = Box::pin(servizio.aggiorna(mittente));
+    assert!(sonda(verifica.as_mut()).is_pending());
+    (sblocca, verifica)
 }
 
 fn autorizzazione(azione: &str) -> Evento {
@@ -198,6 +237,107 @@ fn rifiuti_e_errore_polkit_lasciano_lo_stato_libero() {
     assert!(rx.try_recv().is_err());
     chiama(servizio.aggiorna(MITTENTE)).unwrap();
     successo(&servizio, &rx, "aggiornamento");
+}
+
+#[test]
+fn verifica_lenta_non_blocca_un_altro_mittente_autorizzato() {
+    let (servizio, finti, rx) = prepara();
+    let (rispondi, verifica) = verifica_in_attesa(&servizio, &finti, MITTENTE);
+    assert_eq!(servizio.operazione_in_corso(), "");
+
+    let (sblocca, blocco) = mpsc::channel();
+    finti.0.lock().unwrap().blocco = Some(blocco);
+    let altro_mittente = ":1.43";
+    chiama(servizio.aggiorna(altro_mittente)).unwrap();
+    assert_eq!(servizio.operazione_in_corso(), "aggiornamento");
+
+    rispondi.send(Ok(true)).unwrap();
+    assert!(matches!(
+        chiama(verifica),
+        Err(Errore::OperazioneInCorso(msg)) if msg == "Operazione già in corso: aggiornamento."
+    ));
+    sblocca.send(()).unwrap();
+    successo(&servizio, &rx, "aggiornamento");
+    assert_eq!(
+        finti.eventi(),
+        [
+            autorizzazione("aggiorna"),
+            Evento::Autorizza(altro_mittente.into(), "net.tumas.tumasd.aggiorna".into()),
+            comando(Programma::Bootc, &["upgrade"]),
+        ]
+    );
+    for mittente in [MITTENTE, altro_mittente] {
+        let (_rispondi, _verifica) = verifica_in_attesa(&servizio, &finti, mittente);
+    }
+}
+
+#[test]
+fn una_sola_verifica_in_attesa_per_mittente() {
+    let (servizio, finti, _rx) = prepara();
+    let (rispondi, verifica) = verifica_in_attesa(&servizio, &finti, MITTENTE);
+    assert!(matches!(
+        chiama(servizio.torna_indietro(MITTENTE)),
+        Err(Errore::OperazioneInCorso(msg)) if msg == "Troppe richieste in attesa."
+    ));
+    assert_eq!(finti.eventi(), [autorizzazione("aggiorna")]);
+
+    rispondi.send(Ok(false)).unwrap();
+    assert!(matches!(chiama(verifica), Err(Errore::NonAutorizzato(_))));
+    let (_rispondi, _verifica) = verifica_in_attesa(&servizio, &finti, MITTENTE);
+    assert_eq!(finti.eventi(), [autorizzazione("aggiorna")]);
+}
+
+#[test]
+fn otto_verifiche_in_attesa_e_rilascio_su_annullamento() {
+    let (servizio, finti, _rx) = prepara();
+    let [(rispondi, verifica), _altre @ ..] =
+        OTTO_MITTENTI.map(|mittente| verifica_in_attesa(&servizio, &finti, mittente));
+    assert_eq!(finti.eventi().len(), 8);
+    assert!(matches!(
+        chiama(servizio.aggiorna(MITTENTE)),
+        Err(Errore::OperazioneInCorso(msg)) if msg == "Troppe richieste in attesa."
+    ));
+    assert!(finti.eventi().is_empty());
+
+    drop(verifica);
+    assert!(rispondi.send(Ok(true)).is_err());
+    let (rispondi, verifica) = verifica_in_attesa(&servizio, &finti, MITTENTE);
+    rispondi.send(Ok(false)).unwrap();
+    assert!(matches!(chiama(verifica), Err(Errore::NonAutorizzato(_))));
+    let (_rispondi, _verifica) = verifica_in_attesa(&servizio, &finti, OTTO_MITTENTI[0]);
+}
+
+#[test]
+fn diniego_ed_errore_restituiscono_i_posti_in_attesa() {
+    let (servizio, finti, rx) = prepara();
+    let mut verifiche: Vec<_> = OTTO_MITTENTI
+        .iter()
+        .map(|mittente| verifica_in_attesa(&servizio, &finti, mittente))
+        .collect();
+    let mut sostituzioni = Vec::new();
+    for (esito, messaggio, mittente) in [
+        (Ok(false), "Autorizzazione negata.", ":1.9"),
+        (
+            Err(anyhow::anyhow!("polkit non disponibile")),
+            "Non è stato possibile verificare l'autorizzazione.",
+            ":1.10",
+        ),
+    ] {
+        let (rispondi, verifica) = verifiche.pop().unwrap();
+        rispondi.send(esito).unwrap();
+        assert!(matches!(
+            chiama(verifica),
+            Err(Errore::NonAutorizzato(msg)) if msg == messaggio
+        ));
+        sostituzioni.push(verifica_in_attesa(&servizio, &finti, mittente));
+    }
+    for (rispondi, verifica) in verifiche.into_iter().chain(sostituzioni) {
+        rispondi.send(Ok(false)).unwrap();
+        assert!(matches!(chiama(verifica), Err(Errore::NonAutorizzato(_))));
+    }
+    assert_eq!(servizio.operazione_in_corso(), "");
+    assert!(rx.try_recv().is_err());
+    let _verifiche = OTTO_MITTENTI.map(|mittente| verifica_in_attesa(&servizio, &finti, mittente));
 }
 
 #[test]
