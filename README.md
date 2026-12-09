@@ -2,7 +2,7 @@
 
 Strumenti di sistema di Tumas OS (Fase 3 del piano, `tumas-docs/PIANO.md`):
 
-- **`tumas`**: il comando da terminale (`versione`, `stato`, `theme`, poi `update`, `rollback`, `install`);
+- **`tumas`**: il comando da terminale (`versione`, `stato`, `theme`, `update`, `rollback`, poi `install`);
 - **`tumasd`**: il servizio di sistema su D-Bus, con le autorizzazioni di polkit (dal giro 0.3.2).
 
 Linguaggio: Rust (toolchain di Fedora, 1.100). Le librerie usate sono fissate in `Cargo.lock`;
@@ -45,8 +45,55 @@ Plasma e lo sfondo del blocco schermo. Quando si esegue `set` con `auto`, viene
 applicata la variante chiara dalle 07:00 incluse alle 19:00 escluse, secondo
 l'ora locale. Nelle altre ore viene applicata la variante scura.
 
-In questo giro `tumas` non usa `sudo`, `pkexec` o D-Bus. La gestione del tema di
-avvio e della schermata di accesso arriverà con `tumasd` nel giro 0.3.2.
+```sh
+tumas update
+tumas rollback
+```
+
+`update` prepara l'aggiornamento di Tumas OS per il prossimo avvio.
+`rollback` prepara il ritorno alla versione precedente per il prossimo avvio.
+
+```sh
+tumas theme avvio PALETTE chiaro|scuro
+```
+
+`theme avvio` imposta il tema di avvio e lo sfondo della schermata di accesso.
+Scegli una palette tra quelle mostrate da `theme elenco` e una delle due
+varianti, `chiaro` o `scuro`.
+
+`update`, `rollback` e `theme avvio` chiamano `tumasd` sul bus D-Bus di sistema.
+Polkit chiede l'autorizzazione di amministratore. `theme set` resta senza
+privilegi e funziona senza passare da `tumasd`.
+
+## Servizio tumasd
+
+Il binario `/usr/libexec/tumasd` gira come root. Systemd lo avvia su richiesta
+tramite l'attivazione D-Bus. Sul bus di sistema il nome e l'interfaccia sono
+`net.tumas.Tumasd1` e l'oggetto è `/net/tumas/Tumasd1`.
+
+I metodi `Aggiorna`, `TornaIndietro` e `ImpostaTemaAvvio` richiedono
+un'operazione. Il servizio ne gestisce una alla volta e comunica l'esito con
+il segnale `OperazioneFinita`. Il metodo `OperazioneInCorso` restituisce il
+nome dell'operazione corrente o una stringa vuota.
+
+Polkit verifica l'azione associata a ciascun metodo che richiede un'operazione.
+
+| Metodo | Azione polkit |
+| --- | --- |
+| `Aggiorna` | `net.tumas.tumasd.aggiorna` |
+| `TornaIndietro` | `net.tumas.tumasd.torna-indietro` |
+| `ImpostaTemaAvvio` | `net.tumas.tumasd.tema-avvio` |
+
+Le tre azioni usano `auth_admin_keep` nella sessione attiva, così
+l'autorizzazione per la stessa azione viene ricordata per qualche minuto.
+Negli altri casi usano `auth_admin`.
+
+L'immagine installa questi file per il servizio.
+
+- Unità systemd in `/usr/lib/systemd/system/tumasd.service`
+- Attivazione D-Bus in `/usr/share/dbus-1/system-services/net.tumas.Tumasd1.service`
+- Politica del bus in `/usr/share/dbus-1/system.d/net.tumas.Tumasd1.conf`
+- Politica polkit in `/usr/share/polkit-1/actions/net.tumas.tumasd.policy`
 
 ## Compilazione e test
 
@@ -60,9 +107,10 @@ cargo clippy --all-targets -- -D warnings
 cargo test --locked
 ```
 
-Il binario risultante è `target/release/tumas`. La CI esegue i controlli di
-formattazione, Clippy e i test. Controlla anche le dipendenze con il comando
-seguente.
+`cargo build --release --locked` produce `target/release/tumas` e
+`target/release/tumasd`. La CI esegue i controlli di formattazione, Clippy e i
+test per entrambi i crate del workspace. Controlla anche le dipendenze del
+workspace con il comando seguente.
 
 ```sh
 cargo deny check
@@ -74,6 +122,7 @@ l'integrazione con Plasma e `rpm-ostree`.
 ## Librerie
 
 Le sole librerie ammesse come dipendenze dirette sono `clap` e `serde`
-(entrambe con `derive`), `serde_json`, `toml` e `anyhow`. Ogni nuova libreria
-va approvata prima di essere aggiunta. `Cargo.lock` va committato. I test usano
+(entrambe con `derive`), `serde_json`, `toml`, `anyhow` e `zbus` versione 5.
+Sono ammesse anche le dipendenze transitive di `zbus`. Ogni nuova libreria va
+approvata prima di essere aggiunta. `Cargo.lock` va committato. I test usano
 solo la libreria standard e i file di prova nel repository.

@@ -2,7 +2,10 @@
 
 Esegui le prove in una VM Tumas OS, evitando la macchina di costruzione. Usa
 una sessione Plasma con un utente normale e il binario `tumas` nel `PATH`.
-Durante tutte le prove verifica che non compaiano richieste di `sudo` o polkit.
+Durante le prove di `versione`, `stato`, `theme elenco` e `theme set` non
+devono comparire richieste di `sudo` o polkit. Al primo uso di ciascuna azione
+di `update`, `rollback` e `theme avvio`, polkit deve chiedere la password di
+amministratore.
 
 ## Versione del sistema
 
@@ -77,6 +80,96 @@ TUMAS_ORA=07 tumas theme set tumas-org auto
 TUMAS_ORA=19 tumas theme set tumas-org auto
 ```
 
+## Aggiornamento, ritorno indietro e tema di avvio (tumasd)
+
+Usa una VM Tumas OS 0.3.2, dalla sessione Plasma attiva di un utente normale.
+Parti con un aggiornamento disponibile ma ancora da preparare. Annota la
+versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`.
+
+1. Avvia l'aggiornamento e annulla la richiesta di password di polkit.
+
+   ```sh
+   tumas update
+   echo "$?"
+   tumas stato
+   ```
+
+   Il codice di uscita deve essere diverso da zero e il messaggio deve
+   indicare `Autorizzazione negata`. Lo stato non deve mostrare un
+   aggiornamento pronto.
+
+2. Ripeti il comando e inserisci la password di amministratore.
+
+   ```sh
+   tumas update
+   tumas stato
+   ```
+
+   Il comando deve dire che l'aggiornamento sarà attivo dal prossimo riavvio.
+   Lo stato deve mostrare l'aggiornamento pronto per il prossimo avvio.
+
+3. Imposta il tema di avvio Solarized scuro. Polkit deve chiedere di nuovo la
+   password perché il tema di avvio usa un'altra azione. Inseriscila e verifica
+   che il comando confermi il successo.
+
+   ```sh
+   tumas theme avvio solarized scuro
+   ```
+
+4. Entro pochi minuti, dalla stessa sessione attiva, imposta Tumas IT scuro.
+   L'azione `net.tumas.tumasd.tema-avvio` è la stessa del passo precedente.
+   Con `auth_admin_keep` il comando deve riuscire senza chiedere di nuovo la
+   password.
+
+   ```sh
+   tumas theme avvio tumas-it scuro
+   ```
+
+5. Riavvia la VM. Controlla il tema di avvio Tumas IT scuro e lo sfondo
+   corrispondente sulla schermata di accesso. Dopo l'accesso, verifica che
+   sia in uso la nuova versione.
+
+   ```sh
+   tumas versione
+   ```
+
+6. Prepara il ritorno alla versione precedente. Polkit deve chiedere la
+   password per questa azione. Inseriscila e, dopo la conferma del comando,
+   riavvia la VM.
+
+   ```sh
+   tumas rollback
+   ```
+
+   Dopo il riavvio confronta il risultato con la versione di partenza.
+
+   ```sh
+   tumas versione
+   ```
+
+7. Esegui il comando provvisorio e verifica che abbia lo stesso effetto di
+   `tumas theme avvio tumas-it scuro`. Dopo il riavvio controlla il tema di
+   avvio e lo sfondo della schermata di accesso.
+
+   ```sh
+   sudo tumas-palette avvio tumas-it scuro
+   ```
+
+8. Quando non ci sono operazioni in corso, la chiamata seguente deve
+   restituire `s ""`.
+
+   ```sh
+   busctl call net.tumas.Tumasd1 /net/tumas/Tumasd1 net.tumas.Tumasd1 OperazioneInCorso
+   ```
+
+9. Dopo la prima chiamata al servizio dall'avvio della VM, controlla che
+   `tumasd` risulti attivo e che il suo registro non mostri errori imprevisti.
+
+   ```sh
+   systemctl status tumasd
+   journalctl -u tumasd
+   ```
+
 ## Errori attesi
 
 Usa un percorso che sai essere assente nella VM. Esegui i tre comandi
@@ -96,3 +189,18 @@ su standard error. Verifica che i messaggi segnalino rispettivamente una palette
 sconosciuta, una variante sconosciuta e l'assenza di `rpm-ostree` al percorso
 indicato. Dopo i due errori di `theme set`, verifica che tema e sfondo del blocco
 schermo siano quelli applicati durante l'ultima prova riuscita.
+
+Prova anche gli argomenti non validi di `theme avvio`.
+
+```sh
+tumas theme avvio sconosciuta chiaro
+echo "$?"
+tumas theme avvio tumas-it auto
+echo "$?"
+```
+
+Entrambi i comandi devono terminare con un codice diverso da zero. Verifica
+che i messaggi su standard error contengano rispettivamente
+`Palette sconosciuta: sconosciuta` e `Variante sconosciuta: auto`. Il comando
+controlla questi argomenti prima di contattare `tumasd`, quindi polkit non deve
+chiedere la password.
