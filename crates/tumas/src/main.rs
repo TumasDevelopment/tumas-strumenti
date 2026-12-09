@@ -1,0 +1,77 @@
+use std::{env, fs, path::PathBuf, process::ExitCode};
+
+use anyhow::{Context, Result, bail};
+use clap::{Arg, ArgAction, CommandFactory, Parser, Subcommand, error::ErrorKind};
+
+const MODELLO_AIUTO: &str = "{about}\n\nUso: {usage}\n\n{all-args}";
+
+#[derive(Parser)]
+#[command(
+    about = "Strumenti per Tumas OS",
+    disable_help_flag = true,
+    disable_help_subcommand = true,
+    help_template = MODELLO_AIUTO,
+    override_usage = "tumas [COMANDO]",
+    subcommand_help_heading = "Comandi",
+    arg(Arg::new("aiuto").short('h').long("help").global(true)
+        .action(ArgAction::Help).help_heading("Opzioni").help("Mostra questo aiuto"))
+)]
+struct Cli {
+    #[command(subcommand)]
+    comando: Option<Comando>,
+}
+
+#[derive(Subcommand)]
+enum Comando {
+    #[command(disable_help_flag = true, help_template = MODELLO_AIUTO)]
+    /// Mostra il nome e la versione del sistema
+    Versione,
+}
+
+fn main() -> ExitCode {
+    if let Err(errore) = esegui() {
+        eprintln!("{errore}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+fn esegui() -> Result<()> {
+    match Cli::try_parse().map(|cli| cli.comando) {
+        Ok(Some(Comando::Versione)) => mostra_versione(),
+        Ok(None) => Cli::command()
+            .print_help()
+            .context("Impossibile mostrare l’aiuto"),
+        Err(errore) if errore.kind() == ErrorKind::DisplayHelp => {
+            errore.print().context("Impossibile mostrare l’aiuto")
+        }
+        Err(_) => bail!("Argomenti non validi. Usa «tumas --help» per vedere l’aiuto."),
+    }
+}
+
+fn mostra_versione() -> Result<()> {
+    let percorso = env::var_os("TUMAS_OS_RELEASE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/etc/os-release"));
+    let contenuto = fs::read_to_string(&percorso)
+        .with_context(|| format!("Impossibile leggere il file «{}»", percorso.display()))?;
+    let (mut nome, mut versione) = (None, None);
+    for (chiave, valore) in contenuto.lines().filter_map(|riga| riga.split_once('=')) {
+        match chiave.trim() {
+            "PRETTY_NAME" => nome = Some(togli_virgolette(valore.trim())),
+            "VERSION_ID" => versione = Some(togli_virgolette(valore.trim())),
+            _ => {}
+        }
+    }
+    let nome = nome.context("Chiave PRETTY_NAME mancante nel file del sistema")?;
+    let versione = versione.context("Chiave VERSION_ID mancante nel file del sistema")?;
+    println!("Nome: {nome}\nVersione: {versione}");
+    Ok(())
+}
+
+fn togli_virgolette(valore: &str) -> &str {
+    match valore.as_bytes() {
+        [b'"', .., b'"'] | [b'\'', .., b'\''] => &valore[1..valore.len() - 1],
+        _ => valore,
+    }
+}

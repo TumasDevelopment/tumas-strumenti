@@ -1,0 +1,59 @@
+use std::{path::Path, process::Command};
+
+fn tumas() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_tumas"))
+}
+
+fn versione(file: &str) -> std::process::Output {
+    let percorso = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/dati")
+        .join(file);
+    tumas()
+        .arg("versione")
+        .env("TUMAS_OS_RELEASE", percorso)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn mostra_nome_e_versione() {
+    for (file, nome) in [
+        ("tumas", "Tumas OS 0.2.3 Alpha"),
+        ("senza-virgolette", "Tumas OS"),
+        ("virgolette-singole", "Tumas OS"),
+    ] {
+        let output = versione(file);
+        assert!(output.status.success(), "{file}: {:?}", output.stderr);
+        let atteso = format!("Nome: {nome}\nVersione: 45\n");
+        assert_eq!(output.stdout, atteso.as_bytes());
+        assert!(output.stderr.is_empty());
+    }
+}
+
+#[test]
+fn segnala_file_o_campi_mancanti() {
+    for (file, messaggio) in [
+        ("senza-nome", "Chiave PRETTY_NAME mancante"),
+        ("senza-versione", "Chiave VERSION_ID mancante"),
+        ("inesistente", "Impossibile leggere il file"),
+    ] {
+        let output = versione(file);
+        assert!(!output.status.success(), "{file}");
+        assert!(output.stdout.is_empty());
+        let errore = String::from_utf8(output.stderr).unwrap();
+        assert!(errore.contains(messaggio), "{file}: {errore}");
+    }
+}
+
+#[test]
+fn mostra_lo_stesso_aiuto_in_italiano() {
+    let esplicito = tumas().arg("--help").output().unwrap();
+    let implicito = tumas().output().unwrap();
+    assert!(esplicito.status.success() && implicito.status.success());
+    assert!(esplicito.stderr.is_empty() && implicito.stderr.is_empty());
+    assert_eq!(esplicito.stdout, implicito.stdout);
+    let aiuto = String::from_utf8(esplicito.stdout).unwrap();
+    assert!(aiuto.contains("Uso: tumas [COMANDO]"));
+    assert!(aiuto.contains("Comandi:\n  versione"));
+    assert!(aiuto.contains("Opzioni:\n  -h, --help  Mostra questo aiuto"));
+}
