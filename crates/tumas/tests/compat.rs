@@ -95,6 +95,23 @@ impl Prova {
         self.0.join(format!("argomenti-{programma}"))
     }
 
+    fn file_programmi(&self) -> PathBuf {
+        self.0.join("usr/share/tumas/compat/programmi.toml")
+    }
+
+    fn copia_programmi(&self) {
+        let file = self.file_programmi();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let sorgente = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("dati/compat/programmi.toml");
+        fs::copy(sorgente, file).unwrap();
+    }
+
+    fn scrivi_programmi(&self, contenuto: &str) {
+        let file = self.file_programmi();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, contenuto).unwrap();
+    }
+
     fn comando(&self, argomenti: &[&str]) -> Command {
         let registro_flatpak = self.registro("flatpak");
         let registro_wine = self.registro("wine");
@@ -168,6 +185,242 @@ fn verifica_errore(output: &Output, stdout: &str, stderr: &str) {
     assert!(!output.status.success(), "{output:?}");
     assert_eq!(output.stdout, stdout.as_bytes());
     assert_eq!(output.stderr, stderr.as_bytes());
+}
+
+#[test]
+fn mostra_lista_in_testo() {
+    let prova = Prova::nuova("lista-testo");
+    prova.copia_programmi();
+    let atteso = "\
+Adobe Creative Cloud
+  Stato: non funziona
+  Via: nessuna
+  Nota: limite dichiarato di Tumas Compat
+  ProtonDB: https://www.protondb.com/search?q=Adobe%20Creative%20Cloud
+
+Microsoft Office recente
+  Stato: non funziona
+  Via: nessuna
+  Nota: usare la versione web o una macchina virtuale Windows
+  ProtonDB: https://www.protondb.com/search?q=Microsoft%20Office%20recente
+
+giochi con anti-cheat a livello di kernel
+  Stato: non funziona
+  Via: nessuna
+  ProtonDB: https://www.protondb.com/search?q=giochi%20con%20anti-cheat%20a%20livello%20di%20kernel
+
+driver per Windows
+  Stato: non funziona
+  Via: nessuna
+  ProtonDB: https://www.protondb.com/search?q=driver%20per%20Windows
+
+alcuni sistemi anticopia
+  Stato: parziale
+  Via: nessuna
+  Nota: dipende dal sistema
+  ProtonDB: https://www.protondb.com/search?q=alcuni%20sistemi%20anticopia
+";
+    for argomenti in [&["lista"][..], &["lista", ""][..]] {
+        verifica_successo(prova.esegui(argomenti), atteso);
+        prova.verifica_chiamate(&[], &[]);
+    }
+}
+
+#[test]
+fn filtra_lista_per_nome() {
+    let prova = Prova::nuova("lista-filtro");
+    prova.copia_programmi();
+    for filtro in ["office", "OFFICE"] {
+        verifica_successo(
+            prova.esegui(&["lista", filtro]),
+            "\
+Microsoft Office recente
+  Stato: non funziona
+  Via: nessuna
+  Nota: usare la versione web o una macchina virtuale Windows
+  ProtonDB: https://www.protondb.com/search?q=Microsoft%20Office%20recente
+",
+        );
+    }
+    verifica_successo(prova.esegui(&["lista", "assente"]), "");
+    verifica_successo(prova.esegui(&["lista", "assente", "--json"]), "[]\n");
+}
+
+#[test]
+fn mostra_lista_in_json() {
+    let prova = Prova::nuova("lista-json");
+    prova.copia_programmi();
+    verifica_successo(
+        prova.esegui(&["lista", "--json"]),
+        r#"[
+  {
+    "nome": "Adobe Creative Cloud",
+    "stato": "non funziona",
+    "via": "nessuna",
+    "nota": "limite dichiarato di Tumas Compat",
+    "protondb": "https://www.protondb.com/search?q=Adobe%20Creative%20Cloud"
+  },
+  {
+    "nome": "Microsoft Office recente",
+    "stato": "non funziona",
+    "via": "nessuna",
+    "nota": "usare la versione web o una macchina virtuale Windows",
+    "protondb": "https://www.protondb.com/search?q=Microsoft%20Office%20recente"
+  },
+  {
+    "nome": "giochi con anti-cheat a livello di kernel",
+    "stato": "non funziona",
+    "via": "nessuna",
+    "nota": null,
+    "protondb": "https://www.protondb.com/search?q=giochi%20con%20anti-cheat%20a%20livello%20di%20kernel"
+  },
+  {
+    "nome": "driver per Windows",
+    "stato": "non funziona",
+    "via": "nessuna",
+    "nota": null,
+    "protondb": "https://www.protondb.com/search?q=driver%20per%20Windows"
+  },
+  {
+    "nome": "alcuni sistemi anticopia",
+    "stato": "parziale",
+    "via": "nessuna",
+    "nota": "dipende dal sistema",
+    "protondb": "https://www.protondb.com/search?q=alcuni%20sistemi%20anticopia"
+  }
+]
+"#,
+    );
+    prova.verifica_chiamate(&[], &[]);
+}
+
+#[test]
+fn filtra_lista_in_json_con_opzione_prima_o_dopo() {
+    let prova = Prova::nuova("lista-filtro-json");
+    prova.copia_programmi();
+    for argomenti in [["lista", "office", "--json"], ["lista", "--json", "office"]] {
+        verifica_successo(
+            prova.esegui(&argomenti),
+            r#"[
+  {
+    "nome": "Microsoft Office recente",
+    "stato": "non funziona",
+    "via": "nessuna",
+    "nota": "usare la versione web o una macchina virtuale Windows",
+    "protondb": "https://www.protondb.com/search?q=Microsoft%20Office%20recente"
+  }
+]
+"#,
+        );
+    }
+}
+
+#[test]
+fn codifica_il_nome_per_protondb_e_omette_le_note_vuote() {
+    let prova = Prova::nuova("lista-protondb");
+    for nota in ["", "   "] {
+        prova.scrivi_programmi(&format!(
+            "[[programmi]]\nnome = 'Prova & Città'\nstato = 'funziona'\nvia = 'wine'\nnota = '{nota}'\n"
+        ));
+        verifica_successo(
+            prova.esegui(&["lista", "CITTÀ"]),
+            "Prova & Città\n  Stato: funziona\n  Via: wine\n  ProtonDB: https://www.protondb.com/search?q=Prova%20%26%20Citt%C3%A0\n",
+        );
+        verifica_successo(
+            prova.esegui(&["lista", "--json"]),
+            r#"[
+  {
+    "nome": "Prova & Città",
+    "stato": "funziona",
+    "via": "wine",
+    "nota": null,
+    "protondb": "https://www.protondb.com/search?q=Prova%20%26%20Citt%C3%A0"
+  }
+]
+"#,
+        );
+    }
+}
+
+#[test]
+fn segnala_file_dei_programmi_mancante() {
+    let prova = Prova::nuova("lista-file-mancante");
+    verifica_errore(
+        &prova.esegui(&["lista"]),
+        "",
+        &format!(
+            "File dei programmi non trovato: {}.\n",
+            prova.file_programmi().display()
+        ),
+    );
+}
+
+#[test]
+fn segnala_file_dei_programmi_illeggibile() {
+    let prova = Prova::nuova("lista-file-illeggibile");
+    fs::create_dir_all(prova.file_programmi()).unwrap();
+    let output = prova.esegui(&["lista"]);
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let errore = String::from_utf8(output.stderr).unwrap();
+    assert!(errore.starts_with(&format!(
+        "Impossibile leggere il file dei programmi «{}»: ",
+        prova.file_programmi().display()
+    )));
+}
+
+#[test]
+fn segnala_toml_non_valido() {
+    let prova = Prova::nuova("lista-toml-non-valido");
+    prova.scrivi_programmi("[[programmi]");
+    let output = prova.esegui(&["lista"]);
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let errore = String::from_utf8(output.stderr).unwrap();
+    assert!(errore.starts_with(&format!(
+        "File dei programmi non valido: {}: ",
+        prova.file_programmi().display()
+    )));
+}
+
+#[test]
+fn segnala_voci_non_valide_anche_se_escluse_dal_filtro() {
+    let prova = Prova::nuova("lista-voci-non-valide");
+    for (nome, stato, via, errore) in [
+        (
+            "Prova",
+            "forse",
+            "wine",
+            "stato sconosciuto «forse» per «Prova».",
+        ),
+        (
+            "Prova",
+            "parziale",
+            "flatpak",
+            "via sconosciuta «flatpak» per «Prova».",
+        ),
+        ("   ", "funziona", "wine", "nome vuoto."),
+    ] {
+        prova.scrivi_programmi(&format!(
+            "[[programmi]]\nnome = '{nome}'\nstato = '{stato}'\nvia = '{via}'\n"
+        ));
+        verifica_errore(
+            &prova.esegui(&["lista", "assente"]),
+            "",
+            &format!(
+                "File dei programmi non valido: {}: {errore}\n",
+                prova.file_programmi().display()
+            ),
+        );
+    }
+}
+
+#[test]
+fn mostra_lista_vuota() {
+    let prova = Prova::nuova("lista-vuota");
+    prova.scrivi_programmi("programmi = []\n");
+    verifica_successo(prova.esegui(&["lista"]), "");
+    verifica_successo(prova.esegui(&["lista", "--json"]), "[]\n");
 }
 
 #[test]

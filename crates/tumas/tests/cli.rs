@@ -88,6 +88,11 @@ fn mostra_aiuto_dei_comandi_compat() {
             "Uso: tumas compat stato [--json]",
             "Mostra lo stato del supporto per i programmi Windows",
         ),
+        (
+            &["compat", "lista", "-h"][..],
+            "Uso: tumas compat lista [TESTO] [--json]",
+            "Elenca i programmi Windows e il loro supporto",
+        ),
     ] {
         let output = tumas().args(argomenti).output().unwrap();
         assert!(output.status.success(), "{argomenti:?}: {output:?}");
@@ -97,7 +102,7 @@ fn mostra_aiuto_dei_comandi_compat() {
         assert!(aiuto.contains(descrizione), "{aiuto}");
         if argomenti == ["compat", "-h"] {
             let (_, comandi) = aiuto.split_once("Comandi:\n").unwrap();
-            for comando in ["run", "stato"] {
+            for comando in ["run", "stato", "lista"] {
                 assert!(
                     comandi
                         .lines()
@@ -110,6 +115,13 @@ fn mostra_aiuto_dei_comandi_compat() {
             assert!(opzioni.lines().any(|riga| {
                 riga.trim_start().starts_with("--json")
                     && riga.contains("Stampa lo stato in formato JSON")
+            }));
+        }
+        if argomenti == ["compat", "lista", "-h"] {
+            let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
+            assert!(opzioni.lines().any(|riga| {
+                riga.trim_start().starts_with("--json")
+                    && riga.contains("Stampa l'elenco in formato JSON")
             }));
         }
     }

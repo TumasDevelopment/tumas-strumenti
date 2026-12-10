@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::Subcommand;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{MODELLO_AIUTO, app::flatpak};
 
@@ -61,6 +61,19 @@ pub(crate) enum Comando {
         #[arg(long, help_heading = "Opzioni")]
         json: bool,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas compat lista [TESTO] [--json]"
+    )]
+    /// Elenca i programmi Windows e il loro supporto
+    Lista {
+        #[arg(hide = true, allow_hyphen_values = true)]
+        testo: Option<String>,
+        /// Stampa l'elenco in formato JSON
+        #[arg(long, help_heading = "Opzioni")]
+        json: bool,
+    },
 }
 
 impl Comando {
@@ -72,6 +85,10 @@ impl Comando {
             ),
             Self::Stato { json } => {
                 mostra_stato(json)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            Self::Lista { testo, json } => {
+                mostra_lista(testo.as_deref(), json)?;
                 Ok(ExitCode::SUCCESS)
             }
         }
@@ -239,4 +256,127 @@ fn mostra_stato(json: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[derive(Deserialize)]
+struct Elenco {
+    #[serde(default)]
+    programmi: Vec<Programma>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Programma {
+    nome: String,
+    stato: String,
+    via: String,
+    #[serde(default)]
+    nota: Option<String>,
+}
+
+impl Programma {
+    fn valida(&self) -> Result<()> {
+        ensure!(!self.nome.trim().is_empty(), "nome vuoto.");
+        ensure!(
+            matches!(
+                self.stato.as_str(),
+                "funziona" | "parziale" | "non funziona"
+            ),
+            "stato sconosciuto «{}» per «{}».",
+            self.stato,
+            self.nome
+        );
+        ensure!(
+            matches!(
+                self.via.as_str(),
+                "bottles" | "steam" | "heroic" | "wine" | "nessuna"
+            ),
+            "via sconosciuta «{}» per «{}».",
+            self.via,
+            self.nome
+        );
+        Ok(())
+    }
+}
+
+#[derive(Serialize)]
+struct VoceElenco {
+    #[serde(flatten)]
+    programma: Programma,
+    protondb: String,
+}
+
+fn mostra_lista(testo: Option<&str>, json: bool) -> Result<()> {
+    let file = percorso("/usr/share/tumas/compat/programmi.toml");
+    let percorso_file = file.display();
+    let contenuto = fs::read_to_string(&file).map_err(|errore| {
+        if errore.kind() == io::ErrorKind::NotFound {
+            anyhow!("File dei programmi non trovato: {percorso_file}.")
+        } else {
+            anyhow!("Impossibile leggere il file dei programmi «{percorso_file}»: {errore}")
+        }
+    })?;
+    let elenco: Elenco = toml::from_str(&contenuto)
+        .map_err(|errore| anyhow!("File dei programmi non valido: {percorso_file}: {errore}"))?;
+    for programma in &elenco.programmi {
+        programma.valida().map_err(|errore| {
+            anyhow!("File dei programmi non valido: {percorso_file}: {errore}")
+        })?;
+    }
+
+    let filtro = testo.unwrap_or_default().to_lowercase();
+    let voci: Vec<_> = elenco
+        .programmi
+        .into_iter()
+        .filter(|programma| filtro.is_empty() || programma.nome.to_lowercase().contains(&filtro))
+        .map(|mut programma| {
+            programma.nota = programma.nota.filter(|nota| !nota.trim().is_empty());
+            let protondb = format!(
+                "https://www.protondb.com/search?q={}",
+                codifica_url(&programma.nome)
+            );
+            VoceElenco {
+                programma,
+                protondb,
+            }
+        })
+        .collect();
+
+    if json {
+        let output =
+            serde_json::to_string_pretty(&voci).context("Impossibile generare l'elenco JSON")?;
+        println!("{output}");
+    } else {
+        for (indice, voce) in voci.into_iter().enumerate() {
+            if indice > 0 {
+                println!();
+            }
+            let Programma {
+                nome,
+                stato,
+                via,
+                nota,
+            } = voce.programma;
+            println!("{nome}\n  Stato: {stato}\n  Via: {via}");
+            if let Some(nota) = nota {
+                println!("  Nota: {nota}");
+            }
+            println!("  ProtonDB: {}", voce.protondb);
+        }
+    }
+    Ok(())
+}
+
+fn codifica_url(testo: &str) -> String {
+    const ESADECIMALI: &[u8; 16] = b"0123456789ABCDEF";
+    let mut codificato = String::with_capacity(testo.len());
+    for byte in testo.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            codificato.push(char::from(byte));
+        } else {
+            codificato.push('%');
+            codificato.push(char::from(ESADECIMALI[usize::from(byte >> 4)]));
+            codificato.push(char::from(ESADECIMALI[usize::from(byte & 0x0F)]));
+        }
+    }
+    codificato
 }

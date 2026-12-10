@@ -1,0 +1,27 @@
+[[programmi]]
+nome = "Adobe Creative Cloud"
+stato = "non funziona"
+via = "nessuna"
+nota = "limite dichiarato di Tumas Compat"
+
+[[programmi]]
+nome = "Microsoft Office recente"
+stato = "non funziona"
+via = "nessuna"
+nota = "usare la versione web o una macchina virtuale Windows"
+
+[[programmi]]
+nome = "giochi con anti-cheat a livello di kernel"
+stato = "non funziona"
+via = "nessuna"
+
+[[programmi]]
+nome = "driver per Windows"
+stato = "non funziona"
+via = "nessuna"
+
+[[programmi]]
+nome = "alcuni sistemi anticopia"
+stato = "parziale"
+via = "nessuna"
+nota = "dipende dal sistema"
