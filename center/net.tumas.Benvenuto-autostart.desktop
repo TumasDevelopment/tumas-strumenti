@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Benvenuto in Tumas OS
+Comment=Procedura guidata del primo accesso
+Exec=tumas-benvenuto
+Icon=system-help
+Terminal=false
+OnlyShowIn=KDE;

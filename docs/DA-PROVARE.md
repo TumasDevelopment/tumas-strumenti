@@ -450,6 +450,59 @@ sessione Plasma attiva.
    Esci dalla pagina Applicazioni e riaprila. Controlla che l'elenco
    delle app installate continui a funzionare. Ricollega la rete.
 
+## Tumas Benvenuto
+
+Esegui le prove in una VM Tumas OS con Tumas Benvenuto e Tumas Center installati.
+
+1. **Primo accesso dopo Plasma Setup.** Crea un account con Plasma Setup.
+   Esci e accedi con il nuovo account. Verifica che la procedura parta da sola
+   con il titolo «Benvenuto in Tumas OS». Controlla che la pagina iniziale
+   spieghi cosa farà la procedura.
+
+2. **Sessione di Plasma Setup.** Nella sessione temporanea con
+   `USER=plasma-setup`, verifica che la procedura resti chiusa all'accesso e
+   anche quando provi ad aprirla dal menu.
+
+3. **Cambio di palette.** In Aspetto scegli una palette. Prova «Chiaro»,
+   «Scuro» e «Automatico». Premi «Applica» per ogni variante e verifica il
+   cambio di tema senza richiesta di password. Confronta il risultato con i
+   comandi seguenti, sostituendo `PALETTE` con il nome selezionato. Prova
+   anche «Salta» e verifica che passi alle app consigliate.
+
+   ```sh
+   tumas theme set PALETTE chiaro
+   tumas theme set PALETTE scuro
+   tumas theme set PALETTE auto
+   ```
+
+4. **Installazione di due app.** Scegli due app consigliate e premi «Installa
+   le app scelte». Verifica l'avanzamento una app alla volta e l'esito di
+   ciascuna. Annota quando polkit chiede la password. Controlla che entrambe
+   le app compaiano nell'elenco.
+
+   ```sh
+   tumas list
+   ```
+
+5. **Senza rete.** Scollega la rete. Seleziona per prima un'app che Flatpak
+   deve ancora scaricare e aggiungine un'altra alla coda. Avvia
+   l'installazione e verifica che compaia un errore in italiano per la prima
+   app, che la coda prosegua e che la pagina resti utilizzabile al termine.
+   Ricollega la rete.
+
+6. **Non riparte al secondo accesso.** Completa la procedura con «Inizia».
+   Verifica che la finestra si chiuda e che il file
+   `~/.config/tumas/benvenuto-fatto` esista. Esci e rientra. La procedura
+   deve restare chiusa.
+
+7. **Si riapre dal menu.** Apri «Benvenuto in Tumas OS» dal menu. Verifica
+   che la procedura si riapra grazie a `--sempre`. Premi «Inizia» nella
+   pagina finale e verifica che il file resti presente e che la procedura
+   resti chiusa al prossimo accesso.
+
+8. **Apri Tumas Center.** Nella pagina finale premi «Apri Tumas Center».
+   Verifica che Tumas Center si apra e che il Benvenuto resti aperto.
+
 ## Verificato
 
 Verificato il 09/12/2026 in una costruzione di prova dell'immagine.

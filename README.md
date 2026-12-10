@@ -174,6 +174,40 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
+## Tumas Benvenuto
+
+Tumas Benvenuto è la procedura guidata del primo accesso dopo Plasma Setup.
+Puoi scegliere una palette, installare le app consigliate e aprire Tumas Center
+dalla pagina finale.
+
+L'app gira senza privilegi. Esegue `tumas` passando una lista di argomenti.
+Per i test, `TUMAS_COMANDO` può indicare un eseguibile alternativo. Polkit
+gestisce le autorizzazioni per Flatpak.
+
+Quando premi «Inizia», l'app salva il file `~/.config/tumas/benvenuto-fatto`
+e si chiude. Se `XDG_CONFIG_HOME` è impostata, usa
+`$XDG_CONFIG_HOME/tumas/benvenuto-fatto`. L'avvio automatico parte a ogni
+accesso a Plasma e l'app esce subito se trova il file. La voce di menu
+«Benvenuto in Tumas OS» usa `--sempre` per riaprire la procedura anche se
+è già stata completata. Con `USER=plasma-setup` l'app esce subito anche con
+`--sempre`.
+
+CMake installa `tumas-benvenuto` in `bin` e la voce di menu
+`net.tumas.Benvenuto.desktop` in `share/applications`. Installa il file per
+l'avvio automatico con lo stesso nome in `etc/xdg/autostart` sotto il prefisso
+di prova. Se configuri CMake con `-DCMAKE_INSTALL_PREFIX=/usr`, la cartella
+è `/etc/xdg/autostart`.
+
+Le dipendenze su Fedora sono le stesse di Tumas Center. Tumas Benvenuto è
+separato dal workspace Cargo e non aggiunge dipendenze Rust. Dalla radice del
+repository si compila e si testa con gli stessi comandi di Tumas Center.
+
+```sh
+cmake -S center -B build -G Ninja
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
 ## Compilazione e test
 
 Il progetto usa Rust 1.100, edition 2024. Dalla radice del repository, con

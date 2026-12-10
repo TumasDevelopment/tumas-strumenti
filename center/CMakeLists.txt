@@ -44,6 +44,17 @@ qt_add_resources(tumas-benvenuto "benvenuto" PREFIX "/benvenuto"
 
 install(TARGETS tumas-center RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES net.tumas.Center.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(TARGETS tumas-benvenuto RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES net.tumas.Benvenuto.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+
+set(BENVENUTO_SYSCONFDIR "${CMAKE_INSTALL_SYSCONFDIR}")
+if(CMAKE_INSTALL_PREFIX STREQUAL "/usr")
+    # GNUInstallDirs risolve /etc per /usr anche con CMake precedente a 4.1.
+    set(BENVENUTO_SYSCONFDIR "${CMAKE_INSTALL_FULL_SYSCONFDIR}")
+endif()
+install(FILES net.tumas.Benvenuto-autostart.desktop
+    DESTINATION "${BENVENUTO_SYSCONFDIR}/xdg/autostart"
+    RENAME net.tumas.Benvenuto.desktop)
 
 include(CTest)
 if(BUILD_TESTING)

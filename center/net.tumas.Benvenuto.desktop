@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Benvenuto in Tumas OS
+Comment=Procedura guidata del primo accesso
+Exec=tumas-benvenuto --sempre
+Icon=system-help
+Terminal=false
+Categories=System;
