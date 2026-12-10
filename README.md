@@ -331,3 +331,10 @@ Le sole librerie ammesse come dipendenze dirette sono `clap` e `serde`
 Sono ammesse anche le dipendenze transitive di `zbus`. Ogni nuova libreria va
 approvata prima di essere aggiunta. `Cargo.lock` va committato. I test usano
 solo la libreria standard e i file di prova nel repository.
+
+## Licenza
+
+Il codice di questo repository è distribuito con la GNU General Public License
+versione 3 (GPL-3.0). Il testo completo della licenza è nel file [LICENSE](LICENSE).
+
+Loghi e marchi Tumas non sono coperti dalla licenza.
