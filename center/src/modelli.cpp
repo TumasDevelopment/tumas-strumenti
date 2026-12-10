@@ -1,5 +1,7 @@
 #include "modelli.h"
 
+#include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -142,4 +144,78 @@ bool ElencoApplicazioni::rifiuta(const QString &messaggio)
     errore_ = messaggio;
     emit cambiato();
     return false;
+}
+
+bool AppConsigliate::carica(const QString &percorso)
+{
+    QFile file(percorso);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return rifiuta(tr("File delle applicazioni consigliate non trovato."));
+    }
+
+    QJsonParseError errore;
+    const auto radice = QJsonValue::fromJson(file.readAll(), &errore);
+    if (errore.error != QJsonParseError::NoError) {
+        return rifiuta(tr("JSON non valido."));
+    }
+    if (!radice.isArray()) {
+        return rifiuta(tr("La radice deve essere un elenco."));
+    }
+
+    QVariantList elenco;
+    const auto applicazioni = radice.toArray();
+    for (qsizetype i = 0; i < applicazioni.size(); ++i) {
+        const auto applicazione = applicazioni.at(i).toObject();
+        const auto id = applicazione.value("id");
+        const auto nome = applicazione.value("nome");
+        const auto descrizione = applicazione.value("descrizione");
+        if (!id.isString() || id.toString().isEmpty() || !nome.isString() || !descrizione.isString()) {
+            return rifiuta(tr("Applicazione senza id/nome/descrizione alla riga %1.").arg(i + 1));
+        }
+        elenco.append(QVariantMap{
+            {"id", id.toString()}, {"nome", nome.toString()}, {"descrizione", descrizione.toString()}
+        });
+    }
+    elenco_ = elenco;
+    errore_.clear();
+    emit cambiato();
+    return true;
+}
+
+bool AppConsigliate::rifiuta(const QString &messaggio)
+{
+    errore_ = messaggio;
+    emit cambiato();
+    return false;
+}
+
+void CodaInstallazioni::imposta(const QStringList &ids)
+{
+    ids_ = ids;
+    ids_.removeAll(QString());
+    esiti_.clear();
+    completata_ = ids_.isEmpty();
+    indice_ = completata_ ? 0 : 1;
+    emit cambiato();
+}
+
+QStringList CodaInstallazioni::argomentiCorrenti() const
+{
+    return inCorso() ? QStringList{"install", idCorrente(), "--si"} : QStringList{};
+}
+
+void CodaInstallazioni::segnaEsito(int codiceUscita, const QString &erroriStandard)
+{
+    if (!inCorso()) {
+        return;
+    }
+    const bool riuscita = codiceUscita == 0;
+    QString messaggio = riuscita ? QString() : erroriStandard.trimmed();
+    if (!riuscita && messaggio.isEmpty()) {
+        messaggio = tr("Codice %1.").arg(codiceUscita);
+    }
+    esiti_.append(QVariantMap{{"id", idCorrente()}, {"riuscita", riuscita}, {"messaggio", messaggio}});
+    completata_ = indice_ == totale();
+    indice_ = completata_ ? 0 : indice_ + 1;
+    emit cambiato();
 }

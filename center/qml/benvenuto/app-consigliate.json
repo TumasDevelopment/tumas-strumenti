@@ -1,0 +1,8 @@
+[
+  {"id": "org.libreoffice.LibreOffice", "nome": "LibreOffice", "descrizione": "Suite di ufficio per documenti, fogli e presentazioni."},
+  {"id": "org.videolan.VLC", "nome": "VLC", "descrizione": "Lettore multimediale per video e musica."},
+  {"id": "org.gimp.GIMP", "nome": "GIMP", "descrizione": "Editor di immagini e fotografie."},
+  {"id": "org.mozilla.Thunderbird", "nome": "Thunderbird", "descrizione": "Posta elettronica e calendario."},
+  {"id": "org.kde.kdenlive", "nome": "Kdenlive", "descrizione": "Montaggio video."},
+  {"id": "com.github.tchx84.Flatseal", "nome": "Flatseal", "descrizione": "Gestisce i permessi delle applicazioni Flatpak."}
+]

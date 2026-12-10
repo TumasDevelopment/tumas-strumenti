@@ -5,6 +5,8 @@ import Tumas.Benvenuto 1.0
 Kirigami.ApplicationWindow {
     id: finestra
 
+    property string paletteApplicata: ""
+
     title: qsTr("Benvenuto in Tumas OS")
     width: 720
     height: 520
@@ -13,6 +15,9 @@ Kirigami.ApplicationWindow {
     visible: true
 
     ComandoTumas { id: comandoTumas }
+    StatoBenvenuto { id: statoBenvenuto }
+    AppConsigliate { id: appConsigliate }
+    CodaInstallazioni { id: codaInstallazioni }
 
     pageStack.defaultColumnWidth: finestra.width
     pageStack.globalToolBar.showNavigationButtons: Kirigami.ApplicationHeaderStyle.NoNavigationButtons
@@ -29,8 +34,7 @@ Kirigami.ApplicationWindow {
         target: finestra.pageStack
 
         function onCurrentItemChanged() {
-            if (finestra.pageStack.currentItem === aspetto)
-                aspetto.letturaRichiesta = true
+            aspetto.letturaRichiesta = finestra.pageStack.currentItem === aspetto && !codaInstallazioni.inCorso
         }
     }
 
@@ -39,10 +43,47 @@ Kirigami.ApplicationWindow {
 
         PaginaAspetto {
             id: aspetto
+            property string paletteInApplicazione: ""
+            signal paletteApplicata(string nome)
+
             comando: comandoTumas
+            onOperazioneChanged: {
+                if (operazione === "set")
+                    paletteInApplicazione = paletteScelta
+            }
+            onPaletteApplicata: nome => finestra.paletteApplicata = nome
             onIndietroRichiesto: finestra.pageStack.pop()
-            // T-024: qui si aprirà App consigliate, senza segnare la procedura come completata.
-            onProseguiRichiesto: Qt.quit()
+            onProseguiRichiesto: finestra.pageStack.push(app, {})
+
+            Connections {
+                target: comandoTumas
+                enabled: aspetto.paletteInApplicazione !== ""
+
+                function onFinito(codiceUscita, uscitaStandard, erroriStandard) {
+                    if (codiceUscita === 0)
+                        aspetto.paletteApplicata(aspetto.paletteInApplicazione)
+                    aspetto.paletteInApplicazione = ""
+                }
+
+                function onFallito(errore) { aspetto.paletteInApplicazione = "" }
+            }
+        }
+
+        PaginaApp {
+            id: app
+            comando: comandoTumas
+            consigliate: appConsigliate
+            coda: codaInstallazioni
+            onIndietroRichiesto: finestra.pageStack.pop()
+            onProseguiRichiesto: finestra.pageStack.push(finale, {})
+        }
+
+        PaginaFinale {
+            id: finale
+            stato: statoBenvenuto
+            coda: codaInstallazioni
+            paletteApplicata: finestra.paletteApplicata
+            onIndietroRichiesto: finestra.pageStack.pop()
         }
     }
 }

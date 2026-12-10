@@ -94,3 +94,61 @@ private:
     QVariantList applicazioni_;
     QString errore_;
 };
+
+class AppConsigliate : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList elenco READ elenco NOTIFY cambiato)
+    Q_PROPERTY(QString errore READ errore NOTIFY cambiato)
+
+public:
+    explicit AppConsigliate(QObject *genitore = nullptr) : QObject(genitore) {}
+
+    QVariantList elenco() const { return elenco_; }
+    QString errore() const { return errore_; }
+
+    Q_INVOKABLE bool carica(const QString &percorso);
+
+signals:
+    void cambiato();
+
+private:
+    bool rifiuta(const QString &messaggio);
+
+    QVariantList elenco_;
+    QString errore_;
+};
+
+class CodaInstallazioni : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool inCorso READ inCorso NOTIFY cambiato)
+    Q_PROPERTY(int indice READ indice NOTIFY cambiato)
+    Q_PROPERTY(int totale READ totale NOTIFY cambiato)
+    Q_PROPERTY(QString idCorrente READ idCorrente NOTIFY cambiato)
+    Q_PROPERTY(QVariantList esiti READ esiti NOTIFY cambiato)
+    Q_PROPERTY(bool completata READ completata NOTIFY cambiato)
+
+public:
+    explicit CodaInstallazioni(QObject *genitore = nullptr) : QObject(genitore) {}
+
+    bool inCorso() const { return indice_ > 0; }
+    int indice() const { return indice_; }
+    int totale() const { return ids_.size(); }
+    QString idCorrente() const { return inCorso() ? ids_.at(indice_ - 1) : QString(); }
+    QVariantList esiti() const { return esiti_; }
+    bool completata() const { return completata_; }
+
+    Q_INVOKABLE void imposta(const QStringList &ids);
+    Q_INVOKABLE QStringList argomentiCorrenti() const;
+    Q_INVOKABLE void segnaEsito(int codiceUscita, const QString &erroriStandard);
+
+signals:
+    void cambiato();
+
+private:
+    QStringList ids_;
+    int indice_ = 0;
+    QVariantList esiti_;
+    bool completata_ = false;
+};
