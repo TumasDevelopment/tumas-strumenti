@@ -16,6 +16,7 @@ find_package(KF6 REQUIRED COMPONENTS Kirigami)
 add_library(tumas-center-core STATIC
     src/comandotumas.cpp
     src/modelli.cpp
+    src/statobenvenuto.cpp
 )
 target_include_directories(tumas-center-core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(tumas-center-core PUBLIC Qt6::Core)
@@ -27,6 +28,19 @@ target_link_libraries(tumas-center PRIVATE
 
 file(GLOB FILE_QML CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
 qt_add_resources(tumas-center "qml" PREFIX "/" BASE "${CMAKE_CURRENT_SOURCE_DIR}/qml" FILES ${FILE_QML})
+
+add_executable(tumas-benvenuto src/benvenuto.cpp)
+target_link_libraries(tumas-benvenuto PRIVATE
+    tumas-center-core Qt6::Gui Qt6::Qml Qt6::Quick KF6::Kirigami
+)
+
+file(GLOB FILE_BENVENUTO CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/benvenuto/*.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/benvenuto/*.json"
+)
+qt_add_resources(tumas-benvenuto "benvenuto" PREFIX "/benvenuto"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/qml/benvenuto" FILES ${FILE_BENVENUTO}
+)
 
 install(TARGETS tumas-center RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES net.tumas.Center.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

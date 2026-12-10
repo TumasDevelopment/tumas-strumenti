@@ -1,4 +1,4 @@
-foreach(test IN ITEMS tst_comandotumas tst_modelli tst_tema tst_applicazioni)
+foreach(test IN ITEMS tst_comandotumas tst_modelli tst_tema tst_applicazioni tst_benvenuto)
     add_executable(${test} ${test}.cpp)
     target_link_libraries(${test} PRIVATE tumas-center-core Qt6::Test)
     add_test(NAME ${test} COMMAND ${test})
