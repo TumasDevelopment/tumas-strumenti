@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariant>
 
 class StatoSistema : public QObject
 {
@@ -67,5 +68,29 @@ private:
     bool rifiuta(const QString &messaggio);
 
     QStringList nomi_;
+    QString errore_;
+};
+
+class ElencoApplicazioni : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList applicazioni READ applicazioni NOTIFY cambiato)
+    Q_PROPERTY(QString errore READ errore NOTIFY cambiato)
+
+public:
+    explicit ElencoApplicazioni(QObject *genitore = nullptr) : QObject(genitore) {}
+
+    QVariantList applicazioni() const { return applicazioni_; }
+    QString errore() const { return errore_; }
+
+    Q_INVOKABLE bool leggi(const QString &testo);
+
+signals:
+    void cambiato();
+
+private:
+    bool rifiuta(const QString &messaggio);
+
+    QVariantList applicazioni_;
     QString errore_;
 };

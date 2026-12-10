@@ -51,6 +51,13 @@ Kirigami.ApplicationWindow {
                 Controls.ActionGroup.group: navigazione
                 checked: finestra.pageStack.currentItem === aggiornamenti
                 onTriggered: finestra.mostraPagina(aggiornamenti)
+            },
+            Kirigami.Action {
+                text: qsTr("Applicazioni")
+                checkable: true
+                Controls.ActionGroup.group: navigazione
+                checked: finestra.pageStack.currentItem === applicazioni
+                onTriggered: finestra.mostraPagina(applicazioni)
             }
         ]
     }
@@ -72,6 +79,10 @@ Kirigami.ApplicationWindow {
             id: aggiornamenti
             comando: comandoTumas
             stato: statoSistema
+        }
+        PaginaApplicazioni {
+            id: applicazioni
+            comando: comandoTumas
         }
     }
 

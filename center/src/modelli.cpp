@@ -93,3 +93,53 @@ bool ElencoPalette::rifiuta(const QString &messaggio)
     emit cambiato();
     return false;
 }
+
+bool ElencoApplicazioni::leggi(const QString &testo)
+{
+    QVariantList applicazioni;
+    bool intestazioneLetta = false;
+    const auto righe = testo.split(u'\n');
+    for (qsizetype i = 0; i < righe.size(); ++i) {
+        auto riga = righe.at(i);
+        if (riga.endsWith(u'\r')) {
+            riga.chop(1);
+        }
+        if (riga.trimmed().isEmpty() && !riga.contains(u'\t')) {
+            continue;
+        }
+        if (!intestazioneLetta) {
+            if (riga != QStringLiteral("ID\tNome\tVersione\tOrigine")) {
+                break;
+            }
+            intestazioneLetta = true;
+            continue;
+        }
+
+        const auto campi = riga.split(u'\t');
+        if (campi.size() != 4) {
+            return rifiuta(tr("output di tumas list non valido alla riga %1: attesi 4 campi, trovati %2.")
+                           .arg(i + 1).arg(campi.size()));
+        }
+        applicazioni.append(QVariantMap{
+            {"id", campi.at(0)},
+            {"nome", campi.at(1)},
+            {"versione", campi.at(2).isEmpty() ? tr("sconosciuta") : campi.at(2)},
+            {"origine", campi.at(3)}
+        });
+    }
+
+    if (!intestazioneLetta) {
+        return rifiuta(tr("output di tumas list non valido: manca l'intestazione."));
+    }
+    applicazioni_ = applicazioni;
+    errore_.clear();
+    emit cambiato();
+    return true;
+}
+
+bool ElencoApplicazioni::rifiuta(const QString &messaggio)
+{
+    errore_ = messaggio;
+    emit cambiato();
+    return false;
+}
