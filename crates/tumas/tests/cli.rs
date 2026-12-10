@@ -98,6 +98,11 @@ fn mostra_aiuto_dei_comandi_compat() {
             "Uso: tumas compat dualboot [--json]",
             "Mostra gli indizi del dual boot con Windows",
         ),
+        (
+            &["compat", "vm", "-h"][..],
+            "Uso: tumas compat vm [--json]",
+            "Mostra i controlli per Windows in macchina virtuale",
+        ),
     ] {
         let output = tumas().args(argomenti).output().unwrap();
         assert!(output.status.success(), "{argomenti:?}: {output:?}");
@@ -107,7 +112,7 @@ fn mostra_aiuto_dei_comandi_compat() {
         assert!(aiuto.contains(descrizione), "{aiuto}");
         if argomenti == ["compat", "-h"] {
             let (_, comandi) = aiuto.split_once("Comandi:\n").unwrap();
-            for comando in ["run", "stato", "lista", "dualboot"] {
+            for comando in ["run", "stato", "lista", "dualboot", "vm"] {
                 assert!(
                     comandi
                         .lines()
@@ -129,7 +134,7 @@ fn mostra_aiuto_dei_comandi_compat() {
                     && riga.contains("Stampa l'elenco in formato JSON")
             }));
         }
-        if argomenti == ["compat", "dualboot", "-h"] {
+        if argomenti == ["compat", "dualboot", "-h"] || argomenti == ["compat", "vm", "-h"] {
             let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
             assert!(opzioni.lines().any(|riga| {
                 riga.trim_start().starts_with("--json")

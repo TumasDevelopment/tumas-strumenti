@@ -482,7 +482,7 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
             }
         }
         for (_, destinazione, byte) in dispositivi {
-            let disponibile = spazio_libero(destinazione)?;
+            let disponibile = compat::spazio_libero(destinazione)?;
             if disponibile < byte {
                 bail!(
                     "Spazio insufficiente in «{}»: servono {}, disponibili {}.",
@@ -703,42 +703,6 @@ fn crea_cartella(destinazione: &Path) -> Result<()> {
             destinazione.display()
         )
     })
-}
-
-fn df() -> Command {
-    if cfg!(debug_assertions) {
-        Command::new(env::var_os("TUMAS_DF").unwrap_or_else(|| "df".into()))
-    } else {
-        Command::new("df")
-    }
-}
-
-fn spazio_libero(destinazione: &Path) -> Result<u128> {
-    let errore_spazio = |errore: &str| {
-        anyhow::anyhow!(
-            "Impossibile controllare lo spazio libero in «{}»: {errore}",
-            destinazione.display()
-        )
-    };
-    let output = df()
-        .args(["--output=avail", "-B1"])
-        .arg(destinazione)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|errore| errore_spazio(&format!("df non è disponibile: {errore}")))?;
-    if !output.status.success() {
-        return Err(errore_spazio(&compat::descrivi_uscita(output.status, "df")));
-    }
-    let testo = String::from_utf8_lossy(&output.stdout);
-    let valore = testo
-        .lines()
-        .map(str::trim)
-        .rfind(|riga| !riga.is_empty())
-        .unwrap_or_default();
-    valore
-        .parse::<u64>()
-        .map(u128::from)
-        .map_err(|_| errore_spazio(&format!("risposta di df non valida: «{valore}».")))
 }
 
 // true indica un file copiato, false una destinazione comparsa dopo il piano.

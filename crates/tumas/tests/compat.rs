@@ -3,7 +3,7 @@
 use std::{
     env, fs, io,
     os::unix::fs::PermissionsExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{self, Command, Output},
 };
 
@@ -80,6 +80,17 @@ fi
 printf '%s\n' "${TUMAS_TIMEDATECTL_VALORE-yes}"
 "#;
 
+const DF: &str = r#"#!/bin/sh
+{
+    printf '%s\n' '---'
+    printf '%s\n' "$@"
+} >> "$TUMAS_ARGOMENTI_DF"
+if [ -n "$TUMAS_DF_USCITA" ]; then
+    exit "$TUMAS_DF_USCITA"
+fi
+printf 'Avail\n  %s  \n\n' "${TUMAS_DF_DISPONIBILI:-1000000000}"
+"#;
+
 const INFO_BOTTLES_UTENTE: &[&str] = &["info", "--user", BOTTLES];
 const INFO_BOTTLES_SISTEMA: &[&str] = &["info", "--system", BOTTLES];
 const BOTTLES_ASSENTE: &[&[&str]] = &[INFO_BOTTLES_UTENTE, INFO_BOTTLES_SISTEMA];
@@ -103,6 +114,7 @@ impl Prova {
             ("wine", WINE),
             ("lsblk", LSBLK),
             ("timedatectl", TIMEDATECTL),
+            ("df", DF),
         ] {
             let file = prova.0.join(nome);
             fs::write(&file, contenuto).unwrap();
@@ -150,11 +162,13 @@ impl Prova {
         let registro_wine = self.registro("wine");
         let registro_lsblk = self.registro("lsblk");
         let registro_timedatectl = self.registro("timedatectl");
+        let registro_df = self.registro("df");
         for registro in [
             &registro_flatpak,
             &registro_wine,
             &registro_lsblk,
             &registro_timedatectl,
+            &registro_df,
         ] {
             if let Err(errore) = fs::remove_file(registro) {
                 assert_eq!(errore.kind(), io::ErrorKind::NotFound);
@@ -170,11 +184,14 @@ impl Prova {
             .env("TUMAS_WINE", self.0.join("wine"))
             .env("TUMAS_LSBLK", self.0.join("lsblk"))
             .env("TUMAS_TIMEDATECTL", self.0.join("timedatectl"))
+            .env("TUMAS_DF", self.0.join("df"))
             .env("TUMAS_RADICE", &self.0)
             .env("TUMAS_ARGOMENTI_FLATPAK", registro_flatpak)
             .env("TUMAS_ARGOMENTI_WINE", registro_wine)
             .env("TUMAS_ARGOMENTI_LSBLK", registro_lsblk)
             .env("TUMAS_ARGOMENTI_TIMEDATECTL", registro_timedatectl)
+            .env("TUMAS_ARGOMENTI_DF", registro_df)
+            .env("TUMAS_DF_DISPONIBILI", "1000000000")
             .env("TUMAS_LSBLK_FILE", self.0.join("dischi.json"))
             .env("TUMAS_TIMEDATECTL_VALORE", "yes")
             .env("TUMAS_FLATPAK_UTENTE", "")
@@ -188,6 +205,7 @@ impl Prova {
             "TUMAS_WINE_INTERROTTO",
             "TUMAS_LSBLK_USCITA",
             "TUMAS_TIMEDATECTL_USCITA",
+            "TUMAS_DF_USCITA",
         ] {
             comando.env_remove(variabile);
         }
@@ -247,6 +265,56 @@ impl Prova {
         let output = comando.envs(variabili.iter().copied()).output().unwrap();
         self.verifica_chiamate_dualboot(true, true);
         assert_eq!(output.status.code(), Some(0), "{output:?}");
+        output
+    }
+
+    fn scrivi_cpuinfo(&self, contenuto: &str) {
+        fs::create_dir_all(self.0.join("proc")).unwrap();
+        fs::write(self.0.join("proc/cpuinfo"), contenuto).unwrap();
+    }
+
+    fn scrivi_meminfo(&self, contenuto: &str) {
+        fs::create_dir_all(self.0.join("proc")).unwrap();
+        fs::write(self.0.join("proc/meminfo"), contenuto).unwrap();
+    }
+
+    fn imposta_kvm(&self, presente: bool) {
+        let kvm = self.0.join("dev/kvm");
+        if presente {
+            fs::create_dir_all(self.0.join("dev")).unwrap();
+            fs::write(kvm, "").unwrap();
+        } else if let Err(errore) = fs::remove_file(kvm) {
+            assert_eq!(errore.kind(), io::ErrorKind::NotFound);
+        }
+    }
+
+    fn prepara_programmi(&self, cartella: &str, nomi: &[&str]) -> PathBuf {
+        let bin = self.0.join(cartella);
+        fs::create_dir_all(&bin).unwrap();
+        for nome in nomi {
+            let file = bin.join(nome);
+            fs::write(&file, "#!/bin/sh\nexit 0\n").unwrap();
+            fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        bin
+    }
+
+    fn prepara_vm(&self) -> PathBuf {
+        self.scrivi_cpuinfo("processor: 0\nflags   : fpu vmx mmx\n");
+        self.scrivi_meminfo("MemTotal: 33554432 kB\nMemFree: 4194304 kB\n");
+        self.imposta_kvm(true);
+        self.prepara_programmi("bin-tutto", PROGRAMMI_VM)
+    }
+
+    fn esegui_vm(&self, json: bool, bin: &Path, variabili: &[(&str, &str)]) -> Output {
+        let mut comando = self.comando(&["vm"]);
+        comando.env("HOME", &self.0).env("PATH", bin);
+        if json {
+            comando.arg("--json");
+        }
+        let output = comando.envs(variabili.iter().copied()).output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        self.verifica_chiamate_dualboot(false, false);
         output
     }
 }
@@ -1118,4 +1186,343 @@ fn segnala_timedatectl_assente() {
             .starts_with("Avviso: impossibile leggere l'orologio: timedatectl non è disponibile: "),
         "{avviso}"
     );
+}
+
+const PROGRAMMI_VM: &[&str] = &["winboat", "podman", "podman-compose", "xfreerdp"];
+const SPAZIO_VM: &[(&str, &str)] = &[("TUMAS_DF_DISPONIBILI", "107374182400")];
+const PRONTO_VM: &str = "Pronto per Windows in macchina virtuale: si\n";
+const NON_PRONTO_VM: &str = "Pronto per Windows in macchina virtuale: no. Manca: ";
+
+fn json_vm(output: &Output) -> serde_json::Value {
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn verifica_controllo_vm(output: &Output, righe: &str, esito: &str) {
+    let testo = std::str::from_utf8(&output.stdout).unwrap();
+    assert!(testo.contains(righe), "{testo}");
+    assert!(testo.ends_with(esito), "{testo}");
+}
+
+#[test]
+fn mostra_vm_pronta_in_testo_e_json() {
+    let prova = Prova::nuova("vm-pronta");
+    let bin = prova.prepara_vm();
+    verifica_successo(
+        prova.esegui_vm(false, &bin, SPAZIO_VM),
+        "\
+Virtualizzazione: attiva
+KVM: disponibile
+RAM: 32,0 GiB (consigliata)
+Spazio libero: 100,0 GiB
+WinBoat: presente
+Podman: presente
+podman-compose: presente
+FreeRDP: presente
+Nota: Windows e la licenza non sono inclusi.
+Pronto per Windows in macchina virtuale: si
+",
+    );
+    let atteso_df = format!("---\n--output=avail\n-B1\n{}\n", prova.0.display());
+    assert_eq!(fs::read_to_string(prova.registro("df")).unwrap(), atteso_df);
+    verifica_successo(
+        prova.esegui_vm(true, &bin, SPAZIO_VM),
+        r#"{
+  "virtualizzazione": true,
+  "kvm": true,
+  "ram_byte": 34359738368,
+  "ram_livello": "consigliata",
+  "spazio_libero_byte": 107374182400,
+  "programmi": {
+    "winboat": true,
+    "podman": true,
+    "podman_compose": true,
+    "freerdp": true
+  },
+  "pronto": true,
+  "mancanti": []
+}
+"#,
+    );
+}
+
+#[test]
+fn riconosce_svm_per_la_vm() {
+    let prova = Prova::nuova("vm-svm");
+    let bin = prova.prepara_vm();
+    prova.scrivi_cpuinfo("processor: 0\nflags: fpu svm mmx\n");
+    let output = prova.esegui_vm(false, &bin, SPAZIO_VM);
+    verifica_controllo_vm(&output, "Virtualizzazione: attiva\n", PRONTO_VM);
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn segnala_virtualizzazione_vm_non_attiva() {
+    let prova = Prova::nuova("vm-senza-flag");
+    let bin = prova.prepara_vm();
+    for cpuinfo in [
+        "processor: 0\nflags: fpu vmx_extra SVm\nvmx flags: vmx svm\n",
+        "processor: 0\nvmx flags: vmx svm\n",
+    ] {
+        prova.scrivi_cpuinfo(cpuinfo);
+        let output = prova.esegui_vm(false, &bin, SPAZIO_VM);
+        verifica_controllo_vm(
+            &output,
+            "Virtualizzazione: non attiva\nConsiglio: attiva VT-x o AMD-V nel BIOS o UEFI.\n",
+            &format!("{NON_PRONTO_VM}virtualizzazione.\n"),
+        );
+        assert!(output.stderr.is_empty());
+        let json = json_vm(&prova.esegui_vm(true, &bin, SPAZIO_VM));
+        assert_eq!(json["virtualizzazione"], false);
+        assert_eq!(json["mancanti"], serde_json::json!(["virtualizzazione"]));
+        assert_eq!(json["pronto"], false);
+    }
+}
+
+#[test]
+fn segnala_kvm_non_disponibile_per_la_vm() {
+    let prova = Prova::nuova("vm-senza-kvm");
+    let bin = prova.prepara_vm();
+    prova.imposta_kvm(false);
+    let output = prova.esegui_vm(false, &bin, SPAZIO_VM);
+    verifica_controllo_vm(
+        &output,
+        "KVM: non disponibile\nConsiglio: verifica che /dev/kvm esista e che il tuo utente possa aprirlo (gruppo kvm).\n",
+        &format!("{NON_PRONTO_VM}kvm.\n"),
+    );
+    assert!(output.stderr.is_empty());
+    let json = json_vm(&prova.esegui_vm(true, &bin, SPAZIO_VM));
+    assert_eq!(json["kvm"], false);
+    assert_eq!(json["mancanti"], serde_json::json!(["kvm"]));
+}
+
+#[test]
+fn distingue_i_livelli_di_ram_per_la_vm() {
+    let prova = Prova::nuova("vm-livelli-ram");
+    let bin = prova.prepara_vm();
+    for (kilobyte, riga, messaggio, pronta) in [
+        (
+            4194304,
+            "RAM: 4,0 GiB (insufficiente)\n",
+            "Consiglio: servono almeno 8 GiB di RAM: Windows in macchina virtuale ne usa almeno 4 e il resto serve al sistema.\n",
+            false,
+        ),
+        (
+            8388608,
+            "RAM: 8,0 GiB (sufficiente)\n",
+            "Nota: la RAM basta appena per Windows in macchina virtuale.\n",
+            true,
+        ),
+        (
+            12582912,
+            "RAM: 12,0 GiB (sufficiente)\n",
+            "Nota: la RAM basta appena per Windows in macchina virtuale.\n",
+            true,
+        ),
+        (16777216, "RAM: 16,0 GiB (consigliata)\n", "", true),
+        (33554432, "RAM: 32,0 GiB (consigliata)\n", "", true),
+    ] {
+        prova.scrivi_meminfo(&format!("MemTotal: {kilobyte} kB\n"));
+        let output = prova.esegui_vm(false, &bin, SPAZIO_VM);
+        let non_pronta = format!("{NON_PRONTO_VM}ram.\n");
+        verifica_controllo_vm(
+            &output,
+            &format!("{riga}{messaggio}Spazio libero:"),
+            if pronta { PRONTO_VM } else { &non_pronta },
+        );
+        assert!(output.stderr.is_empty());
+    }
+}
+
+#[test]
+fn controlla_lo_spazio_in_home_per_la_vm() {
+    let prova = Prova::nuova("vm-spazio");
+    let bin = prova.prepara_vm();
+    for (byte, righe, pronta) in [
+        (
+            "33285996544",
+            "Spazio libero: 31,0 GiB\nConsiglio: libera almeno 32 GiB nella cartella HOME per Windows in macchina virtuale.\n",
+            false,
+        ),
+        ("34359738368", "Spazio libero: 32,0 GiB\n", true),
+        ("35433480192", "Spazio libero: 33,0 GiB\n", true),
+    ] {
+        let variabili = [("TUMAS_DF_DISPONIBILI", byte)];
+        let output = prova.esegui_vm(false, &bin, &variabili);
+        let non_pronta = format!("{NON_PRONTO_VM}spazio.\n");
+        verifica_controllo_vm(
+            &output,
+            &format!("{righe}WinBoat:"),
+            if pronta { PRONTO_VM } else { &non_pronta },
+        );
+        assert!(output.stderr.is_empty());
+        let json = json_vm(&prova.esegui_vm(true, &bin, &variabili));
+        assert_eq!(json["pronto"], pronta);
+    }
+}
+
+#[test]
+fn segnala_i_programmi_vm_mancanti_e_accetta_sdl_freerdp() {
+    let prova = Prova::nuova("vm-programmi");
+    prova.prepara_vm();
+    let vuota = prova.prepara_programmi("bin-vuota", &[]);
+    let output = prova.esegui_vm(false, &vuota, SPAZIO_VM);
+    verifica_controllo_vm(
+        &output,
+        "\
+WinBoat: non presente
+Podman: non presente
+podman-compose: non presente
+FreeRDP: non presente
+Consiglio: installa i programmi mancanti: WinBoat, Podman, podman-compose, FreeRDP.
+Nota: Windows e la licenza non sono inclusi.
+",
+        &format!("{NON_PRONTO_VM}winboat, podman, podman_compose, freerdp.\n"),
+    );
+    assert!(output.stderr.is_empty());
+    let json = json_vm(&prova.esegui_vm(true, &vuota, SPAZIO_VM));
+    assert_eq!(
+        json["mancanti"],
+        serde_json::json!(["winboat", "podman", "podman_compose", "freerdp"])
+    );
+
+    let freerdp = prova.prepara_programmi("bin-freerdp", &["sdl-freerdp"]);
+    let output = prova.esegui_vm(false, &freerdp, SPAZIO_VM);
+    verifica_controllo_vm(
+        &output,
+        "FreeRDP: presente\nConsiglio: installa i programmi mancanti: WinBoat, Podman, podman-compose.\n",
+        &format!("{NON_PRONTO_VM}winboat, podman, podman_compose.\n"),
+    );
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn cerca_solo_file_eseguibili_nel_path_per_la_vm() {
+    let prova = Prova::nuova("vm-path");
+    let bin = prova.prepara_vm();
+    let winboat = bin.join("winboat");
+    fs::set_permissions(winboat, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::remove_file(bin.join("podman")).unwrap();
+    fs::create_dir(bin.join("podman")).unwrap();
+    let compose = bin.join("podman-compose");
+    fs::rename(&compose, bin.join("compose")).unwrap();
+    std::os::unix::fs::symlink("compose", compose).unwrap();
+    let json = json_vm(&prova.esegui_vm(true, &bin, SPAZIO_VM));
+    assert_eq!(json["mancanti"], serde_json::json!(["winboat", "podman"]));
+}
+
+#[test]
+fn segnala_cpuinfo_assente_per_la_vm() {
+    let prova = Prova::nuova("vm-senza-cpuinfo");
+    let bin = prova.prepara_vm();
+    fs::remove_file(prova.0.join("proc/cpuinfo")).unwrap();
+    let output = prova.esegui_vm(false, &bin, SPAZIO_VM);
+    verifica_controllo_vm(
+        &output,
+        "Virtualizzazione: sconosciuta\nConsiglio: non è stato possibile leggere /proc/cpuinfo.\n",
+        &format!("{NON_PRONTO_VM}virtualizzazione.\n"),
+    );
+    assert!(
+        output
+            .stderr
+            .starts_with(b"Avviso: impossibile leggere la virtualizzazione: ")
+    );
+}
+
+#[test]
+fn segnala_memtotal_assente_per_la_vm() {
+    let prova = Prova::nuova("vm-senza-memtotal");
+    let bin = prova.prepara_vm();
+    prova.scrivi_meminfo("MemFree: 4194304 kB\n");
+    let output = prova.esegui_vm(false, &bin, SPAZIO_VM);
+    verifica_controllo_vm(
+        &output,
+        "RAM: sconosciuta\nConsiglio: non è stato possibile leggere /proc/meminfo.\n",
+        &format!("{NON_PRONTO_VM}ram.\n"),
+    );
+    assert_eq!(
+        output.stderr,
+        b"Avviso: impossibile leggere la RAM: voce MemTotal assente\n"
+    );
+}
+
+#[test]
+fn segnala_memtotal_non_valido_per_la_vm() {
+    let prova = Prova::nuova("vm-memtotal-non-valido");
+    let bin = prova.prepara_vm();
+    for valore in ["molta", "18446744073709551615"] {
+        prova.scrivi_meminfo(&format!("MemTotal: {valore} kB\n"));
+        let output = prova.esegui_vm(true, &bin, SPAZIO_VM);
+        assert!(json_vm(&output)["ram_byte"].is_null());
+        assert_eq!(
+            output.stderr,
+            format!(
+                "Avviso: impossibile leggere la RAM: valore di MemTotal non valido: «{valore}».\n"
+            )
+            .as_bytes()
+        );
+    }
+}
+
+#[test]
+fn segnala_df_fallito_per_la_vm() {
+    let prova = Prova::nuova("vm-df-fallito");
+    let bin = prova.prepara_vm();
+    let output = prova.esegui_vm(false, &bin, &[("TUMAS_DF_USCITA", "1")]);
+    verifica_controllo_vm(
+        &output,
+        "Spazio libero: sconosciuto\nConsiglio: non è stato possibile controllare lo spazio libero nella cartella HOME.\n",
+        &format!("{NON_PRONTO_VM}spazio.\n"),
+    );
+    assert_eq!(
+        output.stderr,
+        format!(
+            "Avviso: Impossibile controllare lo spazio libero in «{}»: df è uscito con codice 1.\n",
+            prova.0.display()
+        )
+        .as_bytes()
+    );
+}
+
+#[test]
+fn segnala_home_vuota_per_la_vm() {
+    let prova = Prova::nuova("vm-home-vuota");
+    let bin = prova.prepara_vm();
+    let output = prova.esegui_vm(true, &bin, &[("HOME", "")]);
+    let json = json_vm(&output);
+    assert!(json["spazio_libero_byte"].is_null());
+    assert_eq!(json["mancanti"], serde_json::json!(["spazio"]));
+    assert_eq!(output.stderr, b"Avviso: HOME non impostata\n");
+    assert!(!prova.registro("df").exists());
+}
+
+#[test]
+fn mostra_i_controlli_vm_non_verificabili_in_json() {
+    let prova = Prova::nuova("vm-json-null");
+    prova.imposta_kvm(true);
+    let bin = prova.prepara_programmi("bin-tutto", PROGRAMMI_VM);
+    let output = prova.esegui_vm(true, &bin, &[("TUMAS_DF_USCITA", "1")]);
+    assert_eq!(
+        json_vm(&output),
+        serde_json::json!({
+            "virtualizzazione": null,
+            "kvm": true,
+            "ram_byte": null,
+            "ram_livello": null,
+            "spazio_libero_byte": null,
+            "programmi": {
+                "winboat": true,
+                "podman": true,
+                "podman_compose": true,
+                "freerdp": true
+            },
+            "pronto": false,
+            "mancanti": ["virtualizzazione", "ram", "spazio"]
+        })
+    );
+    let stderr = std::str::from_utf8(&output.stderr).unwrap();
+    let righe: Vec<_> = stderr.lines().collect();
+    assert_eq!(righe.len(), 3, "{stderr}");
+    assert!(righe[0].starts_with("Avviso: impossibile leggere la virtualizzazione: "));
+    assert!(righe[1].starts_with("Avviso: impossibile leggere la RAM: "));
+    assert!(righe[2].starts_with("Avviso: Impossibile controllare lo spazio libero in "));
 }

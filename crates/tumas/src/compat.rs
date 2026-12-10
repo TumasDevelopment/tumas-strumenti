@@ -1,7 +1,9 @@
 use std::{
     env,
     ffi::OsString,
-    fs, io,
+    fs::{self, OpenOptions},
+    io,
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, ExitCode, ExitStatus, Stdio},
 };
@@ -85,6 +87,17 @@ pub(crate) enum Comando {
         #[arg(long, help_heading = "Opzioni")]
         json: bool,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas compat vm [--json]"
+    )]
+    /// Mostra i controlli per Windows in macchina virtuale
+    Vm {
+        /// Stampa il riepilogo in formato JSON
+        #[arg(long, help_heading = "Opzioni")]
+        json: bool,
+    },
 }
 
 impl Comando {
@@ -104,6 +117,10 @@ impl Comando {
             }
             Self::Dualboot { json } => {
                 mostra_dualboot(json)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            Self::Vm { json } => {
+                mostra_vm(json)?;
                 Ok(ExitCode::SUCCESS)
             }
         }
@@ -132,6 +149,42 @@ fn timedatectl() -> Command {
     } else {
         Command::new("timedatectl")
     }
+}
+
+fn df() -> Command {
+    if cfg!(debug_assertions) {
+        Command::new(env::var_os("TUMAS_DF").unwrap_or_else(|| "df".into()))
+    } else {
+        Command::new("df")
+    }
+}
+
+pub(crate) fn spazio_libero(destinazione: &Path) -> Result<u128> {
+    let errore_spazio = |errore: &str| {
+        anyhow::anyhow!(
+            "Impossibile controllare lo spazio libero in «{}»: {errore}",
+            destinazione.display()
+        )
+    };
+    let output = df()
+        .args(["--output=avail", "-B1"])
+        .arg(destinazione)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|errore| errore_spazio(&format!("df non è disponibile: {errore}")))?;
+    if !output.status.success() {
+        return Err(errore_spazio(&descrivi_uscita(output.status, "df")));
+    }
+    let testo = String::from_utf8_lossy(&output.stdout);
+    let valore = testo
+        .lines()
+        .map(str::trim)
+        .rfind(|riga| !riga.is_empty())
+        .unwrap_or_default();
+    valore
+        .parse::<u64>()
+        .map(u128::from)
+        .map_err(|_| errore_spazio(&format!("risposta di df non valida: «{valore}».")))
 }
 
 fn installato(id: &str) -> bool {
@@ -669,6 +722,235 @@ fn stampa_dualboot(riepilogo: &RiepilogoDualboot) {
     if ntfs.is_some_and(|partizioni| !partizioni.is_empty()) {
         println!(
             "Suggerimento: disattiva l'Avvio rapido di Windows per usare le partizioni NTFS senza rischi."
+        );
+    }
+}
+
+const RAM_MINIMA: u64 = 8_589_934_592;
+const RAM_CONSIGLIATA: u64 = 17_179_869_184;
+const SPAZIO_MINIMO: u128 = 34_359_738_368;
+
+#[derive(Serialize)]
+struct RiepilogoVm {
+    virtualizzazione: Option<bool>,
+    kvm: bool,
+    ram_byte: Option<u64>,
+    ram_livello: Option<&'static str>,
+    spazio_libero_byte: Option<u128>,
+    programmi: Programmi,
+    pronto: bool,
+    mancanti: Vec<&'static str>,
+}
+
+#[derive(Serialize)]
+struct Programmi {
+    winboat: bool,
+    podman: bool,
+    podman_compose: bool,
+    freerdp: bool,
+}
+
+impl Programmi {
+    fn controlli(&self) -> [(&'static str, &'static str, bool); 4] {
+        [
+            ("winboat", "WinBoat", self.winboat),
+            ("podman", "Podman", self.podman),
+            ("podman_compose", "podman-compose", self.podman_compose),
+            ("freerdp", "FreeRDP", self.freerdp),
+        ]
+    }
+}
+
+fn leggi_virtualizzazione() -> Result<bool, String> {
+    let cpuinfo = fs::read_to_string(percorso("/proc/cpuinfo"))
+        .map_err(|errore| format!("impossibile leggere la virtualizzazione: {errore}"))?;
+    Ok(cpuinfo
+        .lines()
+        .filter_map(|riga| riga.split_once(':'))
+        .filter(|(chiave, _)| chiave.trim() == "flags")
+        .any(|(_, valore)| {
+            valore
+                .split_whitespace()
+                .any(|flag| matches!(flag, "vmx" | "svm"))
+        }))
+}
+
+fn leggi_ram() -> Result<u64, String> {
+    let meminfo = fs::read_to_string(percorso("/proc/meminfo"))
+        .map_err(|errore| format!("impossibile leggere la RAM: {errore}"))?;
+    let valore = meminfo
+        .lines()
+        .find_map(|riga| riga.strip_prefix("MemTotal:"))
+        .ok_or("impossibile leggere la RAM: voce MemTotal assente")?
+        .trim();
+    let valore = valore.strip_suffix("kB").unwrap_or(valore).trim();
+    valore
+        .parse::<u64>()
+        .ok()
+        .and_then(|kilobyte| kilobyte.checked_mul(1024))
+        .ok_or_else(|| {
+            format!("impossibile leggere la RAM: valore di MemTotal non valido: «{valore}».")
+        })
+}
+
+fn rileva_programmi_vm() -> Programmi {
+    let path = env::var_os("PATH");
+    let presente = |nome: &str| {
+        path.as_ref().is_some_and(|path| {
+            env::split_paths(path).any(|cartella| {
+                fs::metadata(cartella.join(nome)).is_ok_and(|metadati| {
+                    metadati.is_file() && metadati.permissions().mode() & 0o111 != 0
+                })
+            })
+        })
+    };
+    Programmi {
+        winboat: presente("winboat"),
+        podman: presente("podman"),
+        podman_compose: presente("podman-compose"),
+        freerdp: presente("xfreerdp") || presente("sdl-freerdp"),
+    }
+}
+
+fn mostra_vm(json: bool) -> Result<()> {
+    let virtualizzazione = leggi_virtualizzazione();
+    let kvm = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(percorso("/dev/kvm"))
+        .is_ok();
+    let ram = leggi_ram();
+    let spazio = env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .ok_or_else(|| anyhow!("HOME non impostata"))
+        .and_then(|home| spazio_libero(Path::new(&home)));
+
+    let virtualizzazione_attiva = virtualizzazione.as_ref().ok().copied();
+    let ram_byte = ram.as_ref().ok().copied();
+    let ram_livello = ram_byte.map(|byte| match byte {
+        RAM_CONSIGLIATA.. => "consigliata",
+        RAM_MINIMA.. => "sufficiente",
+        _ => "insufficiente",
+    });
+    let spazio_libero_byte = spazio.as_ref().ok().copied();
+    let programmi = rileva_programmi_vm();
+    let mancanti: Vec<_> = [
+        ("virtualizzazione", virtualizzazione_attiva == Some(true)),
+        ("kvm", kvm),
+        ("ram", ram_byte.is_some_and(|byte| byte >= RAM_MINIMA)),
+        (
+            "spazio",
+            spazio_libero_byte.is_some_and(|byte| byte >= SPAZIO_MINIMO),
+        ),
+    ]
+    .into_iter()
+    .chain(
+        programmi
+            .controlli()
+            .map(|(id, _, presente)| (id, presente)),
+    )
+    .filter_map(|(id, soddisfatto)| (!soddisfatto).then_some(id))
+    .collect();
+    let riepilogo = RiepilogoVm {
+        virtualizzazione: virtualizzazione_attiva,
+        kvm,
+        ram_byte,
+        ram_livello,
+        spazio_libero_byte,
+        programmi,
+        pronto: mancanti.is_empty(),
+        mancanti,
+    };
+    if json {
+        let output = serde_json::to_string_pretty(&riepilogo)
+            .context("Impossibile generare il riepilogo JSON")?;
+        println!("{output}");
+    } else {
+        stampa_vm(&riepilogo);
+    }
+    for errore in [
+        virtualizzazione.err(),
+        ram.err(),
+        spazio.err().map(|errore| errore.to_string()),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        eprintln!("Avviso: {errore}");
+    }
+    Ok(())
+}
+
+fn stampa_vm(riepilogo: &RiepilogoVm) {
+    match riepilogo.virtualizzazione {
+        Some(true) => println!("Virtualizzazione: attiva"),
+        Some(false) => {
+            println!("Virtualizzazione: non attiva");
+            println!("Consiglio: attiva VT-x o AMD-V nel BIOS o UEFI.");
+        }
+        None => {
+            println!("Virtualizzazione: sconosciuta");
+            println!("Consiglio: non è stato possibile leggere /proc/cpuinfo.");
+        }
+    }
+    if riepilogo.kvm {
+        println!("KVM: disponibile");
+    } else {
+        println!("KVM: non disponibile");
+        println!(
+            "Consiglio: verifica che /dev/kvm esista e che il tuo utente possa aprirlo (gruppo kvm)."
+        );
+    }
+    if let Some((byte, livello)) = riepilogo.ram_byte.zip(riepilogo.ram_livello) {
+        println!(
+            "RAM: {} ({livello})",
+            dimensione_leggibile(u128::from(byte))
+        );
+        if livello == "insufficiente" {
+            println!(
+                "Consiglio: servono almeno 8 GiB di RAM: Windows in macchina virtuale ne usa almeno 4 e il resto serve al sistema."
+            );
+        } else if livello == "sufficiente" {
+            println!("Nota: la RAM basta appena per Windows in macchina virtuale.");
+        }
+    } else {
+        println!("RAM: sconosciuta");
+        println!("Consiglio: non è stato possibile leggere /proc/meminfo.");
+    }
+    if let Some(byte) = riepilogo.spazio_libero_byte {
+        println!("Spazio libero: {}", dimensione_leggibile(byte));
+        if byte < SPAZIO_MINIMO {
+            println!(
+                "Consiglio: libera almeno 32 GiB nella cartella HOME per Windows in macchina virtuale."
+            );
+        }
+    } else {
+        println!("Spazio libero: sconosciuto");
+        println!(
+            "Consiglio: non è stato possibile controllare lo spazio libero nella cartella HOME."
+        );
+    }
+    let mut programmi_mancanti = Vec::new();
+    for (_, nome, presente) in riepilogo.programmi.controlli() {
+        let esito = if presente { "presente" } else { "non presente" };
+        println!("{nome}: {esito}");
+        if !presente {
+            programmi_mancanti.push(nome);
+        }
+    }
+    if !programmi_mancanti.is_empty() {
+        println!(
+            "Consiglio: installa i programmi mancanti: {}.",
+            programmi_mancanti.join(", ")
+        );
+    }
+    println!("Nota: Windows e la licenza non sono inclusi.");
+    if riepilogo.pronto {
+        println!("Pronto per Windows in macchina virtuale: si");
+    } else {
+        println!(
+            "Pronto per Windows in macchina virtuale: no. Manca: {}.",
+            riepilogo.mancanti.join(", ")
         );
     }
 }
