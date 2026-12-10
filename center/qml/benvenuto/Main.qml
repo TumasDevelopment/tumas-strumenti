@@ -26,6 +26,7 @@ Kirigami.ApplicationWindow {
             if (finestra.pageStack.depth === 1)
                 finestra.pageStack.push(aspetto, {})
             else
+                // La scorciatoia Indietro di Kirigami lascia le pagine successive nello stack.
                 finestra.pageStack.goForward()
         }
     }
