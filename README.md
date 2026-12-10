@@ -120,6 +120,9 @@ ignorata.
 tumas compat run FILE [ARGOMENTI...]
 tumas compat stato
 tumas compat stato --json
+tumas compat lista
+tumas compat lista TESTO
+tumas compat lista --json
 ```
 
 `run` accetta file esistenti con estensione `.exe` o `.msi`, anche in
@@ -131,14 +134,33 @@ Gli argomenti aggiuntivi sono ammessi solo per i file `.exe` eseguiti con Wine.
 
 `stato` mostra la versione di Wine di sistema e indica se Bottles, Steam
 (`com.valvesoftware.Steam`) e Heroic (`com.heroicgameslauncher.hgl`) sono
-installati in Flatpak. `--json` stampa lo stesso riepilogo in formato JSON.
+installati in Flatpak. Mostra anche `NTSYNC: attivo` o `NTSYNC: non attivo`,
+`DXVK: installato` o `DXVK: non installato` e `GameMode: attivo` o
+`GameMode: non attivo`. `--json` stampa lo stesso riepilogo con le chiavi
+booleane `ntsync`, `dxvk` e `gamemode` per questi tre controlli.
+
+`lista` mostra tutte le voci se ometti `TESTO`. Con `TESTO` cerca nel nome
+senza distinguere maiuscole e minuscole. Per ogni voce mostra nome, stato,
+via, nota se presente e un collegamento alla ricerca su ProtonDB. Con
+`--json` stampa un array con i campi `nome`, `stato`, `via`, `nota` e
+`protondb`. `nota` vale `null` se manca o è vuota. Il comando legge il file
+locale e funziona senza rete.
+
+Il file è `crates/tumas/dati/compat/programmi.toml` nel repository e
+`/usr/share/tumas/compat/programmi.toml` nell'immagine. La lista iniziale
+contiene solo cinque voci: Adobe Creative Cloud, Microsoft Office recente,
+giochi con anti-cheat a livello di kernel, driver per Windows e alcuni sistemi
+anticopia. La comunità amplia l'elenco. Per proporre una voce, modifica il
+file nel repository e apri una pull request.
 
 L'immagine non include Bottles, Steam o Heroic. Puoi installarli da Flathub con
 `tumas install` seguito dal relativo ID.
 
-`TUMAS_WINE` può indicare un eseguibile alternativo solo nelle build con
-`debug_assertions` attivo, come quelle di `cargo test`. Nell'immagine viene
-ignorata, come `TUMAS_FLATPAK`.
+`TUMAS_FLATPAK` e `TUMAS_WINE` possono indicare eseguibili alternativi.
+`TUMAS_RADICE` sostituisce la radice dei percorsi che `compat` controlla per
+NTSYNC, DXVK, GameMode e per il file della lista. Le tre variabili valgono solo
+nelle build con `debug_assertions` attivo, come quelle di `cargo test`.
+Nell'immagine sono ignorate.
 
 ## Servizio tumasd
 

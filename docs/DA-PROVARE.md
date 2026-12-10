@@ -388,6 +388,21 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    versione di Wine, `Bottles: non installato` e lo stato di Steam e Heroic.
    Nel JSON controlla che `bottles` valga `false` e che gli altri campi
    corrispondano al riepilogo testuale.
+
+   Verifica questi tre controlli di presenza. Se il rispettivo `test` riesce,
+   la riga deve riportare lo stato positivo e la chiave JSON deve valere
+   `true`. Se fallisce, verifica lo stato negativo e il valore `false`.
+
+   | Controllo | Riga di `stato` | Chiave JSON |
+   | --- | --- | --- |
+   | `test -e /dev/ntsync` | `NTSYNC: attivo` / `NTSYNC: non attivo` | `ntsync` |
+   | `test -e /usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll` | `DXVK: installato` / `DXVK: non installato` | `dxvk` |
+   | `test -e /usr/bin/gamemoded` | `GameMode: attivo` / `GameMode: non attivo` | `gamemode` |
+
+   Confronta anche `test -e /usr/share/wine/dxvk` e
+   `test -x /usr/bin/gamemoded` con il riepilogo. Il primo verifica un altro
+   percorso. Il secondo verifica il permesso di esecuzione. Se gli esiti
+   differiscono, usa i controlli di presenza della tabella come riferimento.
 2. Esegui `tumas compat run programma.exe` e `tumas compat run pacchetto.msi`.
    Verifica che il programma parta con Wine e che l'installatore si apra con
    `msiexec`. Entrambi i comandi mostrano il suggerimento per installare Bottles.
@@ -402,6 +417,43 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
 5. Esegui `tumas compat run documento.txt` e `tumas compat run mancante.exe`.
    Verifica che escano con un codice diverso da zero e che mostrino,
    rispettivamente, `Estensione non valida` e `File non trovato`.
+6. Esegui `tumas compat lista`, `tumas compat lista office` e
+   `tumas compat lista --json`. L'elenco iniziale deve contenere solo Adobe
+   Creative Cloud, Microsoft Office recente, giochi con anti-cheat a livello
+   di kernel, driver per Windows e alcuni sistemi anticopia. Il filtro
+   `office` deve mostrare solo Microsoft Office recente. Verifica nome, stato,
+   via, nota se presente e il collegamento alla ricerca del nome su ProtonDB
+   per ogni voce. Nel JSON verifica che l'array abbia cinque oggetti con i
+   campi `nome`, `stato`, `via`, `nota` e `protondb`. Controlla che `nota`
+   valga `null` per le voci senza nota. Disconnetti la rete della VM, ripeti
+   i tre comandi e verifica che diano gli stessi risultati. Poi riconnetti
+   la rete.
+7. Verifica che `/usr/share/tumas/compat/programmi.toml` sia leggibile e
+   contenga le cinque voci. Per proporne una nuova, aggiungi un blocco
+   `[[programmi]]` a `crates/tumas/dati/compat/programmi.toml` nel repository
+   con `nome`, `stato`, `via` e una `nota` facoltativa. Apri una pull request.
+8. Prova facoltativa nella VM. Sposta temporaneamente il file con `sudo`
+   e verifica che `tumas compat lista` fallisca con `File dei programmi non
+   trovato`. Il blocco ripristina il file all'uscita, anche se la prova
+   fallisce. Infine verifica che la lista sia di nuovo disponibile.
+
+   ```sh
+   (
+     set -e
+     file=/usr/share/tumas/compat/programmi.toml
+     backup=$(sudo mktemp -d /usr/share/tumas/compat/.prova-lista.XXXXXX)
+     trap 'if sudo test -e "$backup/programmi.toml"; then
+       sudo mv -- "$backup/programmi.toml" "$file"
+     fi
+     sudo rmdir -- "$backup"' EXIT
+     trap 'exit 1' HUP INT TERM
+     sudo mv -- "$file" "$backup/programmi.toml"
+     if uscita=$(tumas compat lista 2>&1); then
+       exit 1
+     fi
+     printf '%s\n' "$uscita" | grep -F 'File dei programmi non trovato'
+   ) && tumas compat lista
+   ```
 
 ## Tumas Center
 
