@@ -27,3 +27,20 @@ jobs:
       - run: cargo test --locked
       - run: cargo install cargo-deny --locked --version 0.22.3
       - run: cargo deny check
+
+  center:
+    runs-on: ubuntu-26.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - run: dnf install -y git
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - run: dnf install -y gcc-c++ cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel kf6-kirigami kf6-kirigami-devel extra-cmake-modules
+      - run: cmake -S center -B /tmp/center -G Ninja
+      - run: cmake --build /tmp/center --parallel
+      - run: ctest --test-dir /tmp/center --output-on-failure
+        env:
+          QT_QPA_PLATFORM: offscreen

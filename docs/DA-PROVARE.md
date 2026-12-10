@@ -378,6 +378,78 @@ Per le prove sui permessi usa una sessione locale e attiva.
    flatpak search calcolatrice
    ```
 
+## Tumas Center
+
+Esegui le prove in una VM Tumas OS con Tumas Center installato e una
+sessione Plasma attiva.
+
+1. **Avvio dal menu.** Apri «Tumas Center» dal menu delle applicazioni.
+   Verifica che la finestra abbia il titolo «Tumas Center» e che il menu
+   laterale mostri Sistema, Aspetto, Aggiornamenti e Applicazioni.
+
+2. **Pagina Sistema.** Confronta immagine avviata, versione, digest
+   abbreviato, aggiornamento pronto e disponibilità del ritorno alla
+   versione precedente con il comando seguente.
+
+   ```sh
+   tumas stato --json
+   ```
+
+   Premi «Aggiorna informazioni» e verifica che la pagina rilegga lo
+   stato. Apri un'altra finestra con il comando seguente e verifica che
+   compaia «Comando non trovato» con il percorso indicato.
+
+   ```sh
+   TUMAS_COMANDO=/percorso/inesistente tumas-center
+   ```
+
+3. **Cambio di palette.** In Aspetto scegli una palette. Premi «Chiaro»,
+   «Scuro» e «Automatico», uno alla volta. Verifica che il tema di Plasma
+   cambi subito senza richiesta di password. Confronta con questi comandi,
+   sostituendo `PALETTE` con il nome selezionato.
+
+   ```sh
+   tumas theme set PALETTE chiaro
+   tumas theme set PALETTE scuro
+   tumas theme set PALETTE auto
+   ```
+
+4. **Tema di avvio.** In «Avvio e accesso» prova «Chiaro» e «Scuro».
+   Alla richiesta della password di amministratore, annulla e verifica che
+   compaia un errore. Ripeti inserendo la password. Verifica il messaggio
+   di esito e, dopo il riavvio, controlla il tema della schermata di accesso.
+
+5. **Aggiornamento e ritorno.** Parti con un aggiornamento disponibile.
+   Premi «Aggiorna il sistema», conferma con «Aggiorna» e inserisci la
+   password di amministratore. Verifica che il messaggio ricordi il
+   riavvio e che il comando seguente mostri l'aggiornamento pronto.
+
+   ```sh
+   tumas stato
+   ```
+
+   Dopo il riavvio torna in Aggiornamenti. Quando è disponibile una
+   versione precedente, premi «Torna alla versione precedente», conferma
+   con «Torna indietro» e inserisci la password di amministratore.
+   Verifica il messaggio di esito e controlla la versione dopo il riavvio.
+   Se non è disponibile una versione precedente, verifica che il pulsante
+   sia disattivato.
+
+6. **Installazione e rimozione.** In Applicazioni cerca un'app pubblica
+   di Flathub, per esempio Calcolatrice di GNOME (`org.gnome.Calculator`).
+   Copia l'identificativo nel campo «ID dell'applicazione», premi
+   «Installa» e conferma con «Installa». Controlla che l'app compaia
+   nell'elenco. Premi «Rimuovi» sulla sua riga, conferma con «Rimuovi» e
+   verifica che la riga scompaia. Annota quando polkit chiede la password.
+
+7. **Senza rete.** Scollega la rete della VM. Prova a cercare e a
+   installare un'app che Flatpak debba ancora scaricare. Verifica che
+   compaia un errore in italiano per l'installazione e, se la ricerca
+   fallisce, anche per la ricerca. Flatpak può ancora cercare nel
+   catalogo locale. Verifica che Tumas Center resti utilizzabile.
+   Esci dalla pagina Applicazioni e riaprila. Controlla che l'elenco
+   delle app installate continui a funzionare. Ricollega la rete.
+
 ## Verificato
 
 Verificato il 09/12/2026 in una costruzione di prova dell'immagine.

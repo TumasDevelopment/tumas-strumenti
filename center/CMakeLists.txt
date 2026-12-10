@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
 project(tumas-center VERSION 0.3.4 LANGUAGES CXX)
 
+include(GNUInstallDirs)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -25,6 +27,9 @@ target_link_libraries(tumas-center PRIVATE
 
 file(GLOB FILE_QML CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
 qt_add_resources(tumas-center "qml" PREFIX "/" BASE "${CMAKE_CURRENT_SOURCE_DIR}/qml" FILES ${FILE_QML})
+
+install(TARGETS tumas-center RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES net.tumas.Center.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 
 include(CTest)
 if(BUILD_TESTING)

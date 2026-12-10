@@ -144,6 +144,36 @@ L'immagine installa questi file per il servizio.
 - Politica del bus in `/usr/share/dbus-1/system.d/net.tumas.Tumasd1.conf`
 - Politica polkit in `/usr/share/polkit-1/actions/net.tumas.tumasd.policy`
 
+## Tumas Center
+
+Tumas Center è l'app grafica di Tumas OS. La pagina Sistema mostra lo stato
+dell'immagine avviata. In Aspetto puoi cambiare la palette e il tema di
+avvio. In Aggiornamenti puoi preparare un aggiornamento o il ritorno alla
+versione precedente. La pagina Applicazioni elenca, cerca, installa e
+rimuove applicazioni Flatpak.
+
+L'app non usa D-Bus direttamente e gira senza privilegi. Esegue il comando
+`tumas` passando una lista di argomenti. Per le operazioni di sistema
+`tumasd` e polkit gestiscono le autorizzazioni. Per Flatpak le gestisce
+polkit. Quando serve, polkit mostra la richiesta della password.
+
+Per i test, `TUMAS_COMANDO` può indicare il percorso di un eseguibile
+alternativo. Se la variabile manca o è vuota, l'app usa `tumas`.
+
+L'app usa C++17, QML e Kirigami. Si compila con CMake e Ninja. È separata
+dal workspace Cargo e non aggiunge dipendenze Rust.
+Su Fedora servono `gcc-c++`, `cmake`, `ninja-build`, `qt6-qtbase-devel`,
+`qt6-qtdeclarative-devel`, `kf6-kirigami`, `kf6-kirigami-devel` ed
+`extra-cmake-modules`.
+
+Dalla radice del repository esegui questi comandi.
+
+```sh
+cmake -S center -B build -G Ninja
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
 ## Compilazione e test
 
 Il progetto usa Rust 1.100, edition 2024. Dalla radice del repository, con
