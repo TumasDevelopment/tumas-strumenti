@@ -74,6 +74,17 @@ pub(crate) enum Comando {
         #[arg(long, help_heading = "Opzioni")]
         json: bool,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas compat dualboot [--json]"
+    )]
+    /// Mostra gli indizi del dual boot con Windows
+    Dualboot {
+        /// Stampa il riepilogo in formato JSON
+        #[arg(long, help_heading = "Opzioni")]
+        json: bool,
+    },
 }
 
 impl Comando {
@@ -91,6 +102,10 @@ impl Comando {
                 mostra_lista(testo.as_deref(), json)?;
                 Ok(ExitCode::SUCCESS)
             }
+            Self::Dualboot { json } => {
+                mostra_dualboot(json)?;
+                Ok(ExitCode::SUCCESS)
+            }
         }
     }
 }
@@ -100,6 +115,22 @@ fn wine() -> Command {
         Command::new(env::var_os("TUMAS_WINE").unwrap_or_else(|| "wine".into()))
     } else {
         Command::new("wine")
+    }
+}
+
+fn lsblk() -> Command {
+    if cfg!(debug_assertions) {
+        Command::new(env::var_os("TUMAS_LSBLK").unwrap_or_else(|| "lsblk".into()))
+    } else {
+        Command::new("lsblk")
+    }
+}
+
+fn timedatectl() -> Command {
+    if cfg!(debug_assertions) {
+        Command::new(env::var_os("TUMAS_TIMEDATECTL").unwrap_or_else(|| "timedatectl".into()))
+    } else {
+        Command::new("timedatectl")
     }
 }
 
@@ -379,4 +410,260 @@ fn codifica_url(testo: &str) -> String {
         }
     }
     codificato
+}
+
+#[derive(Deserialize)]
+struct Dischi {
+    #[serde(default)]
+    blockdevices: Vec<Blocco>,
+}
+
+#[derive(Deserialize)]
+struct Blocco {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    size: Option<u64>,
+    #[serde(default)]
+    fstype: Option<String>,
+    #[serde(default)]
+    parttype: Option<String>,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    mountpoints: Option<Vec<Option<String>>>,
+    #[serde(default)]
+    children: Option<Vec<Blocco>>,
+}
+
+#[derive(Default, Serialize)]
+struct RiepilogoDualboot {
+    windows: Option<bool>,
+    ntfs: Option<Vec<PartizioneNtfs>>,
+    bitlocker: Option<Vec<PartizioneBitLocker>>,
+    orologio_locale: Option<bool>,
+}
+
+#[derive(Serialize)]
+struct PartizioneNtfs {
+    percorso: String,
+    etichetta: Option<String>,
+    dimensione: String,
+    montaggio: Option<String>,
+}
+
+#[derive(Serialize)]
+struct PartizioneBitLocker {
+    percorso: String,
+    dimensione: String,
+}
+
+#[derive(Default)]
+struct IndiziDischi {
+    windows: bool,
+    ntfs: Vec<PartizioneNtfs>,
+    bitlocker: Vec<PartizioneBitLocker>,
+}
+
+impl IndiziDischi {
+    fn visita(&mut self, blocco: Blocco) {
+        const GUID_MSR: &str = "e3c9e316-0b5c-4db8-817d-f92df00215ae";
+        self.windows |= blocco
+            .parttype
+            .is_some_and(|tipo| tipo.eq_ignore_ascii_case(GUID_MSR));
+
+        if let Some(tipo) = blocco.fstype {
+            let ntfs = tipo.eq_ignore_ascii_case("ntfs");
+            let bitlocker = tipo.eq_ignore_ascii_case("bitlocker");
+            if ntfs || bitlocker {
+                let percorso = blocco
+                    .path
+                    .or(blocco.name)
+                    .unwrap_or_else(|| "sconosciuto".into());
+                let dimensione = blocco
+                    .size
+                    .map_or_else(|| "sconosciuta".into(), dimensione_leggibile);
+                if ntfs {
+                    self.ntfs.push(PartizioneNtfs {
+                        percorso,
+                        etichetta: blocco
+                            .label
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|etichetta| !etichetta.is_empty())
+                            .map(str::to_owned),
+                        dimensione,
+                        montaggio: blocco.mountpoints.and_then(|punti| {
+                            punti.into_iter().flatten().find(|punto| !punto.is_empty())
+                        }),
+                    });
+                } else {
+                    self.windows = true;
+                    self.bitlocker.push(PartizioneBitLocker {
+                        percorso,
+                        dimensione,
+                    });
+                }
+            }
+        }
+
+        if let Some(figli) = blocco.children {
+            for figlio in figli {
+                self.visita(figlio);
+            }
+        }
+    }
+}
+
+fn rileva_dischi() -> Result<IndiziDischi, String> {
+    let output = lsblk()
+        .args([
+            "-J",
+            "-b",
+            "-o",
+            "NAME,PATH,SIZE,FSTYPE,PARTTYPE,LABEL,MOUNTPOINTS",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|errore| format!("lsblk non è disponibile: {errore}"))?;
+    if !output.status.success() {
+        return Err(descrivi_uscita(output.status, "lsblk"));
+    }
+    let dischi: Dischi = serde_json::from_slice(&output.stdout)
+        .map_err(|errore| format!("Output di lsblk non valido: {errore}"))?;
+    let mut indizi = IndiziDischi::default();
+    for blocco in dischi.blockdevices {
+        indizi.visita(blocco);
+    }
+    Ok(indizi)
+}
+
+fn rileva_orologio() -> Result<bool, String> {
+    let output = timedatectl()
+        .args(["show", "-p", "LocalRTC", "--value"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|errore| format!("timedatectl non è disponibile: {errore}"))?;
+    if !output.status.success() {
+        return Err(descrivi_uscita(output.status, "timedatectl"));
+    }
+    let valore = String::from_utf8_lossy(&output.stdout);
+    let valore = valore.trim();
+    if valore.eq_ignore_ascii_case("yes") {
+        Ok(true)
+    } else if valore.eq_ignore_ascii_case("no") {
+        Ok(false)
+    } else {
+        Err(format!("Risposta di timedatectl non valida: «{valore}»."))
+    }
+}
+
+fn dimensione_leggibile(byte: u64) -> String {
+    if byte < 1024 {
+        return format!("{byte} B");
+    }
+    let mut dimensione = byte as f64 / 1024.0;
+    let mut unita = "KiB";
+    for successiva in ["MiB", "GiB", "TiB"] {
+        if dimensione < 1024.0 {
+            break;
+        }
+        dimensione /= 1024.0;
+        unita = successiva;
+    }
+    format!("{dimensione:.1} {unita}").replace('.', ",")
+}
+
+fn mostra_dualboot(json: bool) -> Result<()> {
+    let dischi = rileva_dischi();
+    let orologio = rileva_orologio();
+    let (mut riepilogo, errore_dischi) = match dischi {
+        Ok(indizi) => (
+            RiepilogoDualboot {
+                windows: Some(indizi.windows),
+                ntfs: Some(indizi.ntfs),
+                bitlocker: Some(indizi.bitlocker),
+                orologio_locale: None,
+            },
+            None,
+        ),
+        Err(errore) => (RiepilogoDualboot::default(), Some(errore)),
+    };
+    riepilogo.orologio_locale = orologio.as_ref().ok().copied();
+    if json {
+        let output = serde_json::to_string_pretty(&riepilogo)
+            .context("Impossibile generare il riepilogo JSON")?;
+        println!("{output}");
+    } else {
+        stampa_dualboot(&riepilogo);
+    }
+    if let Some(errore) = errore_dischi {
+        eprintln!("Avviso: impossibile leggere i dischi: {errore}");
+    }
+    if let Err(errore) = orologio {
+        eprintln!("Avviso: impossibile leggere l'orologio: {errore}");
+    }
+    Ok(())
+}
+
+fn stampa_dualboot(riepilogo: &RiepilogoDualboot) {
+    let windows = match riepilogo.windows {
+        Some(true) => "rilevato",
+        Some(false) => "non rilevato",
+        None => "sconosciuto",
+    };
+    println!("Windows: {windows}");
+    let ntfs = riepilogo.ntfs.as_deref();
+    match ntfs {
+        None => println!("NTFS: sconosciuto"),
+        Some([]) => println!("NTFS: nessuna"),
+        Some(partizioni) => {
+            println!("NTFS:");
+            for partizione in partizioni {
+                let etichetta = partizione.etichetta.as_deref().unwrap_or("senza etichetta");
+                let percorso = &partizione.percorso;
+                let dimensione = &partizione.dimensione;
+                match &partizione.montaggio {
+                    Some(punto) => {
+                        println!("  {percorso}  «{etichetta}»  {dimensione}  montata in {punto}")
+                    }
+                    None => println!("  {percorso}  «{etichetta}»  {dimensione}  non montata"),
+                }
+            }
+        }
+    }
+    let bitlocker = riepilogo.bitlocker.as_deref();
+    match bitlocker {
+        None => println!("BitLocker: sconosciuto"),
+        Some([]) => println!("BitLocker: nessuna"),
+        Some(partizioni) => {
+            println!("BitLocker:");
+            for partizione in partizioni {
+                println!("  {}  {}", partizione.percorso, partizione.dimensione);
+            }
+        }
+    }
+    let orologio = match riepilogo.orologio_locale {
+        Some(true) => "ora locale",
+        Some(false) => "UTC",
+        None => "sconosciuto",
+    };
+    println!("Orologio: {orologio}");
+    if bitlocker.is_some_and(|partizioni| !partizioni.is_empty()) {
+        println!(
+            "Nota: le partizioni BitLocker si sbloccano in Dolphin con la password o la chiave di ripristino."
+        );
+    }
+    if riepilogo.windows == Some(true) && riepilogo.orologio_locale == Some(false) {
+        println!(
+            "Suggerimento: Windows usa l'ora locale; Tumas OS può usare la stessa convenzione con «timedatectl set-local-rtc 1»."
+        );
+    }
+    if ntfs.is_some_and(|partizioni| !partizioni.is_empty()) {
+        println!(
+            "Suggerimento: disattiva l'Avvio rapido di Windows per usare le partizioni NTFS senza rischi."
+        );
+    }
 }

@@ -93,6 +93,11 @@ fn mostra_aiuto_dei_comandi_compat() {
             "Uso: tumas compat lista [TESTO] [--json]",
             "Elenca i programmi Windows e il loro supporto",
         ),
+        (
+            &["compat", "dualboot", "-h"][..],
+            "Uso: tumas compat dualboot [--json]",
+            "Mostra gli indizi del dual boot con Windows",
+        ),
     ] {
         let output = tumas().args(argomenti).output().unwrap();
         assert!(output.status.success(), "{argomenti:?}: {output:?}");
@@ -102,7 +107,7 @@ fn mostra_aiuto_dei_comandi_compat() {
         assert!(aiuto.contains(descrizione), "{aiuto}");
         if argomenti == ["compat", "-h"] {
             let (_, comandi) = aiuto.split_once("Comandi:\n").unwrap();
-            for comando in ["run", "stato", "lista"] {
+            for comando in ["run", "stato", "lista", "dualboot"] {
                 assert!(
                     comandi
                         .lines()
@@ -122,6 +127,13 @@ fn mostra_aiuto_dei_comandi_compat() {
             assert!(opzioni.lines().any(|riga| {
                 riga.trim_start().starts_with("--json")
                     && riga.contains("Stampa l'elenco in formato JSON")
+            }));
+        }
+        if argomenti == ["compat", "dualboot", "-h"] {
+            let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
+            assert!(opzioni.lines().any(|riga| {
+                riga.trim_start().starts_with("--json")
+                    && riga.contains("Stampa il riepilogo in formato JSON")
             }));
         }
     }

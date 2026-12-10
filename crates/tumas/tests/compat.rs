@@ -56,6 +56,30 @@ fi
 exit "${TUMAS_WINE_USCITA-0}"
 "#;
 
+const LSBLK: &str = r#"#!/bin/sh
+{
+    printf '%s\n' '---'
+    printf '%s\n' "$@"
+} >> "$TUMAS_ARGOMENTI_LSBLK"
+
+if [ -n "$TUMAS_LSBLK_USCITA" ]; then
+    exit "$TUMAS_LSBLK_USCITA"
+fi
+cat "$TUMAS_LSBLK_FILE"
+"#;
+
+const TIMEDATECTL: &str = r#"#!/bin/sh
+{
+    printf '%s\n' '---'
+    printf '%s\n' "$@"
+} >> "$TUMAS_ARGOMENTI_TIMEDATECTL"
+
+if [ -n "$TUMAS_TIMEDATECTL_USCITA" ]; then
+    exit "$TUMAS_TIMEDATECTL_USCITA"
+fi
+printf '%s\n' "${TUMAS_TIMEDATECTL_VALORE-yes}"
+"#;
+
 const INFO_BOTTLES_UTENTE: &[&str] = &["info", "--user", BOTTLES];
 const INFO_BOTTLES_SISTEMA: &[&str] = &["info", "--system", BOTTLES];
 const BOTTLES_ASSENTE: &[&[&str]] = &[INFO_BOTTLES_UTENTE, INFO_BOTTLES_SISTEMA];
@@ -74,7 +98,12 @@ impl Prova {
         let cartella = env::temp_dir().join(format!("tumas-compat-{}-{nome}", process::id()));
         fs::create_dir(&cartella).unwrap();
         let prova = Self(cartella);
-        for (nome, contenuto) in [("flatpak", FLATPAK), ("wine", WINE)] {
+        for (nome, contenuto) in [
+            ("flatpak", FLATPAK),
+            ("wine", WINE),
+            ("lsblk", LSBLK),
+            ("timedatectl", TIMEDATECTL),
+        ] {
             let file = prova.0.join(nome);
             fs::write(&file, contenuto).unwrap();
             fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
@@ -112,10 +141,21 @@ impl Prova {
         fs::write(file, contenuto).unwrap();
     }
 
+    fn scrivi_dischi(&self, contenuto: &str) {
+        fs::write(self.0.join("dischi.json"), contenuto).unwrap();
+    }
+
     fn comando(&self, argomenti: &[&str]) -> Command {
         let registro_flatpak = self.registro("flatpak");
         let registro_wine = self.registro("wine");
-        for registro in [&registro_flatpak, &registro_wine] {
+        let registro_lsblk = self.registro("lsblk");
+        let registro_timedatectl = self.registro("timedatectl");
+        for registro in [
+            &registro_flatpak,
+            &registro_wine,
+            &registro_lsblk,
+            &registro_timedatectl,
+        ] {
             if let Err(errore) = fs::remove_file(registro) {
                 assert_eq!(errore.kind(), io::ErrorKind::NotFound);
             }
@@ -128,9 +168,15 @@ impl Prova {
             .args(argomenti)
             .env("TUMAS_FLATPAK", self.0.join("flatpak"))
             .env("TUMAS_WINE", self.0.join("wine"))
+            .env("TUMAS_LSBLK", self.0.join("lsblk"))
+            .env("TUMAS_TIMEDATECTL", self.0.join("timedatectl"))
             .env("TUMAS_RADICE", &self.0)
             .env("TUMAS_ARGOMENTI_FLATPAK", registro_flatpak)
             .env("TUMAS_ARGOMENTI_WINE", registro_wine)
+            .env("TUMAS_ARGOMENTI_LSBLK", registro_lsblk)
+            .env("TUMAS_ARGOMENTI_TIMEDATECTL", registro_timedatectl)
+            .env("TUMAS_LSBLK_FILE", self.0.join("dischi.json"))
+            .env("TUMAS_TIMEDATECTL_VALORE", "yes")
             .env("TUMAS_FLATPAK_UTENTE", "")
             .env("TUMAS_FLATPAK_SISTEMA", "");
         for variabile in [
@@ -140,6 +186,8 @@ impl Prova {
             "TUMAS_WINE_VERSION_USCITA",
             "TUMAS_WINE_USCITA",
             "TUMAS_WINE_INTERROTTO",
+            "TUMAS_LSBLK_USCITA",
+            "TUMAS_TIMEDATECTL_USCITA",
         ] {
             comando.env_remove(variabile);
         }
@@ -166,6 +214,40 @@ impl Prova {
                 assert_eq!(chiamate, attese, "{programma}");
             }
         }
+    }
+
+    fn verifica_chiamate_dualboot(&self, lsblk: bool, timedatectl: bool) {
+        for (programma, chiamato, atteso) in [
+            (
+                "lsblk",
+                lsblk,
+                "---\n-J\n-b\n-o\nNAME,PATH,SIZE,FSTYPE,PARTTYPE,LABEL,MOUNTPOINTS\n",
+            ),
+            (
+                "timedatectl",
+                timedatectl,
+                "---\nshow\n-p\nLocalRTC\n--value\n",
+            ),
+        ] {
+            let registro = self.registro(programma);
+            if chiamato {
+                assert_eq!(fs::read_to_string(registro).unwrap(), atteso, "{programma}");
+            } else {
+                assert!(!registro.exists(), "Registro inatteso per {programma}");
+            }
+        }
+        self.verifica_chiamate(&[], &[]);
+    }
+
+    fn esegui_dualboot(&self, json: bool, variabili: &[(&str, &str)]) -> Output {
+        let mut comando = self.comando(&["dualboot"]);
+        if json {
+            comando.arg("--json");
+        }
+        let output = comando.envs(variabili.iter().copied()).output().unwrap();
+        self.verifica_chiamate_dualboot(true, true);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        output
     }
 }
 
@@ -741,4 +823,299 @@ fn mostra_uso_senza_file() {
         "Uso: tumas compat run FILE [ARGOMENTI...]\n",
     );
     prova.verifica_chiamate(&[], &[]);
+}
+
+const NOTA_BITLOCKER: &str = "Nota: le partizioni BitLocker si sbloccano in Dolphin con la password o la chiave di ripristino.\n";
+const CONSIGLIO_OROLOGIO: &str = "Suggerimento: Windows usa l'ora locale; Tumas OS può usare la stessa convenzione con «timedatectl set-local-rtc 1».\n";
+const CONSIGLIO_NTFS: &str = "Suggerimento: disattiva l'Avvio rapido di Windows per usare le partizioni NTFS senza rischi.\n";
+const DISCHI_SCONOSCIUTI: &str =
+    "Windows: sconosciuto\nNTFS: sconosciuto\nBitLocker: sconosciuto\nOrologio: ora locale\n";
+const OROLOGIO_SCONOSCIUTO: &str =
+    "Windows: rilevato\nNTFS: nessuna\nBitLocker: nessuna\nOrologio: sconosciuto\n";
+const DISCO_CON_MSR: &str =
+    r#"{"blockdevices":[{"parttype":"e3c9e316-0b5c-4db8-817d-f92df00215ae"}]}"#;
+
+#[test]
+fn mostra_dualboot_in_testo_e_json() {
+    let prova = Prova::nuova("dualboot-completo");
+    prova.scrivi_dischi(
+        r#"{"blockdevices":[{"name":"nvme0n1","children":[
+            {"name":"nvme0n1p1","fstype":"vfat","label":"EFI"},
+            {"name":"nvme0n1p2","parttype":"e3c9e316-0b5c-4db8-817d-f92df00215ae"},
+            {"name":"nvme0n1p3","path":"/dev/nvme0n1p3","fstype":"ntfs","label":"Windows",
+             "size":161061273600,"mountpoints":[null,"/run/media/prova/Windows"]},
+            {"name":"nvme0n1p4","path":"/dev/nvme0n1p4","fstype":"BitLocker",
+             "size":268435456000,"mountpoints":[null]}
+        ]}]}"#,
+    );
+    verifica_successo(
+        prova.esegui_dualboot(false, &[]),
+        &format!(
+            "Windows: rilevato\nNTFS:\n  /dev/nvme0n1p3  «Windows»  150,0 GiB  montata in /run/media/prova/Windows\n\
+             BitLocker:\n  /dev/nvme0n1p4  250,0 GiB\nOrologio: ora locale\n{NOTA_BITLOCKER}{CONSIGLIO_NTFS}"
+        ),
+    );
+    verifica_successo(
+        prova.esegui_dualboot(true, &[]),
+        r#"{
+  "windows": true,
+  "ntfs": [
+    {
+      "percorso": "/dev/nvme0n1p3",
+      "etichetta": "Windows",
+      "dimensione": "150,0 GiB",
+      "montaggio": "/run/media/prova/Windows"
+    }
+  ],
+  "bitlocker": [
+    {
+      "percorso": "/dev/nvme0n1p4",
+      "dimensione": "250,0 GiB"
+    }
+  ],
+  "orologio_locale": true
+}
+"#,
+    );
+}
+
+#[test]
+fn non_deduce_windows_da_sola_ntfs() {
+    let prova = Prova::nuova("dualboot-solo-ntfs");
+    prova.scrivi_dischi(
+        r#"{"blockdevices":[{"name":"sda1","fstype":"ntfs","size":1073741824,"mountpoints":[null]}]}"#,
+    );
+    verifica_successo(
+        prova.esegui_dualboot(false, &[("TUMAS_TIMEDATECTL_VALORE", "no")]),
+        &format!(
+            "Windows: non rilevato\nNTFS:\n  sda1  «senza etichetta»  1,0 GiB  non montata\n\
+             BitLocker: nessuna\nOrologio: UTC\n{CONSIGLIO_NTFS}"
+        ),
+    );
+}
+
+#[test]
+fn mostra_dualboot_senza_indizi() {
+    let prova = Prova::nuova("dualboot-nessun-indizio");
+    prova.scrivi_dischi(r#"{"blockdevices":[{"fstype":"ext4"}]}"#);
+    verifica_successo(
+        prova.esegui_dualboot(false, &[]),
+        "Windows: non rilevato\nNTFS: nessuna\nBitLocker: nessuna\nOrologio: ora locale\n",
+    );
+}
+
+#[test]
+fn suggerisce_ora_locale_con_windows_e_utc() {
+    let prova = Prova::nuova("dualboot-windows-utc");
+    prova.scrivi_dischi(
+        r#"{"blockdevices":[
+            {"parttype":"E3C9E316-0B5C-4DB8-817D-F92DF00215AE"},
+            {"path":"/dev/sda2","fstype":"ntfs"}
+        ]}"#,
+    );
+    verifica_successo(
+        prova.esegui_dualboot(false, &[("TUMAS_TIMEDATECTL_VALORE", "  NO  ")]),
+        &format!(
+            "Windows: rilevato\nNTFS:\n  /dev/sda2  «senza etichetta»  sconosciuta  non montata\n\
+             BitLocker: nessuna\nOrologio: UTC\n{CONSIGLIO_OROLOGIO}{CONSIGLIO_NTFS}"
+        ),
+    );
+}
+
+#[test]
+fn riconosce_tipi_senza_distinzione_di_maiuscole() {
+    let prova = Prova::nuova("dualboot-maiuscole");
+    prova.scrivi_dischi(
+        r#"{"blockdevices":[
+            {"name":"sda1","fstype":"NTFS","children":[
+                {"name":"sda2","fstype":"nTfS"},
+                {"name":"sda3","parttype":"E3C9E316-0B5C-4DB8-817D-F92DF00215AE"},
+                {"name":"sda4","fstype":"bitlocker"}
+            ]}
+        ]}"#,
+    );
+    verifica_successo(
+        prova.esegui_dualboot(false, &[("TUMAS_TIMEDATECTL_VALORE", "YeS")]),
+        &format!(
+            concat!(
+                "Windows: rilevato\nNTFS:\n",
+                "  sda1  «senza etichetta»  sconosciuta  non montata\n",
+                "  sda2  «senza etichetta»  sconosciuta  non montata\n",
+                "BitLocker:\n  sda4  sconosciuta\nOrologio: ora locale\n{}{}"
+            ),
+            NOTA_BITLOCKER, CONSIGLIO_NTFS
+        ),
+    );
+    prova.scrivi_dischi(r#"{"blockdevices":[{"name":"sda4","fstype":"bitlocker"}]}"#);
+    verifica_successo(
+        prova.esegui_dualboot(false, &[]),
+        &format!(
+            "Windows: rilevato\nNTFS: nessuna\nBitLocker:\n  sda4  sconosciuta\nOrologio: ora locale\n{NOTA_BITLOCKER}"
+        ),
+    );
+}
+
+#[test]
+fn usa_il_primo_montaggio_e_gestisce_le_etichette_assenti() {
+    let prova = Prova::nuova("dualboot-punti-di-montaggio");
+    prova.scrivi_dischi(
+        r#"{"blockdevices":[
+            {"name":"sda1","fstype":"ntfs","label":null,"mountpoints":["/mnt/uno","/mnt/due"]},
+            {"fstype":"ntfs","label":"   ","mountpoints":[null,"","/mnt/valido"]}
+        ]}"#,
+    );
+    verifica_successo(
+        prova.esegui_dualboot(false, &[]),
+        &format!(
+            concat!(
+                "Windows: non rilevato\nNTFS:\n",
+                "  sda1  «senza etichetta»  sconosciuta  montata in /mnt/uno\n",
+                "  sconosciuto  «senza etichetta»  sconosciuta  montata in /mnt/valido\n",
+                "BitLocker: nessuna\nOrologio: ora locale\n{}"
+            ),
+            CONSIGLIO_NTFS
+        ),
+    );
+    let output = prova.esegui_dualboot(true, &[]);
+    assert!(output.stderr.is_empty(), "{output:?}");
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "windows": false,
+            "ntfs": [
+                {"percorso": "sda1", "etichetta": null, "dimensione": "sconosciuta", "montaggio": "/mnt/uno"},
+                {"percorso": "sconosciuto", "etichetta": null, "dimensione": "sconosciuta", "montaggio": "/mnt/valido"}
+            ],
+            "bitlocker": [],
+            "orologio_locale": true
+        })
+    );
+}
+
+#[test]
+fn formatta_le_dimensioni_del_dualboot() {
+    let prova = Prova::nuova("dualboot-dimensioni");
+    prova.scrivi_dischi(
+        r#"{"blockdevices":[
+            {"fstype":"ntfs","size":0},
+            {"fstype":"ntfs","size":1023},
+            {"fstype":"ntfs","size":1024},
+            {"fstype":"ntfs","size":1536},
+            {"fstype":"ntfs","size":1048576},
+            {"fstype":"ntfs","size":1099511627776}
+        ]}"#,
+    );
+    let output = prova.esegui_dualboot(true, &[]);
+    assert!(output.stderr.is_empty(), "{output:?}");
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let dimensioni: Vec<&str> = json["ntfs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|partizione| partizione["dimensione"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        dimensioni,
+        ["0 B", "1023 B", "1,0 KiB", "1,5 KiB", "1,0 MiB", "1,0 TiB"]
+    );
+}
+
+#[test]
+fn segnala_lsblk_fallito() {
+    let prova = Prova::nuova("dualboot-lsblk-fallito");
+    let variabili = [("TUMAS_LSBLK_USCITA", "1")];
+    let avviso = "Avviso: impossibile leggere i dischi: lsblk è uscito con codice 1.\n";
+    let output = prova.esegui_dualboot(false, &variabili);
+    assert_eq!(output.stdout, DISCHI_SCONOSCIUTI.as_bytes());
+    assert_eq!(output.stderr, avviso.as_bytes());
+    let output = prova.esegui_dualboot(true, &variabili);
+    assert_eq!(output.stderr, avviso.as_bytes());
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({"windows": null, "ntfs": null, "bitlocker": null, "orologio_locale": true})
+    );
+}
+
+#[test]
+fn segnala_lsblk_assente() {
+    let prova = Prova::nuova("dualboot-lsblk-assente");
+    let output = prova
+        .comando(&["dualboot"])
+        .env("TUMAS_LSBLK", prova.0.join("assente"))
+        .output()
+        .unwrap();
+    prova.verifica_chiamate_dualboot(false, true);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(output.stdout, DISCHI_SCONOSCIUTI.as_bytes());
+    let avviso = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        avviso.starts_with("Avviso: impossibile leggere i dischi: lsblk non è disponibile: "),
+        "{avviso}"
+    );
+}
+
+#[test]
+fn segnala_json_di_lsblk_non_valido() {
+    let prova = Prova::nuova("dualboot-lsblk-json-errato");
+    prova.scrivi_dischi("non json");
+    let output = prova.esegui_dualboot(false, &[]);
+    assert_eq!(output.stdout, DISCHI_SCONOSCIUTI.as_bytes());
+    let avviso = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        avviso.starts_with("Avviso: impossibile leggere i dischi: Output di lsblk non valido: "),
+        "{avviso}"
+    );
+}
+
+#[test]
+fn segnala_timedatectl_fallito() {
+    let prova = Prova::nuova("dualboot-timedatectl-fallito");
+    prova.scrivi_dischi(DISCO_CON_MSR);
+    let variabili = [("TUMAS_TIMEDATECTL_USCITA", "1")];
+    let avviso = "Avviso: impossibile leggere l'orologio: timedatectl è uscito con codice 1.\n";
+    let output = prova.esegui_dualboot(false, &variabili);
+    assert_eq!(output.stdout, OROLOGIO_SCONOSCIUTO.as_bytes());
+    assert_eq!(output.stderr, avviso.as_bytes());
+    let output = prova.esegui_dualboot(true, &variabili);
+    assert_eq!(output.stderr, avviso.as_bytes());
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({"windows": true, "ntfs": [], "bitlocker": [], "orologio_locale": null})
+    );
+}
+
+#[test]
+fn segnala_risposta_di_timedatectl_non_valida() {
+    let prova = Prova::nuova("dualboot-timedatectl-risposta-errata");
+    prova.scrivi_dischi(DISCO_CON_MSR);
+    let output = prova.esegui_dualboot(false, &[("TUMAS_TIMEDATECTL_VALORE", "forse")]);
+    assert_eq!(output.stdout, OROLOGIO_SCONOSCIUTO.as_bytes());
+    assert_eq!(
+        output.stderr,
+        "Avviso: impossibile leggere l'orologio: Risposta di timedatectl non valida: «forse».\n"
+            .as_bytes()
+    );
+}
+
+#[test]
+fn segnala_timedatectl_assente() {
+    let prova = Prova::nuova("dualboot-timedatectl-assente");
+    prova.scrivi_dischi(DISCO_CON_MSR);
+    let output = prova
+        .comando(&["dualboot"])
+        .env("TUMAS_TIMEDATECTL", prova.0.join("assente"))
+        .output()
+        .unwrap();
+    prova.verifica_chiamate_dualboot(true, false);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(output.stdout, OROLOGIO_SCONOSCIUTO.as_bytes());
+    let avviso = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        avviso
+            .starts_with("Avviso: impossibile leggere l'orologio: timedatectl non è disponibile: "),
+        "{avviso}"
+    );
 }
