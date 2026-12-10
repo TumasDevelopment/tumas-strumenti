@@ -396,12 +396,8 @@ sessione Plasma attiva.
    ```
 
    Premi «Aggiorna informazioni» e verifica che la pagina rilegga lo
-   stato. Apri un'altra finestra con il comando seguente e verifica che
-   compaia «Comando non trovato» con il percorso indicato.
-
-   ```sh
-   TUMAS_COMANDO=/percorso/inesistente tumas-center
-   ```
+   stato. Nell'immagine `TUMAS_COMANDO` viene ignorata. Il test automatico
+   `tst_comandotumas` (`ctest`) copre il caso «Comando non trovato».
 
 3. **Cambio di palette.** In Aspetto scegli una palette. Premi «Chiaro»,
    «Scuro» e «Automatico», uno alla volta. Verifica che il tema di Plasma

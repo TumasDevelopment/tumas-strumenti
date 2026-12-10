@@ -57,10 +57,14 @@ void ComandoTumas::esegui(const QStringList &argomenti, int timeoutMs)
         return;
     }
 
+#ifdef TUMAS_SOSTITUZIONE_PER_TEST
     QString percorso = qEnvironmentVariable("TUMAS_COMANDO");
     if (percorso.isEmpty()) {
         percorso = QStringLiteral("tumas");
     }
+#else
+    const QString percorso = QStringLiteral("tumas");
+#endif
     processo_.setProgram(percorso);
     processo_.setArguments(argomenti);
     tempoScaduto_ = false;

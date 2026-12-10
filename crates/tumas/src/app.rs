@@ -123,7 +123,11 @@ fn formatta_elenco(testo: &str) -> Result<String> {
 }
 
 fn flatpak() -> Command {
-    Command::new(env::var_os("TUMAS_FLATPAK").unwrap_or_else(|| "flatpak".into()))
+    if cfg!(debug_assertions) {
+        Command::new(env::var_os("TUMAS_FLATPAK").unwrap_or_else(|| "flatpak".into()))
+    } else {
+        Command::new("flatpak")
+    }
 }
 
 fn comando_di_sistema(azione: &str, si: bool) -> Command {

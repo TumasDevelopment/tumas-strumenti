@@ -110,7 +110,9 @@ tumas search calcolatrice
 tumas remove org.gnome.Calculator
 ```
 
-Per i test, `TUMAS_FLATPAK` può indicare un eseguibile alternativo.
+`TUMAS_FLATPAK` può indicare un eseguibile alternativo solo nelle build con
+`debug_assertions` attivo, come quelle di `cargo test`. Nell'immagine viene
+ignorata.
 
 ## Servizio tumasd
 
@@ -157,8 +159,10 @@ L'app non usa D-Bus direttamente e gira senza privilegi. Esegue il comando
 `tumasd` e polkit gestiscono le autorizzazioni. Per Flatpak le gestisce
 polkit. Quando serve, polkit mostra la richiesta della password.
 
-Per i test, `TUMAS_COMANDO` può indicare il percorso di un eseguibile
-alternativo. Se la variabile manca o è vuota, l'app usa `tumas`.
+`TUMAS_COMANDO` può indicare il percorso di un eseguibile alternativo solo
+nelle build CMake con `BUILD_TESTING` attivo. L'immagine usa
+`-DBUILD_TESTING=OFF` e ignora la variabile. Se la variabile manca o è vuota,
+l'app usa `tumas`.
 
 L'app usa C++17, QML e Kirigami. Si compila con CMake e Ninja. È separata
 dal workspace Cargo e non aggiunge dipendenze Rust.
@@ -181,8 +185,9 @@ Puoi scegliere una palette, installare le app consigliate e aprire Tumas Center
 dalla pagina finale.
 
 L'app gira senza privilegi. Esegue `tumas` passando una lista di argomenti.
-Per i test, `TUMAS_COMANDO` può indicare un eseguibile alternativo. Polkit
-gestisce le autorizzazioni per Flatpak.
+`TUMAS_COMANDO` può indicare un eseguibile alternativo solo nelle build CMake
+con `BUILD_TESTING` attivo. L'immagine usa `-DBUILD_TESTING=OFF` e ignora
+la variabile. Polkit gestisce le autorizzazioni per Flatpak.
 
 Quando premi «Inizia», l'app salva il file `~/.config/tumas/benvenuto-fatto`
 e si chiude. Se `XDG_CONFIG_HOME` è impostata, usa

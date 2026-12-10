@@ -58,5 +58,6 @@ install(FILES net.tumas.Benvenuto-autostart.desktop
 
 include(CTest)
 if(BUILD_TESTING)
+    target_compile_definitions(tumas-center-core PRIVATE TUMAS_SOSTITUZIONE_PER_TEST)
     add_subdirectory(tests)
 endif()
