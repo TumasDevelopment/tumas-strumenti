@@ -455,6 +455,53 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    ) && tumas compat lista
    ```
 
+9. Usa un PC o una VM con Windows sullo stesso disco. Esegui
+   `tumas compat dualboot` con e senza `--json` come utente normale. Verifica
+   che non compaiano richieste di password. Confronta i risultati con `lsblk`
+   e `timedatectl`.
+
+   ```sh
+   tumas compat dualboot
+   tumas compat dualboot --json
+   lsblk -J -b -o NAME,PATH,SIZE,FSTYPE,PARTTYPE,LABEL,MOUNTPOINTS
+   timedatectl show -p LocalRTC --value
+   ```
+
+   Verifica `Windows: rilevato` se `lsblk` mostra una partizione riservata
+   Microsoft (GUID `E3C9E316-0B5C-4DB8-817D-F92DF00215AE`, senza distinzione
+   tra maiuscole e minuscole) o una partizione BitLocker. Se trovi solo
+   partizioni NTFS, verifica `Windows: non rilevato`.
+
+   Per ogni partizione NTFS controlla percorso, etichetta (o
+   `senza etichetta`), dimensione leggibile e il primo punto di montaggio
+   disponibile, oppure `non montata`. Per ogni partizione BitLocker controlla
+   percorso e dimensione, oltre alla nota sullo sblocco in Dolphin con la
+   password o la chiave di ripristino.
+
+   Verifica `Orologio: ora locale` se `LocalRTC` vale `yes` e `Orologio: UTC`
+   se vale `no`. Se Windows è rilevato e l'orologio è in UTC, verifica il
+   consiglio di usare l'ora locale. Se ci sono partizioni NTFS, verifica il
+   consiglio di disattivare l'Avvio rapido di Windows.
+
+   Nel JSON controlla i booleani `windows` e `orologio_locale` e gli array
+   `ntfs` e `bitlocker`. Ogni voce NTFS ha `percorso`, `etichetta`,
+   `dimensione` e `montaggio`. I campi `etichetta` e `montaggio` valgono
+   `null` se il dato manca. Ogni voce BitLocker ha `percorso` e `dimensione`.
+
+   Ripeti su una VM senza Windows e senza partizioni NTFS o BitLocker.
+   Verifica `Windows: non rilevato`, `NTFS: nessuna` e `BitLocker: nessuna`.
+   Nel JSON, `windows` vale `false` e i due array sono vuoti.
+
+   Se `lsblk` o `timedatectl` manca, fallisce o restituisce un risultato non
+   valido, verifica `sconosciuto` nel testo e `null` nel JSON per le voci
+   interessate. L'avviso sullo standard error indica il motivo e il codice
+   d'uscita è 0. Per simulare questi casi, usa `TUMAS_LSBLK` e
+   `TUMAS_TIMEDATECTL` per indicare eseguibili alternativi in una build con
+   `debug_assertions` attivo. L'immagine ignora queste variabili.
+
+   Il comando opera in sola lettura. Non monta partizioni e non modifica il
+   sistema.
+
 ## Tumas Center
 
 Esegui le prove in una VM Tumas OS con Tumas Center installato e una

@@ -123,6 +123,8 @@ tumas compat stato --json
 tumas compat lista
 tumas compat lista TESTO
 tumas compat lista --json
+tumas compat dualboot
+tumas compat dualboot --json
 ```
 
 `run` accetta file esistenti con estensione `.exe` o `.msi`, anche in
@@ -153,12 +155,49 @@ giochi con anti-cheat a livello di kernel, driver per Windows e alcuni sistemi
 anticopia. La comunità amplia l'elenco. Per proporre una voce, modifica il
 file nel repository e apri una pull request.
 
+`dualboot` è un controllo in sola lettura. Non richiede privilegi, non monta
+partizioni, non usa la rete e non modifica il sistema. Esegue
+`lsblk -J -b -o NAME,PATH,SIZE,FSTYPE,PARTTYPE,LABEL,MOUNTPOINTS`.
+Mostra `Windows: rilevato` se trova una partizione riservata Microsoft con
+`PARTTYPE` uguale a `E3C9E316-0B5C-4DB8-817D-F92DF00215AE` (maiuscole e
+minuscole equivalenti) o una partizione BitLocker. La sola presenza di NTFS
+lascia lo stato a `Windows: non rilevato`.
+
+Per ogni partizione NTFS mostra il percorso, l'etichetta (o `senza etichetta`),
+la dimensione leggibile e il primo punto di montaggio disponibile, oppure
+`non montata`. Per ogni partizione BitLocker mostra percorso e dimensione.
+Se ne trova, ricorda che si sbloccano in Dolphin con la password o la chiave
+di ripristino.
+
+Il comando legge `timedatectl show -p LocalRTC --value`. Con `yes` mostra
+`Orologio: ora locale`, con `no` mostra `Orologio: UTC`. Se rileva Windows e
+l'orologio è in UTC, suggerisce di usare l'ora locale anche in Tumas OS.
+Se trova partizioni NTFS, suggerisce di disattivare l'Avvio rapido di Windows.
+
+Con `--json` stampa un oggetto con `windows` e `orologio_locale` booleani
+(`true` per Windows rilevato e per l'ora locale) e con gli array `ntfs` e
+`bitlocker`. Un array vuoto indica che il controllo non ha trovato partizioni
+di quel tipo. Ogni voce NTFS contiene `percorso`, `etichetta`, `dimensione`
+e `montaggio`. `etichetta` vale `null` se è assente o vuota e `montaggio`
+vale `null` se la partizione non è montata. Ogni voce BitLocker contiene
+`percorso` e `dimensione`.
+
+Se `lsblk` manca, fallisce o produce un risultato non valido, le voci
+`Windows`, `NTFS` e `BitLocker` risultano `sconosciuto` nel testo. Le chiavi
+`windows`, `ntfs` e `bitlocker` valgono `null` nel JSON. Se lo stesso accade
+con `timedatectl`, `Orologio` risulta `sconosciuto` e `orologio_locale` vale
+`null`. In entrambi i formati il comando spiega il motivo sullo standard
+error, conserva il risultato dell'altro controllo se disponibile ed esce con
+codice 0.
+
 L'immagine non include Bottles, Steam o Heroic. Puoi installarli da Flathub con
 `tumas install` seguito dal relativo ID.
 
-`TUMAS_FLATPAK` e `TUMAS_WINE` possono indicare eseguibili alternativi.
+`TUMAS_FLATPAK`, `TUMAS_WINE`, `TUMAS_LSBLK` e `TUMAS_TIMEDATECTL` possono
+indicare eseguibili alternativi per `flatpak`, `wine`, `lsblk` e `timedatectl`,
+rispettivamente.
 `TUMAS_RADICE` sostituisce la radice dei percorsi che `compat` controlla per
-NTSYNC, DXVK, GameMode e per il file della lista. Le tre variabili valgono solo
+NTSYNC, DXVK, GameMode e per il file della lista. Queste variabili valgono solo
 nelle build con `debug_assertions` attivo, come quelle di `cargo test`.
 Nell'immagine sono ignorate.
 
