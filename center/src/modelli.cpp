@@ -1,0 +1,63 @@
+#include "modelli.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+
+bool StatoSistema::aggiorna(const QString &json)
+{
+    QJsonParseError errore;
+    const auto documento = QJsonDocument::fromJson(json.toUtf8(), &errore);
+    if (errore.error != QJsonParseError::NoError) {
+        return rifiuta(tr("JSON non valido."));
+    }
+    if (!documento.isObject()) {
+        return rifiuta(tr("La radice deve essere un oggetto."));
+    }
+
+    const auto radice = documento.object();
+    const auto avviata = radice.value("avviata");
+    if (!avviata.isObject()) {
+        return rifiuta(tr("Il campo avviata deve essere un oggetto."));
+    }
+    const auto immagine = avviata["immagine"];
+    const auto versione = avviata["versione"];
+    const auto digest = avviata["digest"];
+    if (!immagine.isString() || !versione.isString() || !digest.isString()) {
+        return rifiuta(tr("Immagine, versione e digest di avviata devono essere stringhe."));
+    }
+
+    const auto aggiornamento = radice.value("aggiornamento");
+    const bool haAggiornamento = !aggiornamento.isNull() && !aggiornamento.isUndefined();
+    if (haAggiornamento && !aggiornamento.isObject()) {
+        return rifiuta(tr("Il campo aggiornamento deve essere nullo o un oggetto."));
+    }
+    const auto datiAggiornamento = aggiornamento.toObject();
+    const auto versioneAggiornamento = datiAggiornamento.value("versione");
+    const auto digestAggiornamento = datiAggiornamento.value("digest");
+    if (haAggiornamento && (!versioneAggiornamento.isString() || !digestAggiornamento.isString())) {
+        return rifiuta(tr("Versione e digest di aggiornamento devono essere stringhe."));
+    }
+
+    const auto rollback = radice.value("rollback");
+    if (!rollback.isBool()) {
+        return rifiuta(tr("Il campo rollback deve essere booleano."));
+    }
+
+    immagine_ = immagine.toString();
+    versione_ = versione.toString();
+    digest_ = digest.toString();
+    haAggiornamento_ = haAggiornamento;
+    versioneAggiornamento_ = versioneAggiornamento.toString();
+    digestAggiornamento_ = digestAggiornamento.toString();
+    rollback_ = rollback.toBool();
+    errore_.clear();
+    emit cambiato();
+    return true;
+}
+
+bool StatoSistema::rifiuta(const QString &dettaglio)
+{
+    errore_ = tr("Risposta di tumas stato non valida: %1").arg(dettaglio);
+    emit cambiato();
+    return false;
+}

@@ -1,0 +1,150 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Tumas.Center 1.0
+
+Kirigami.ApplicationWindow {
+    id: finestra
+
+    title: qsTr("Tumas Center")
+    width: 800
+    height: 600
+    minimumWidth: 480
+    minimumHeight: 360
+    visible: true
+
+    property Component paginaCorrente: componenteSistema
+
+    function mostraPagina(componente) {
+        if (paginaCorrente !== componente) {
+            pageStack.clear()
+            pageStack.push(componente, {})
+            paginaCorrente = componente
+        }
+    }
+
+    ComandoTumas { id: comandoTumas }
+    StatoSistema { id: statoSistema }
+
+    globalDrawer: Kirigami.GlobalDrawer {
+        modal: false
+        drawerOpen: true
+        actions: [
+            Kirigami.Action {
+                text: qsTr("Sistema")
+                onTriggered: finestra.mostraPagina(componenteSistema)
+            }
+        ]
+    }
+
+    pageStack.initialPage: Component {
+        id: componenteSistema
+        PaginaSistema {
+            comando: comandoTumas
+            stato: statoSistema
+        }
+    }
+
+    component PaginaSistema: Kirigami.ScrollablePage {
+        id: pagina
+
+        required property ComandoTumas comando
+        required property StatoSistema stato
+        property bool letturaInCorso: false
+        property bool datiDisponibili: false
+
+        title: qsTr("Sistema")
+
+        function aggiornaInformazioni() {
+            if (comando.occupato)
+                return
+
+            messaggio.text = ""
+            letturaInCorso = true
+            comando.esegui(["stato", "--json"], comando.timeoutBreve)
+        }
+
+        Component.onCompleted: aggiornaInformazioni()
+
+        Connections {
+            target: pagina.comando
+            enabled: pagina.letturaInCorso
+
+            function onFinito(codiceUscita, uscitaStandard, erroriStandard) {
+                pagina.letturaInCorso = false
+                if (codiceUscita === 0) {
+                    if (pagina.stato.aggiorna(uscitaStandard))
+                        pagina.datiDisponibili = true
+                    else
+                        messaggio.text = pagina.stato.errore
+                } else {
+                    const dettaglio = erroriStandard.trim()
+                    const esito = qsTr("Codice di uscita: %1.").arg(codiceUscita)
+                    messaggio.text = dettaglio ? esito + " " + dettaglio : esito
+                }
+            }
+
+            function onFallito(errore) {
+                pagina.letturaInCorso = false
+                messaggio.text = errore
+            }
+        }
+
+        ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
+
+            Kirigami.InlineMessage {
+                id: messaggio
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: text.length > 0
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                visible: pagina.datiDisponibili
+                columns: 2
+                columnSpacing: Kirigami.Units.largeSpacing
+
+                Controls.Label { text: qsTr("Immagine avviata") }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: pagina.stato.immagine
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                }
+
+                Controls.Label { text: qsTr("Versione") }
+                Controls.Label { text: pagina.stato.versione; textFormat: Text.PlainText }
+
+                Controls.Label { text: qsTr("Digest") }
+                Controls.Label { text: pagina.stato.digest; textFormat: Text.PlainText }
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: pagina.datiDisponibili
+                text: pagina.stato.haAggiornamento
+                    ? qsTr("Aggiornamento pronto: %1 (%2)")
+                        .arg(pagina.stato.versioneAggiornamento).arg(pagina.stato.digestAggiornamento)
+                    : qsTr("Nessun aggiornamento pronto")
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+
+            Controls.Label {
+                visible: pagina.datiDisponibili
+                text: pagina.stato.rollback
+                    ? qsTr("Versione precedente disponibile")
+                    : qsTr("Nessuna versione precedente")
+            }
+
+            Controls.Button {
+                text: qsTr("Aggiorna informazioni")
+                enabled: !pagina.comando.occupato
+                onClicked: pagina.aggiornaInformazioni()
+            }
+        }
+    }
+}
