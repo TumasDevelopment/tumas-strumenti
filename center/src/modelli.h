@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 class StatoSistema : public QObject
 {
@@ -42,5 +43,29 @@ private:
     QString versioneAggiornamento_;
     QString digestAggiornamento_;
     bool rollback_ = false;
+    QString errore_;
+};
+
+class ElencoPalette : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QStringList nomi READ nomi NOTIFY cambiato)
+    Q_PROPERTY(QString errore READ errore NOTIFY cambiato)
+
+public:
+    explicit ElencoPalette(QObject *genitore = nullptr) : QObject(genitore) {}
+
+    QStringList nomi() const { return nomi_; }
+    QString errore() const { return errore_; }
+
+    Q_INVOKABLE bool leggi(const QString &testo);
+
+signals:
+    void cambiato();
+
+private:
+    bool rifiuta(const QString &messaggio);
+
+    QStringList nomi_;
     QString errore_;
 };

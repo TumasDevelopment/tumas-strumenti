@@ -1,0 +1,132 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Tumas.Center 1.0
+
+Kirigami.ScrollablePage {
+    id: pagina
+
+    required property var comando
+    property bool letturaRichiesta: false
+    property string operazione: ""
+    property int indicePalette: -1
+    readonly property string paletteScelta: palette.nomi[indicePalette] ?? ""
+    readonly property bool puoApplicare: paletteScelta !== "" && !comando.occupato
+
+    title: qsTr("Aspetto")
+
+    ElencoPalette { id: palette }
+
+    function esegui(azione, variante) {
+        messaggio.text = ""
+        operazione = azione
+        if (azione === "elenco") {
+            comando.esegui(["theme", "elenco"], comando.timeoutBreve)
+        } else {
+            comando.esegui(["theme", azione, paletteScelta, variante],
+                          azione === "avvio" ? comando.timeoutLungo : comando.timeoutBreve)
+        }
+    }
+
+    // Il comando si libera prima di emettere l'esito.
+    Timer {
+        interval: 0
+        running: pagina.letturaRichiesta && !pagina.comando.occupato
+        onTriggered: {
+            pagina.letturaRichiesta = false
+            pagina.esegui("elenco")
+        }
+    }
+
+    Connections {
+        target: pagina.comando
+        enabled: pagina.operazione !== ""
+
+        function onFinito(codiceUscita, uscitaStandard, erroriStandard) {
+            const azione = pagina.operazione
+            pagina.operazione = ""
+            messaggio.type = Kirigami.MessageType.Error
+            if (codiceUscita !== 0) {
+                messaggio.text = erroriStandard.trim()
+                    || qsTr("Operazione non riuscita (codice %1).").arg(codiceUscita)
+            } else if (azione === "elenco") {
+                const selezione = pagina.paletteScelta
+                if (!palette.leggi(uscitaStandard))
+                    messaggio.text = palette.errore
+                else if (pagina.paletteScelta !== selezione)
+                    pagina.indicePalette = palette.nomi.indexOf(selezione)
+            } else {
+                messaggio.type = Kirigami.MessageType.Positive
+                messaggio.text = azione === "set" ? qsTr("Tema applicato.")
+                    : qsTr("Tema di avvio impostato. Vale dal riavvio.")
+            }
+        }
+
+        function onFallito(errore) {
+            pagina.operazione = ""
+            messaggio.type = Kirigami.MessageType.Error
+            messaggio.text = errore
+        }
+    }
+
+    ColumnLayout {
+        spacing: Kirigami.Units.largeSpacing
+
+        Kirigami.InlineMessage {
+            id: messaggio
+            Layout.fillWidth: true
+            visible: text.length > 0
+        }
+
+        Repeater {
+            model: palette.nomi
+            Controls.RadioButton {
+                required property string modelData
+                required property int index
+                text: modelData
+                checked: pagina.indicePalette === index
+                onClicked: pagina.indicePalette = index
+            }
+        }
+
+        RowLayout {
+            Controls.Button {
+                text: qsTr("Chiaro")
+                enabled: pagina.puoApplicare
+                onClicked: pagina.esegui("set", "chiaro")
+            }
+            Controls.Button {
+                text: qsTr("Scuro")
+                enabled: pagina.puoApplicare
+                onClicked: pagina.esegui("set", "scuro")
+            }
+            Controls.Button {
+                text: qsTr("Automatico")
+                enabled: pagina.puoApplicare
+                onClicked: pagina.esegui("set", "auto")
+            }
+        }
+
+        Kirigami.Heading { text: qsTr("Avvio e accesso"); level: 2 }
+
+        Controls.Label {
+            Layout.fillWidth: true
+            text: qsTr("Chiede la password di amministratore. Vale dal riavvio.")
+            wrapMode: Text.Wrap
+        }
+
+        RowLayout {
+            Controls.Button {
+                text: qsTr("Chiaro")
+                enabled: pagina.puoApplicare
+                onClicked: pagina.esegui("avvio", "chiaro")
+            }
+            Controls.Button {
+                text: qsTr("Scuro")
+                enabled: pagina.puoApplicare
+                onClicked: pagina.esegui("avvio", "scuro")
+            }
+        }
+    }
+}

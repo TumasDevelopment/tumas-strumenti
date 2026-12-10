@@ -61,3 +61,35 @@ bool StatoSistema::rifiuta(const QString &dettaglio)
     emit cambiato();
     return false;
 }
+
+bool ElencoPalette::leggi(const QString &testo)
+{
+    QStringList nomi;
+    const auto righe = testo.split(u'\n');
+    for (qsizetype i = 0; i < righe.size(); ++i) {
+        const auto riga = righe.at(i).trimmed();
+        if (riga.isEmpty()) {
+            continue;
+        }
+        const auto separatore = riga.indexOf(u':');
+        if (separatore <= 0) {
+            return rifiuta(tr("Elenco delle palette non valido alla riga %1.").arg(i + 1));
+        }
+        nomi.append(riga.left(separatore).trimmed());
+    }
+
+    if (nomi.isEmpty()) {
+        return rifiuta(tr("Elenco delle palette non valido: nessuna palette."));
+    }
+    nomi_ = nomi;
+    errore_.clear();
+    emit cambiato();
+    return true;
+}
+
+bool ElencoPalette::rifiuta(const QString &messaggio)
+{
+    errore_ = messaggio;
+    emit cambiato();
+    return false;
+}

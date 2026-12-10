@@ -14,18 +14,18 @@ Kirigami.ApplicationWindow {
     minimumHeight: 360
     visible: true
 
-    property Component paginaCorrente: componenteSistema
-
-    function mostraPagina(componente) {
-        if (paginaCorrente !== componente) {
+    function mostraPagina(pagina) {
+        if (pageStack.currentItem !== pagina) {
             pageStack.clear()
-            pageStack.push(componente, {})
-            paginaCorrente = componente
+            pageStack.push(pagina, {})
+            if (pagina !== sistema)
+                pagina.letturaRichiesta = true
         }
     }
 
     ComandoTumas { id: comandoTumas }
     StatoSistema { id: statoSistema }
+    Controls.ActionGroup { id: navigazione }
 
     globalDrawer: Kirigami.GlobalDrawer {
         modal: false
@@ -33,14 +33,43 @@ Kirigami.ApplicationWindow {
         actions: [
             Kirigami.Action {
                 text: qsTr("Sistema")
-                onTriggered: finestra.mostraPagina(componenteSistema)
+                checkable: true
+                Controls.ActionGroup.group: navigazione
+                checked: finestra.pageStack.currentItem === sistema
+                onTriggered: finestra.mostraPagina(sistema)
+            },
+            Kirigami.Action {
+                text: qsTr("Aspetto")
+                checkable: true
+                Controls.ActionGroup.group: navigazione
+                checked: finestra.pageStack.currentItem === aspetto
+                onTriggered: finestra.mostraPagina(aspetto)
+            },
+            Kirigami.Action {
+                text: qsTr("Aggiornamenti")
+                checkable: true
+                Controls.ActionGroup.group: navigazione
+                checked: finestra.pageStack.currentItem === aggiornamenti
+                onTriggered: finestra.mostraPagina(aggiornamenti)
             }
         ]
     }
 
-    pageStack.initialPage: Component {
-        id: componenteSistema
+    pageStack.initialPage: sistema
+
+    Item {
+        visible: false
         PaginaSistema {
+            id: sistema
+            comando: comandoTumas
+            stato: statoSistema
+        }
+        PaginaAspetto {
+            id: aspetto
+            comando: comandoTumas
+        }
+        PaginaAggiornamenti {
+            id: aggiornamenti
             comando: comandoTumas
             stato: statoSistema
         }
