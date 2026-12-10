@@ -378,6 +378,31 @@ Per le prove sui permessi usa una sessione locale e attiva.
    flatpak search calcolatrice
    ```
 
+## Programmi Windows
+
+Esegui le prove in una VM Tumas OS con Wine 11 di Fedora e senza Bottles
+installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
+`programma.exe` e `pacchetto.msi`.
+
+1. Esegui `tumas compat stato` e `tumas compat stato --json`. Verifica la
+   versione di Wine, `Bottles: non installato` e lo stato di Steam e Heroic.
+   Nel JSON controlla che `bottles` valga `false` e che gli altri campi
+   corrispondano al riepilogo testuale.
+2. Esegui `tumas compat run programma.exe` e `tumas compat run pacchetto.msi`.
+   Verifica che il programma parta con Wine e che l'installatore si apra con
+   `msiexec`. Entrambi i comandi mostrano il suggerimento per installare Bottles.
+3. Esegui `tumas install com.usebottles.bottles`. Controlla che
+   `tumas compat stato` mostri `Bottles: installato`. Ripeti i due comandi
+   `tumas compat run` e verifica che aprano i file con Bottles senza avviare
+   Wine di sistema.
+4. Fai doppio clic su entrambi i file nel gestore file. Con Bottles installato
+   deve aprirsi Bottles. Esegui `tumas remove com.usebottles.bottles` e riprova:
+   i file devono aprirsi con Wine. Annota se l'associazione è ancora assente
+   nell'immagine.
+5. Esegui `tumas compat run documento.txt` e `tumas compat run mancante.exe`.
+   Verifica che escano con un codice diverso da zero e che mostrino,
+   rispettivamente, `Estensione non valida` e `File non trovato`.
+
 ## Tumas Center
 
 Esegui le prove in una VM Tumas OS con Tumas Center installato e una

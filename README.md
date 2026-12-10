@@ -2,7 +2,7 @@
 
 Strumenti di sistema di Tumas OS (Fase 3 del piano, `tumas-docs/PIANO.md`):
 
-- **`tumas`**: il comando da terminale (`versione`, `stato`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`);
+- **`tumas`**: il comando da terminale (`versione`, `stato`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`);
 - **`tumasd`**: il servizio di sistema su D-Bus, con le autorizzazioni di polkit (dal giro 0.3.2).
 
 Linguaggio: Rust (toolchain di Fedora, 1.100). Le librerie usate sono fissate in `Cargo.lock`;
@@ -113,6 +113,32 @@ tumas remove org.gnome.Calculator
 `TUMAS_FLATPAK` può indicare un eseguibile alternativo solo nelle build con
 `debug_assertions` attivo, come quelle di `cargo test`. Nell'immagine viene
 ignorata.
+
+### Programmi Windows
+
+```text
+tumas compat run FILE [ARGOMENTI...]
+tumas compat stato
+tumas compat stato --json
+```
+
+`run` accetta file esistenti con estensione `.exe` o `.msi`, anche in
+maiuscolo. Se Bottles (`com.usebottles.bottles`) è installato in Flatpak per
+l'utente o per il sistema, `run` apre il file con Bottles. Altrimenti mostra
+come installare Bottles e usa Wine di sistema. Per un `.msi` esegue
+`wine msiexec /i FILE`. Se mancano sia Bottles sia Wine, il comando fallisce.
+Gli argomenti aggiuntivi sono ammessi solo per i file `.exe` eseguiti con Wine.
+
+`stato` mostra la versione di Wine di sistema e indica se Bottles, Steam
+(`com.valvesoftware.Steam`) e Heroic (`com.heroicgameslauncher.hgl`) sono
+installati in Flatpak. `--json` stampa lo stesso riepilogo in formato JSON.
+
+L'immagine non include Bottles, Steam o Heroic. Puoi installarli da Flathub con
+`tumas install` seguito dal relativo ID.
+
+`TUMAS_WINE` può indicare un eseguibile alternativo solo nelle build con
+`debug_assertions` attivo, come quelle di `cargo test`. Nell'immagine viene
+ignorata, come `TUMAS_FLATPAK`.
 
 ## Servizio tumasd
 

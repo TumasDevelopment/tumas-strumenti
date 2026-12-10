@@ -60,13 +60,58 @@ fn mostra_lo_stesso_aiuto_in_italiano() {
     assert!(aiuto.contains("Comandi:\n  versione"));
     assert!(aiuto.contains("Opzioni:\n  -h, --help  Mostra questo aiuto"));
     for comando in [
-        "update", "rollback", "theme", "install", "remove", "list", "search",
+        "update", "rollback", "theme", "install", "remove", "list", "search", "compat",
     ] {
         assert!(
             aiuto
                 .lines()
                 .any(|riga| riga.split_whitespace().next() == Some(comando))
         );
+    }
+}
+
+#[test]
+fn mostra_aiuto_dei_comandi_compat() {
+    for (argomenti, uso, descrizione) in [
+        (
+            &["compat", "-h"][..],
+            "Uso: tumas compat <COMANDO>",
+            "Esegue programmi Windows e mostra il supporto disponibile",
+        ),
+        (
+            &["compat", "run", "-h"][..],
+            "Uso: tumas compat run FILE [ARGOMENTI...]",
+            "Esegue un programma Windows con Bottles o Wine",
+        ),
+        (
+            &["compat", "stato", "-h"][..],
+            "Uso: tumas compat stato [--json]",
+            "Mostra lo stato del supporto per i programmi Windows",
+        ),
+    ] {
+        let output = tumas().args(argomenti).output().unwrap();
+        assert!(output.status.success(), "{argomenti:?}: {output:?}");
+        assert!(output.stderr.is_empty(), "{argomenti:?}: {output:?}");
+        let aiuto = String::from_utf8(output.stdout).unwrap();
+        assert!(aiuto.lines().any(|riga| riga == uso), "{aiuto}");
+        assert!(aiuto.contains(descrizione), "{aiuto}");
+        if argomenti == ["compat", "-h"] {
+            let (_, comandi) = aiuto.split_once("Comandi:\n").unwrap();
+            for comando in ["run", "stato"] {
+                assert!(
+                    comandi
+                        .lines()
+                        .any(|riga| { riga.split_whitespace().next() == Some(comando) })
+                );
+            }
+        }
+        if argomenti == ["compat", "stato", "-h"] {
+            let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
+            assert!(opzioni.lines().any(|riga| {
+                riga.trim_start().starts_with("--json")
+                    && riga.contains("Stampa lo stato in formato JSON")
+            }));
+        }
     }
 }
 

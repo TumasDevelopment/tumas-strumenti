@@ -122,7 +122,7 @@ fn formatta_elenco(testo: &str) -> Result<String> {
     Ok(elenco)
 }
 
-fn flatpak() -> Command {
+pub(crate) fn flatpak() -> Command {
     if cfg!(debug_assertions) {
         Command::new(env::var_os("TUMAS_FLATPAK").unwrap_or_else(|| "flatpak".into()))
     } else {

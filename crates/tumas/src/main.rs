@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Arg, ArgAction, CommandFactory, Parser, Subcommand, error::ErrorKind};
 
 mod app;
+mod compat;
 mod stato;
 mod theme;
 mod tumasd;
@@ -102,6 +103,17 @@ enum Comando {
         #[arg(hide = true, allow_hyphen_values = true)]
         testo: Option<String>,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas compat <COMANDO>",
+        subcommand_help_heading = "Comandi"
+    )]
+    /// Esegue programmi Windows e mostra il supporto disponibile
+    Compat {
+        #[command(subcommand)]
+        comando: compat::Comando,
+    },
 }
 
 fn main() -> ExitCode {
@@ -115,7 +127,7 @@ fn main() -> ExitCode {
 }
 
 fn esegui() -> Result<ExitCode> {
-    match Cli::try_parse().map(|cli| cli.comando) {
+    match Cli::try_parse_from(compat::argomenti_cli()).map(|cli| cli.comando) {
         Ok(Some(Comando::Versione)) => mostra_versione(),
         Ok(Some(Comando::Stato { json })) => stato::mostra(json),
         Ok(Some(Comando::Update)) => {
@@ -135,6 +147,7 @@ fn esegui() -> Result<ExitCode> {
         Ok(Some(Comando::Search { testo })) => {
             return app::cerca(&testo.context("Uso: tumas search TESTO")?);
         }
+        Ok(Some(Comando::Compat { comando })) => return comando.esegui(),
         Ok(None) => Cli::command()
             .print_help()
             .context("Impossibile mostrare l’aiuto"),
