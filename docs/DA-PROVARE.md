@@ -502,6 +502,73 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    Il comando opera in sola lettura. Non monta partizioni e non modifica il
    sistema.
 
+## Migrazione da Windows
+
+Usa un PC o una VM con Windows sullo stesso disco e un account Tumas OS di
+prova con destinazioni XDG vuote. Prepara nel profilo Windows di prova dei
+file in `Documents` e in almeno un'altra cartella supportata, file locali in
+OneDrive, un collegamento simbolico, `desktop.ini` e `thumbs.db`. Nei comandi
+di copia, imposta `profilo` al percorso assoluto `.../Users/NOME` trovato al
+punto 1.
+
+1. Monta la partizione NTFS in sola lettura. Esegui `tumas migra trova` e
+   `tumas migra trova --json` come utente normale e verifica che non vengano
+   richieste password. Verifica i profili, l'esclusione di `Default`,
+   `Default User`, `All Users`, `Public` e `defaultuser0` e il rilevamento di
+   `OneDrive/Desktop`, `OneDrive/Documents` e `OneDrive/Pictures` quando
+   presenti. Per ogni cartella, imposta `cartella` al percorso riportato e
+   confronta il numero di file e il totale dei byte nel JSON con questi
+   comandi. Il totale considera la dimensione apparente dei soli file normali.
+
+   ```sh
+   find "$cartella" -type f -printf '.\n' | wc -l
+   find "$cartella" -type f -print0 |
+     du --files0-from=- --apparent-size --block-size=1 --count-links --total | tail -n 1
+   ```
+
+2. Con una partizione NTFS non montata e una partizione BitLocker, confronta
+   `lsblk -o PATH,FSTYPE,MOUNTPOINTS` prima e dopo `tumas migra trova` e
+   verifica che i montaggi rimangano uguali. Controlla che il consiglio per
+   NTFS proponga Dolphin o `udisksctl mount -b PERCORSO -o ro` con il
+   percorso reale della partizione. Per BitLocker verifica il consiglio di
+   sbloccarla in Dolphin con la password o la chiave di ripristino.
+
+3. Esegui `tumas migra copia --da "$profilo" --prova`. Confronta gli elenchi
+   ordinati prodotti da `find` sulle destinazioni XDG prima e dopo e verifica
+   che non compaiano file o cartelle. Confronta i conteggi della simulazione
+   con i file normali nelle cartelle di origine, escludendo i file saltati.
+
+4. Nella destinazione XDG `DOCUMENTS`, crea un file con lo stesso nome di un
+   file in `Documents` e con contenuto diverso. Registra il contenuto e la
+   data di modifica del file di destinazione. Esegui
+   `tumas migra copia --da "$profilo"` e verifica che il file già presente
+   abbia mantenuto contenuto e data. Confronta la data di modifica dei file
+   copiati e degli originali con `stat -c '%y'`. Verifica che il collegamento
+   simbolico, `desktop.ini` e `thumbs.db` siano assenti dalla destinazione.
+
+5. Ripeti `tumas migra copia --da "$profilo"`. Verifica `Copiati: 0` e che
+   `Già presenti` conti tutti i file copiabili. Confronta elenchi, contenuti e
+   date di modifica prima e dopo la seconda copia.
+
+6. Usa di nuovo destinazioni XDG vuote ed esegui
+   `tumas migra copia --da "$profilo" --cartelle documenti`. Verifica che
+   venga copiata solo `Documents`. Verifica che il comando restituisca un
+   errore con `--cartelle inesistente` o con `--da` che indica una cartella
+   inesistente. Per provare il rifiuto di una destinazione dentro la
+   sorgente, esegui i comandi seguenti e verifica che il messaggio indichi
+   che la destinazione è dentro la cartella di partenza.
+
+   ```sh
+   config_vuota=$(mktemp -d)
+   HOME="$profilo" XDG_CONFIG_HOME="$config_vuota" \
+     tumas migra copia --da "$profilo" --cartelle documenti --prova
+   rmdir "$config_vuota"
+   ```
+
+Le prove con eseguibili alternativi tramite `TUMAS_XDG_USER_DIR` e `TUMAS_DF`
+richiedono una build con `debug_assertions` attivo. L'immagine ignora queste
+variabili.
+
 ## Tumas Center
 
 Esegui le prove in una VM Tumas OS con Tumas Center installato e una

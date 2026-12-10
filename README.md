@@ -2,7 +2,7 @@
 
 Strumenti di sistema di Tumas OS (Fase 3 del piano, `tumas-docs/PIANO.md`):
 
-- **`tumas`**: il comando da terminale (`versione`, `stato`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`);
+- **`tumas`**: il comando da terminale (`versione`, `stato`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`, `migra`);
 - **`tumasd`**: il servizio di sistema su D-Bus, con le autorizzazioni di polkit (dal giro 0.3.2).
 
 Linguaggio: Rust (toolchain di Fedora, 1.100). Le librerie usate sono fissate in `Cargo.lock`;
@@ -200,6 +200,82 @@ rispettivamente.
 NTSYNC, DXVK, GameMode e per il file della lista. Queste variabili valgono solo
 nelle build con `debug_assertions` attivo, come quelle di `cargo test`.
 Nell'immagine sono ignorate.
+
+### Migrazione da Windows
+
+```text
+tumas migra trova
+tumas migra trova --json
+tumas migra copia --da CARTELLA_PROFILO
+tumas migra copia --da CARTELLA_PROFILO --cartelle documenti,immagini
+tumas migra copia --da CARTELLA_PROFILO --prova
+tumas migra copia --da CARTELLA_PROFILO --json
+```
+
+`trova` opera in sola lettura, come utente normale, senza montare partizioni
+né usare la rete. Elenca i profili utente delle partizioni NTFS montate ed
+esclude `Default`, `Default User`, `All Users`, `Public` e `defaultuser0`.
+Per ogni profilo cerca `Desktop`, `Documents`, `Pictures`, `Music`, `Videos`
+e `Downloads`. Se c'è `OneDrive`, cerca anche `OneDrive/Desktop`,
+`OneDrive/Documents` e `OneDrive/Pictures`. Per ogni cartella trovata mostra
+il percorso, il numero di file e la dimensione, senza seguire collegamenti
+simbolici. Il JSON esprime la dimensione in byte. Gli errori di lettura sono
+contati e riportati.
+
+Per le partizioni NTFS non montate, `trova` suggerisce di aprirle in Dolphin o
+di usare `udisksctl mount -b PERCORSO -o ro`. Per le partizioni BitLocker
+suggerisce di sbloccarle in Dolphin con la password o la chiave di ripristino.
+
+In `copia`, `--da` indica una cartella di profilo esistente (`.../Users/NOME`).
+`--cartelle` seleziona le cartelle da copiare con un elenco separato da virgole.
+Senza `--cartelle` il comando copia tutte le sei cartelle previste che trova
+nel profilo. Le destinazioni si leggono con `xdg-user-dir`, con ripiego nelle
+cartelle sotto `HOME` indicate nella tabella.
+
+| Nome per `--cartelle` | Cartella nel profilo | Chiave XDG | Ripiego in `HOME` |
+| --- | --- | --- | --- |
+| `scrivania` | `Desktop` | `DESKTOP` | `Scrivania` |
+| `documenti` | `Documents` | `DOCUMENTS` | `Documenti` |
+| `immagini` | `Pictures` | `PICTURES` | `Immagini` |
+| `musica` | `Music` | `MUSIC` | `Musica` |
+| `video` | `Videos` | `VIDEOS` | `Video` |
+| `scaricati` | `Downloads` | `DOWNLOAD` | `Scaricati` |
+
+`copia` rifiuta una destinazione dentro la sorgente. Unisce le cartelle,
+copia solo file normali e cartelle e salta collegamenti simbolici, file
+speciali, `desktop.ini` e `thumbs.db` (senza distinzione tra maiuscole e
+minuscole). Conserva la data di modifica dei file copiati e salta i file già
+presenti. Scrive ogni file in un temporaneo nella cartella di destinazione e
+gli assegna il nome finale con un collegamento fisico. Se il collegamento
+fisico non è supportato o è vietato, controlla di nuovo che il nome sia libero
+e usa una rinomina. In questo caso una scrittura concorrente tra il controllo
+e la rinomina può causare una sovrascrittura.
+
+Prima di copiare i file, controlla lo spazio libero con
+`df --output=avail -B1` e si ferma se lo spazio non basta. Gli errori sui
+singoli file sono contati, la copia prosegue con gli altri file e il comando
+esce con codice 1 in caso di errori. `--prova` non scrive nulla e riepiloga
+quanti file e byte verrebbero copiati.
+
+Il JSON di `trova` contiene le seguenti chiavi.
+
+- `profili`, con `nome`, `radice` e `cartelle`. Ogni cartella contiene `nome`,
+  `percorso`, `file` e `byte`.
+- `ntfs_non_montate`, con `percorso` ed `etichetta` per ciascuna partizione.
+- `bitlocker`, con `percorso` per ciascuna partizione.
+- `errori`, con `percorso` e `messaggio` per ciascun errore di lettura.
+
+Con `--json`, `copia` riporta `copiati`, `gia_presenti`, `saltati`, `errori`,
+`byte` e `prova`. In simulazione `copiati` e `byte` indicano i file e i byte
+da copiare.
+
+`TUMAS_LSBLK`, `TUMAS_XDG_USER_DIR` e `TUMAS_DF` possono indicare eseguibili
+alternativi per `lsblk`, `xdg-user-dir` e `df`. Valgono solo nelle build con
+`debug_assertions` attivo, come quelle di `cargo test`. L'immagine le ignora.
+
+`copia` cerca solo le sei cartelle elencate nella tabella. I file di OneDrive
+non scaricati sul disco, le impostazioni di Windows e i programmi installati
+non vengono copiati.
 
 ## Servizio tumasd
 
