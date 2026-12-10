@@ -60,7 +60,7 @@ fn mostra_lo_stesso_aiuto_in_italiano() {
     assert!(aiuto.contains("Comandi:\n  versione"));
     assert!(aiuto.contains("Opzioni:\n  -h, --help  Mostra questo aiuto"));
     for comando in [
-        "update", "rollback", "theme", "install", "remove", "list", "search", "compat",
+        "update", "rollback", "theme", "install", "remove", "list", "search", "compat", "migra",
     ] {
         assert!(
             aiuto
@@ -137,6 +137,33 @@ fn mostra_aiuto_dei_comandi_compat() {
             }));
         }
     }
+}
+
+#[test]
+fn mostra_aiuto_dei_comandi_migra() {
+    let output = tumas().args(["migra", "-h"]).output().unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let aiuto = String::from_utf8(output.stdout).unwrap();
+    let uso = "Uso: tumas migra <COMANDO>";
+    assert!(aiuto.lines().any(|riga| riga == uso));
+    assert!(aiuto.contains("Copia i file da Windows a Tumas OS"));
+    assert!(aiuto.contains("Comandi:\n  trova"));
+
+    let output = tumas().args(["migra", "trova", "-h"]).output().unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let aiuto = String::from_utf8(output.stdout).unwrap();
+    let uso = "Uso: tumas migra trova [--json]";
+    assert!(aiuto.lines().any(|riga| riga == uso));
+    assert!(aiuto.contains("Elenca i profili utente di Windows"));
+    let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
+    assert!(
+        opzioni
+            .lines()
+            .any(|riga| riga.trim_start().starts_with("--json"))
+    );
+    assert!(aiuto.contains("Stampa l'elenco in formato JSON"));
 }
 
 #[test]

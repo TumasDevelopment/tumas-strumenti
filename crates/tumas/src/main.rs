@@ -5,6 +5,7 @@ use clap::{Arg, ArgAction, CommandFactory, Parser, Subcommand, error::ErrorKind}
 
 mod app;
 mod compat;
+mod migra;
 mod stato;
 mod theme;
 mod tumasd;
@@ -114,6 +115,17 @@ enum Comando {
         #[command(subcommand)]
         comando: compat::Comando,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas migra <COMANDO>",
+        subcommand_help_heading = "Comandi"
+    )]
+    /// Copia i file da Windows a Tumas OS
+    Migra {
+        #[command(subcommand)]
+        comando: migra::Comando,
+    },
 }
 
 fn main() -> ExitCode {
@@ -148,6 +160,7 @@ fn esegui() -> Result<ExitCode> {
             return app::cerca(&testo.context("Uso: tumas search TESTO")?);
         }
         Ok(Some(Comando::Compat { comando })) => return comando.esegui(),
+        Ok(Some(Comando::Migra { comando })) => return comando.esegui(),
         Ok(None) => Cli::command()
             .print_help()
             .context("Impossibile mostrare l’aiuto"),

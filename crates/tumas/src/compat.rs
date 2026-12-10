@@ -190,7 +190,7 @@ fn avvia(file: &str, argomenti: &[String]) -> Result<ExitCode> {
     Ok(esito_esecuzione(stato, "wine"))
 }
 
-fn descrivi_uscita(stato: ExitStatus, programma: &str) -> String {
+pub(crate) fn descrivi_uscita(stato: ExitStatus, programma: &str) -> String {
     match stato.code() {
         Some(codice) => format!("{programma} è uscito con codice {codice}."),
         None => format!("{programma} è stato interrotto."),
@@ -419,23 +419,23 @@ struct Dischi {
 }
 
 #[derive(Deserialize)]
-struct Blocco {
+pub(crate) struct Blocco {
     #[serde(default)]
-    name: Option<String>,
+    pub(crate) name: Option<String>,
     #[serde(default)]
-    path: Option<String>,
+    pub(crate) path: Option<String>,
     #[serde(default)]
-    size: Option<u64>,
+    pub(crate) size: Option<u64>,
     #[serde(default)]
-    fstype: Option<String>,
+    pub(crate) fstype: Option<String>,
     #[serde(default)]
-    parttype: Option<String>,
+    pub(crate) parttype: Option<String>,
     #[serde(default)]
-    label: Option<String>,
+    pub(crate) label: Option<String>,
     #[serde(default)]
-    mountpoints: Option<Vec<Option<String>>>,
+    pub(crate) mountpoints: Option<Vec<Option<String>>>,
     #[serde(default)]
-    children: Option<Vec<Blocco>>,
+    pub(crate) children: Option<Vec<Blocco>>,
 }
 
 #[derive(Default, Serialize)]
@@ -482,9 +482,10 @@ impl IndiziDischi {
                     .path
                     .or(blocco.name)
                     .unwrap_or_else(|| "sconosciuto".into());
-                let dimensione = blocco
-                    .size
-                    .map_or_else(|| "sconosciuta".into(), dimensione_leggibile);
+                let dimensione = blocco.size.map_or_else(
+                    || "sconosciuta".into(),
+                    |byte| dimensione_leggibile(byte.into()),
+                );
                 if ntfs {
                     self.ntfs.push(PartizioneNtfs {
                         percorso,
@@ -517,7 +518,7 @@ impl IndiziDischi {
     }
 }
 
-fn rileva_dischi() -> Result<IndiziDischi, String> {
+pub(crate) fn leggi_dischi() -> Result<Vec<Blocco>, String> {
     let output = lsblk()
         .args([
             "-J",
@@ -533,8 +534,12 @@ fn rileva_dischi() -> Result<IndiziDischi, String> {
     }
     let dischi: Dischi = serde_json::from_slice(&output.stdout)
         .map_err(|errore| format!("Output di lsblk non valido: {errore}"))?;
+    Ok(dischi.blockdevices)
+}
+
+fn rileva_dischi() -> Result<IndiziDischi, String> {
     let mut indizi = IndiziDischi::default();
-    for blocco in dischi.blockdevices {
+    for blocco in leggi_dischi()? {
         indizi.visita(blocco);
     }
     Ok(indizi)
@@ -560,7 +565,7 @@ fn rileva_orologio() -> Result<bool, String> {
     }
 }
 
-fn dimensione_leggibile(byte: u64) -> String {
+pub(crate) fn dimensione_leggibile(byte: u128) -> String {
     if byte < 1024 {
         return format!("{byte} B");
     }
