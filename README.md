@@ -201,6 +201,74 @@ NTSYNC, DXVK, GameMode e per il file della lista. Queste variabili valgono solo
 nelle build con `debug_assertions` attivo, come quelle di `cargo test`.
 Nell'immagine sono ignorate.
 
+Per verificare se il sistema è pronto a eseguire Windows in una macchina
+virtuale, usa uno dei seguenti comandi.
+
+```text
+tumas compat vm
+tumas compat vm --json
+```
+
+Il comando opera in sola lettura, senza privilegi e senza rete. Non monta
+nulla e non usa `sudo`, `pkexec`, D-Bus o `tumasd`. Esce con codice 0 anche
+se qualche requisito manca o un controllo restituisce un dato sconosciuto.
+Il codice 1 è riservato agli errori del comando.
+
+Il riepilogo testuale mostra i risultati su righe distinte.
+
+- **Virtualizzazione della CPU**. Cerca il token `vmx` o `svm` nelle righe
+  `flags` di `/proc/cpuinfo`. Se non lo trova, consiglia di attivare VT-x o
+  AMD-V nel BIOS o UEFI.
+- **KVM**. Verifica che `/dev/kvm` sia presente e che l'utente possa aprirlo
+  in lettura e scrittura.
+- **RAM totale**. Legge `MemTotal` da `/proc/meminfo`. Sotto 8 GiB è
+  `insufficiente`. Da 8 GiB inclusi a meno di 16 GiB è `sufficiente`, con la
+  nota che la RAM basta appena. Da 16 GiB inclusi è `consigliata`.
+- **Spazio libero**. Servono almeno 32 GiB nella cartella HOME.
+- **Programmi**. Cerca nel `PATH` gli eseguibili `winboat`, `podman`,
+  `podman-compose` e uno tra `xfreerdp` e `sdl-freerdp` per FreeRDP. Mostra una
+  riga per ciascun programma.
+
+L'ultima riga è `Pronto per Windows in macchina virtuale: si` se tutti i
+requisiti sono soddisfatti, oppure `Pronto per Windows in macchina virtuale: no`
+con l'elenco di quelli mancanti. Il testo riporta sempre
+`Nota: Windows e la licenza non sono inclusi.` Chi usa la macchina virtuale
+deve procurarsi l'immagine di Windows e la licenza.
+
+Con `--json` il comando stampa un oggetto come questo.
+
+```json
+{
+  "virtualizzazione": true,
+  "kvm": true,
+  "ram_byte": 17179869184,
+  "ram_livello": "consigliata",
+  "spazio_libero_byte": 34359738368,
+  "programmi": {
+    "winboat": false,
+    "podman": true,
+    "podman_compose": true,
+    "freerdp": true
+  },
+  "pronto": false,
+  "mancanti": ["winboat"]
+}
+```
+
+`virtualizzazione` è un booleano o `null` se `/proc/cpuinfo` è illeggibile.
+`kvm`, `pronto` e i quattro valori di `programmi` sono booleani. `ram_byte` e
+`spazio_libero_byte` sono numeri di byte o `null` se il dato è indisponibile.
+`ram_livello` vale `insufficiente`, `sufficiente`, `consigliata` o `null` se
+il dato sulla RAM è indisponibile. `mancanti` è un array che può contenere
+`virtualizzazione`, `kvm`, `ram`, `spazio`, `winboat`, `podman`,
+`podman_compose` e `freerdp`. L'array è vuoto quando `pronto` vale `true`.
+
+`TUMAS_RADICE` sostituisce la radice dei percorsi `/proc/cpuinfo`,
+`/proc/meminfo` e `/dev/kvm`. `TUMAS_DF` indica un eseguibile alternativo a
+`df` per il controllo dello spazio. Entrambe valgono solo nelle build con
+`debug_assertions` attivo, come quelle di `cargo test`. Nell'immagine sono
+ignorate.
+
 ### Migrazione da Windows
 
 ```text

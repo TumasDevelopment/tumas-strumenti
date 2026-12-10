@@ -502,6 +502,62 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    Il comando opera in sola lettura. Non monta partizioni e non modifica il
    sistema.
 
+## Windows in macchina virtuale
+
+Esegui le prove in una VM Tumas OS con `tumas` nel `PATH`, come utente
+normale. Per la prova con virtualizzazione attiva, configura l'hypervisor
+affinché esponga le estensioni di virtualizzazione alla VM. Per ripetere la
+prova con la virtualizzazione spenta, usa un hypervisor che permetta di
+avviare la VM anche senza tali estensioni sul PC.
+
+1. Su un PC con virtualizzazione attiva nel BIOS o UEFI, esegui nella VM
+   `tumas compat vm` e verifica `Virtualizzazione: attiva`. Confronta il
+   risultato con `grep -m1 '^flags' /proc/cpuinfo` nella VM e cerca il token
+   `vmx` o `svm`.
+2. Con la virtualizzazione spenta nel BIOS o UEFI, ripeti il comando e
+   verifica `Virtualizzazione: non attiva` e il consiglio di attivare VT-x
+   o AMD-V nel BIOS o UEFI.
+3. Esegui il comando in una VM con meno di 8 GiB di RAM totale e verifica
+   `insufficiente` e il consiglio di avere almeno 8 GiB. Ripeti con una RAM
+   totale da 8 GiB inclusi a meno di 16 GiB e verifica `sufficiente` e la
+   nota che la RAM basta appena. Confronta il risultato con il valore di
+   `MemTotal` mostrato da `grep '^MemTotal:' /proc/meminfo` nella VM.
+4. Con WinBoat, Podman, podman-compose e FreeRDP (`xfreerdp` o
+   `sdl-freerdp`) installati e disponibili nel `PATH`, verifica che ognuno
+   risulti `presente`. Con `xfreerdp` disponibile, ripeti la prova usando un
+   `PATH` temporaneo che nasconde WinBoat solo a questo comando.
+
+   ```sh
+   cartella=$(mktemp -d)
+   tumas=$(command -v tumas)
+   for programma in podman podman-compose xfreerdp df; do
+     ln -s "$(command -v "$programma")" "$cartella/$programma"
+   done
+   PATH="$cartella" "$tumas" compat vm
+   rm -rf "$cartella"
+   ```
+
+   Verifica `WinBoat: non presente` e
+   `Consiglio: installa i programmi mancanti: WinBoat.`. Verifica che la riga
+   finale inizi con `Pronto per Windows in macchina virtuale: no` e che
+   l'elenco dei mancanti contenga solo `winboat`.
+5. Esegui `tumas compat vm --json` e usa un parser JSON per verificare le
+   chiavi `virtualizzazione`, `kvm`, `ram_byte`, `ram_livello`,
+   `spazio_libero_byte`, `programmi`, `pronto`, `mancanti`. Se hai `jq`, puoi
+   controllare due delle chiavi con questo comando.
+
+   ```sh
+   tumas compat vm --json | jq -e 'has("ram_livello") and has("mancanti")'
+   ```
+6. Verifica che `tumas compat vm` e `tumas compat vm --json` non chiedano la
+   password di amministratore. Con almeno un controllo non soddisfatto,
+   esegui i due comandi senza pipe e controlla `echo "$?"` subito dopo
+   ciascuno. Entrambi devono uscire con codice 0.
+
+Il riepilogo testuale riporta sempre `Nota: Windows e la licenza non sono inclusi.`
+Chi usa la macchina virtuale deve procurarsi a parte l'immagine di Windows e
+la licenza.
+
 ## Migrazione da Windows
 
 Usa un PC o una VM con Windows sullo stesso disco e un account Tumas OS di
