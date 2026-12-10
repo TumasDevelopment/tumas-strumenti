@@ -2,9 +2,11 @@
 
 use std::{
     env, fs,
+    fs::{File, FileTimes},
     os::unix::fs::{PermissionsExt, symlink},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{self, Command, Output},
+    time::{Duration, SystemTime},
 };
 
 use serde_json::{Value, json};
@@ -375,4 +377,528 @@ fn conta_gli_errori_di_lettura_e_continua_con_le_altre_partizioni() {
     let mut atteso = riepilogo_vuoto();
     atteso["errori"] = json!([{"percorso": percorso, "messaggio": messaggio}]);
     assert_eq!(prova.json(), atteso);
+}
+
+const XDG_USER_DIR: &str = r#"#!/bin/sh
+{
+    printf '%s\n' '---'
+    printf '%s\n' "$@"
+} >> "$TUMAS_ARGOMENTI_XDG"
+if [ -n "$TUMAS_XDG_USCITA" ]; then
+    exit "$TUMAS_XDG_USCITA"
+fi
+if [ "$1" = "$TUMAS_XDG_CHIAVE_ASSENTE" ]; then
+    printf ' %s \n' "$HOME"
+    exit 0
+fi
+case "$1" in
+    DESKTOP) nome=Scrivania ;;
+    DOCUMENTS) nome=Documenti ;;
+    PICTURES) nome=Immagini ;;
+    MUSIC) nome=Musica ;;
+    VIDEOS) nome=Video ;;
+    DOWNLOAD) nome=Scaricati ;;
+    *) exit 1 ;;
+esac
+printf '%s/%s-XDG\n' "$HOME" "$nome"
+"#;
+
+const DF: &str = r#"#!/bin/sh
+{
+    printf '%s\n' '---'
+    printf '%s\n' "$@"
+} >> "$TUMAS_ARGOMENTI_DF"
+if [ -n "$TUMAS_DF_USCITA" ]; then
+    exit "$TUMAS_DF_USCITA"
+fi
+printf 'Avail\n  %s  \n\n' "${TUMAS_DF_DISPONIBILI:-1000000000}"
+"#;
+
+const CARTELLE_COPIA: [(&str, &str); 6] = [
+    ("Desktop", "Scrivania"),
+    ("Documents", "Documenti"),
+    ("Pictures", "Immagini"),
+    ("Music", "Musica"),
+    ("Videos", "Video"),
+    ("Downloads", "Scaricati"),
+];
+
+struct ProvaCopia {
+    temporanea: Prova,
+    home: PathBuf,
+    profilo: PathBuf,
+}
+
+impl ProvaCopia {
+    fn nuova(nome: &str) -> Self {
+        let temporanea = Prova::nuova(nome);
+        let home = temporanea.0.join("Home");
+        let profilo = temporanea.0.join("Profilo");
+        fs::create_dir(&home).unwrap();
+        fs::create_dir(&profilo).unwrap();
+        let prova = Self {
+            temporanea,
+            home,
+            profilo,
+        };
+        prova.script("xdg-user-dir", XDG_USER_DIR);
+        prova.script("df", DF);
+        prova
+    }
+
+    fn script(&self, nome: &str, contenuto: &str) -> PathBuf {
+        let percorso = self.temporanea.0.join(nome);
+        fs::write(&percorso, contenuto).unwrap();
+        fs::set_permissions(&percorso, fs::Permissions::from_mode(0o700)).unwrap();
+        percorso
+    }
+
+    fn comando(&self) -> Command {
+        let mut comando = Command::new(env!("CARGO_BIN_EXE_tumas"));
+        comando
+            .args(["migra", "copia"])
+            .env("HOME", &self.home)
+            .env("TUMAS_XDG_USER_DIR", self.temporanea.0.join("xdg-user-dir"))
+            .env(
+                "TUMAS_ARGOMENTI_XDG",
+                self.temporanea.0.join("argomenti-xdg"),
+            )
+            .env("TUMAS_DF", self.temporanea.0.join("df"))
+            .env("TUMAS_ARGOMENTI_DF", self.temporanea.0.join("argomenti-df"))
+            .env("TUMAS_DF_DISPONIBILI", "1000000000")
+            .env_remove("TUMAS_XDG_USCITA")
+            .env_remove("TUMAS_XDG_CHIAVE_ASSENTE")
+            .env_remove("TUMAS_DF_USCITA");
+        comando
+    }
+
+    fn copia(&self) -> Command {
+        let mut comando = self.comando();
+        comando.arg("--da").arg(&self.profilo);
+        comando
+    }
+
+    fn scrivi(&self, nome: &str, contenuto: &[u8]) -> PathBuf {
+        let percorso = self.profilo.join(nome);
+        fs::create_dir_all(percorso.parent().unwrap()).unwrap();
+        fs::write(&percorso, contenuto).unwrap();
+        percorso
+    }
+
+    fn destinazione(&self, nome: &str) -> PathBuf {
+        self.home.join(format!("{nome}-XDG"))
+    }
+
+    fn profilo_completo(&self) {
+        for (sorgente, _) in CARTELLE_COPIA {
+            self.scrivi(&format!("{sorgente}/Sotto/file"), b"abc");
+        }
+        self.scrivi("Desktop/vuoto", b"");
+        fs::create_dir(self.profilo.join("Documents/Vuota")).unwrap();
+    }
+}
+
+fn json_copia(comando: &mut Command) -> Value {
+    let output = esegui(comando.arg("--json"));
+    assert!(output.stderr.is_empty(), "{output:?}");
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn conteggi(copiati: u64, gia_presenti: u64, saltati: u64, byte: u64, prova: bool) -> Value {
+    json!({
+        "copiati": copiati,
+        "gia_presenti": gia_presenti,
+        "saltati": saltati,
+        "errori": 0,
+        "byte": byte,
+        "prova": prova
+    })
+}
+
+fn errore_copia(comando: &mut Command) -> String {
+    let output = comando.output().unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    String::from_utf8(output.stderr).unwrap()
+}
+
+fn imposta_data(percorso: &Path, secondi: u64) -> SystemTime {
+    let data = SystemTime::UNIX_EPOCH + Duration::from_secs(secondi);
+    File::options()
+        .write(true)
+        .open(percorso)
+        .unwrap()
+        .set_times(FileTimes::new().set_modified(data))
+        .unwrap();
+    data
+}
+
+#[test]
+fn copia_tutte_le_cartelle_e_controlla_lo_spazio() {
+    let prova = ProvaCopia::nuova("copia-completa");
+    prova.profilo_completo();
+    assert_eq!(json_copia(&mut prova.copia()), conteggi(7, 0, 0, 18, false));
+    for (_, nome) in CARTELLE_COPIA {
+        let destinazione = prova.destinazione(nome);
+        assert_eq!(fs::read(destinazione.join("Sotto/file")).unwrap(), b"abc");
+    }
+    assert_eq!(
+        fs::read(prova.destinazione("Scrivania").join("vuoto")).unwrap(),
+        b""
+    );
+    assert!(prova.destinazione("Documenti").join("Vuota").is_dir());
+    assert_eq!(
+        fs::read_to_string(prova.temporanea.0.join("argomenti-df")).unwrap(),
+        format!(
+            "---\n--output=avail\n-B1\n{}\n",
+            prova.destinazione("Scrivania").display()
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(prova.temporanea.0.join("argomenti-xdg")).unwrap(),
+        "---\nDESKTOP\n---\nDOCUMENTS\n---\nPICTURES\n---\nMUSIC\n---\nVIDEOS\n---\nDOWNLOAD\n"
+    );
+}
+
+#[test]
+fn copia_non_eredita_i_permessi_della_sorgente() {
+    let prova = ProvaCopia::nuova("copia-permessi");
+    let sorgente = prova.scrivi("Desktop/documento", b"abc");
+    fs::set_permissions(&sorgente, fs::Permissions::from_mode(0o777)).unwrap();
+    assert_eq!(json_copia(&mut prova.copia()), conteggi(1, 0, 0, 3, false));
+    let modo = fs::metadata(prova.destinazione("Scrivania").join("documento"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(modo & 0o111, 0);
+    assert_eq!(modo & 0o002, 0);
+}
+
+#[test]
+fn conserva_la_data_di_modifica() {
+    let prova = ProvaCopia::nuova("copia-data");
+    let sorgente = prova.scrivi("Desktop/file", b"abc");
+    let data = imposta_data(&sorgente, 1_234_567_890);
+    let output = esegui(&mut prova.copia());
+    assert_eq!(
+        output.stdout,
+        "Copiati: 1 file, 3 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n".as_bytes()
+    );
+    assert!(output.stderr.is_empty());
+    let effettiva = fs::metadata(prova.destinazione("Scrivania").join("file"))
+        .unwrap()
+        .modified()
+        .unwrap();
+    assert!(
+        data.duration_since(effettiva)
+            .unwrap_or_else(|errore| errore.duration())
+            < Duration::from_secs(1)
+    );
+}
+
+#[test]
+fn copia_unendo_cartelle_e_preserva_i_file_esistenti() {
+    let prova = ProvaCopia::nuova("copia-esistenti");
+    prova.scrivi("Desktop/Sotto/file", b"sorgente");
+    prova.scrivi("Desktop/Sotto/nuovo", b"abc");
+    prova.scrivi("Desktop/occupato", b"abc");
+    prova.scrivi("Desktop/bloccata/file", b"abc");
+    let destinazione = prova.destinazione("Scrivania");
+    fs::create_dir_all(destinazione.join("Sotto")).unwrap();
+    fs::create_dir(destinazione.join("occupato")).unwrap();
+    fs::write(destinazione.join("bloccata"), b"esistente").unwrap();
+    let esistente = destinazione.join("Sotto/file");
+    fs::write(&esistente, b"esistente").unwrap();
+    imposta_data(&esistente, 1_000_000_000);
+    let data = fs::metadata(&esistente).unwrap().modified().unwrap();
+    assert_eq!(json_copia(&mut prova.copia()), conteggi(1, 1, 2, 3, false));
+    assert_eq!(fs::read(&esistente).unwrap(), b"esistente");
+    assert_eq!(fs::metadata(esistente).unwrap().modified().unwrap(), data);
+    assert_eq!(fs::read(destinazione.join("Sotto/nuovo")).unwrap(), b"abc");
+}
+
+#[test]
+fn copia_salta_collegamenti_e_file_speciali() {
+    let prova = ProvaCopia::nuova("copia-speciali");
+    let file = prova.scrivi("Desktop/reale", b"abc");
+    let desktop = file.parent().unwrap();
+    symlink(&file, desktop.join("collegamento-file")).unwrap();
+    symlink(&prova.home, desktop.join("collegamento-cartella")).unwrap();
+    symlink(desktop, prova.profilo.join("Pictures")).unwrap();
+    esegui(Command::new("mkfifo").arg(desktop.join("fifo")));
+    assert_eq!(json_copia(&mut prova.copia()), conteggi(1, 0, 3, 3, false));
+    let voci: Vec<_> = fs::read_dir(prova.destinazione("Scrivania"))
+        .unwrap()
+        .map(|voce| voce.unwrap().file_name())
+        .collect();
+    assert_eq!(voci, ["reale"]);
+    assert!(!prova.destinazione("Immagini").exists());
+}
+
+#[test]
+fn copia_salta_i_file_di_sistema_di_windows() {
+    let prova = ProvaCopia::nuova("copia-file-windows");
+    for nome in ["desktop.ini", "DESKTOP.INI", "Thumbs.db", "thumbs.DB"] {
+        prova.scrivi(&format!("Desktop/{nome}"), b"abc");
+    }
+    assert_eq!(json_copia(&mut prova.copia()), conteggi(0, 0, 4, 0, false));
+    assert_eq!(
+        fs::read_dir(prova.destinazione("Scrivania"))
+            .unwrap()
+            .count(),
+        0
+    );
+    assert!(!prova.temporanea.0.join("argomenti-df").exists());
+}
+
+#[test]
+fn prova_di_copia_produce_riepiloghi_senza_scrivere() {
+    let prova = ProvaCopia::nuova("copia-prova");
+    prova.profilo_completo();
+    let output = esegui(prova.copia().arg("--prova"));
+    assert_eq!(
+        output.stdout,
+        "Prova: nessun file viene scritto.\nDa copiare: 7 file, 18 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n".as_bytes()
+    );
+    assert!(output.stderr.is_empty());
+    assert_eq!(
+        json_copia(prova.copia().arg("--prova")),
+        conteggi(7, 0, 0, 18, true)
+    );
+    assert_eq!(fs::read_dir(&prova.home).unwrap().count(), 0);
+    assert!(!prova.temporanea.0.join("argomenti-df").exists());
+}
+
+#[test]
+fn copia_si_ferma_se_manca_spazio_per_le_cartelle_sullo_stesso_dispositivo() {
+    let prova = ProvaCopia::nuova("copia-spazio");
+    prova.scrivi("Desktop/file", b"abc");
+    prova.scrivi("Documents/file", b"abc");
+    for disponibili in ["0", "4"] {
+        let errore = errore_copia(prova.copia().env("TUMAS_DF_DISPONIBILI", disponibili));
+        assert_eq!(
+            errore,
+            format!(
+                "Spazio insufficiente in «{}»: servono 6 B, disponibili {disponibili} B.\n",
+                prova.destinazione("Scrivania").display()
+            )
+        );
+        for nome in ["Scrivania", "Documenti"] {
+            assert!(!prova.destinazione(nome).join("file").exists());
+        }
+    }
+}
+
+#[test]
+fn copia_si_ferma_se_df_fallisce_o_risponde_male() {
+    let prova = ProvaCopia::nuova("copia-df-fallisce");
+    prova.scrivi("Desktop/file", b"abc");
+    let destinazione = prova.destinazione("Scrivania");
+    for (variabile, valore, motivo) in [
+        ("TUMAS_DF_USCITA", "1", "df è uscito con codice 1."),
+        (
+            "TUMAS_DF_DISPONIBILI",
+            "testo",
+            "risposta di df non valida: «testo».",
+        ),
+    ] {
+        let errore = errore_copia(prova.copia().env(variabile, valore));
+        assert_eq!(
+            errore,
+            format!(
+                "Impossibile controllare lo spazio libero in «{}»: {motivo}\n",
+                destinazione.display()
+            )
+        );
+        assert!(!destinazione.join("file").exists());
+    }
+}
+
+#[test]
+fn copia_solo_le_cartelle_selezionate_e_presenti() {
+    let prova = ProvaCopia::nuova("copia-selezione");
+    for nome in ["Desktop", "Documents", "Pictures"] {
+        prova.scrivi(&format!("{nome}/file"), b"abc");
+    }
+    let selezione = "documenti,immagini";
+    assert_eq!(
+        json_copia(prova.copia().args(["--cartelle", selezione])),
+        conteggi(2, 0, 0, 6, false)
+    );
+    assert!(!prova.destinazione("Scrivania").exists());
+    for nome in ["Documenti", "Immagini"] {
+        assert_eq!(
+            fs::read(prova.destinazione(nome).join("file")).unwrap(),
+            b"abc"
+        );
+    }
+    fs::remove_dir_all(prova.profilo.join("Pictures")).unwrap();
+    assert_eq!(
+        json_copia(
+            prova
+                .copia()
+                .args(["--cartelle", " immagini, documenti ,, documenti "])
+        ),
+        conteggi(0, 1, 0, 0, false)
+    );
+}
+
+#[test]
+fn copia_rifiuta_una_selezione_non_valida_o_vuota() {
+    let prova = ProvaCopia::nuova("copia-selezione-errata");
+    for (elenco, valore) in [("documenti,altro", "altro"), (" , , ", " , , ")] {
+        let errore = errore_copia(prova.copia().args(["--cartelle", elenco]));
+        assert_eq!(
+            errore,
+            format!(
+                "Cartella non valida: «{valore}». Valori ammessi: scrivania, documenti, immagini, musica, video, scaricati.\n"
+            )
+        );
+    }
+}
+
+#[test]
+fn copia_richiede_una_cartella_di_partenza() {
+    let prova = ProvaCopia::nuova("copia-partenza-errata");
+    assert_eq!(
+        errore_copia(&mut prova.comando()),
+        "Uso: tumas migra copia --da CARTELLA_PROFILO [--cartelle ELENCO] [--prova] [--json]\n"
+    );
+    let assente = prova.profilo.join("assente");
+    assert_eq!(
+        errore_copia(prova.comando().arg("--da").arg(&assente)),
+        format!("Cartella non trovata: {}.\n", assente.display())
+    );
+    let file = prova.scrivi("file", b"abc");
+    assert_eq!(
+        errore_copia(prova.comando().arg("--da").arg(&file)),
+        format!("Non è una cartella: {}.\n", file.display())
+    );
+}
+
+#[test]
+fn copia_rifiuta_destinazioni_interne_anche_con_un_alias() {
+    let prova = ProvaCopia::nuova("copia-dentro-sorgente");
+    fs::create_dir(prova.home.join("Desktop")).unwrap();
+    fs::write(prova.home.join("Desktop/file"), b"abc").unwrap();
+    let alias = prova.temporanea.0.join("Alias");
+    symlink(&prova.home, &alias).unwrap();
+    for home in [&prova.home, &alias] {
+        let errore = errore_copia(
+            prova
+                .comando()
+                .env("HOME", home)
+                .arg("--da")
+                .arg(&prova.home),
+        );
+        assert_eq!(
+            errore,
+            format!(
+                "La destinazione «{}» è dentro la cartella di partenza «{}».\n",
+                home.join("Scrivania-XDG").display(),
+                prova.home.display()
+            )
+        );
+    }
+    assert_eq!(fs::read_dir(&prova.home).unwrap().count(), 1);
+    assert!(!prova.temporanea.0.join("argomenti-df").exists());
+}
+
+#[test]
+fn copia_ripiega_sui_nomi_di_home_senza_xdg() {
+    let prova = ProvaCopia::nuova("copia-ripiego");
+    prova.profilo_completo();
+    assert_eq!(
+        json_copia(prova.copia().env("TUMAS_XDG_USCITA", "1")),
+        conteggi(7, 0, 0, 18, false)
+    );
+    for (_, nome) in CARTELLE_COPIA {
+        assert_eq!(
+            fs::read(prova.home.join(nome).join("Sotto/file")).unwrap(),
+            b"abc"
+        );
+        assert!(!prova.destinazione(nome).exists());
+    }
+}
+
+#[test]
+fn copia_ripiega_solo_per_la_chiave_xdg_che_restituisce_home() {
+    let prova = ProvaCopia::nuova("copia-ripiego-singolo");
+    prova.scrivi("Desktop/file", b"abc");
+    prova.scrivi("Documents/file", b"def");
+    assert_eq!(
+        json_copia(prova.copia().env("TUMAS_XDG_CHIAVE_ASSENTE", "DESKTOP")),
+        conteggi(2, 0, 0, 6, false)
+    );
+    assert_eq!(fs::read(prova.home.join("Scrivania/file")).unwrap(), b"abc");
+    assert_eq!(
+        fs::read(prova.destinazione("Documenti").join("file")).unwrap(),
+        b"def"
+    );
+}
+
+#[test]
+fn seconda_copia_lascia_i_file_invariati() {
+    let prova = ProvaCopia::nuova("copia-seconda");
+    prova.profilo_completo();
+    assert_eq!(json_copia(&mut prova.copia()), conteggi(7, 0, 0, 18, false));
+    let registro = prova.temporanea.0.join("argomenti-df");
+    let chiamate = fs::read(&registro).unwrap();
+    assert_eq!(json_copia(&mut prova.copia()), conteggi(0, 7, 0, 0, false));
+    assert_eq!(fs::read(registro).unwrap(), chiamate);
+    for (_, nome) in CARTELLE_COPIA {
+        assert_eq!(
+            fs::read(prova.destinazione(nome).join("Sotto/file")).unwrap(),
+            b"abc"
+        );
+    }
+}
+
+#[test]
+fn continua_dopo_un_errore_e_preserva_un_file_comparso_dopo_il_piano() {
+    let prova = ProvaCopia::nuova("copia-cambiamenti");
+    let sparito = prova.scrivi("Desktop/sparito", b"abc");
+    prova.scrivi("Desktop/esistente", b"abc");
+    prova.scrivi("Documents/file", b"dopo");
+    let destinazione = prova.destinazione("Scrivania");
+    let df = prova.script(
+        "df-modifica",
+        r#"#!/bin/sh
+if [ "$3" = "$DESTINAZIONE" ]; then
+    rm "$SORGENTE"
+    printf 'esistente' > "$3/esistente"
+fi
+printf 'Avail\n1000000000\n'
+"#,
+    );
+    let output = prova
+        .copia()
+        .arg("--json")
+        .env("TUMAS_DF", df)
+        .env("SORGENTE", &sparito)
+        .env("DESTINAZIONE", &destinazione)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let mut atteso = conteggi(1, 1, 0, 4, false);
+    atteso["errori"] = json!(1);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        atteso
+    );
+    let errore = String::from_utf8(output.stderr).unwrap();
+    assert!(errore.starts_with(&format!(
+        "Avviso: impossibile copiare «{}» in «{}»: ",
+        sparito.display(),
+        destinazione.join("sparito").display()
+    )));
+    assert_eq!(
+        fs::read(destinazione.join("esistente")).unwrap(),
+        b"esistente"
+    );
+    assert_eq!(fs::read_dir(&destinazione).unwrap().count(), 1);
+    assert_eq!(
+        fs::read(prova.destinazione("Documenti").join("file")).unwrap(),
+        b"dopo"
+    );
 }

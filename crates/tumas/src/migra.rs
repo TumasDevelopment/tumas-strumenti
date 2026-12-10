@@ -1,6 +1,14 @@
-use std::{fs, io, path::Path, process::ExitCode};
+use std::{
+    env,
+    ffi::OsString,
+    fs::{self, File, FileTimes, FileType},
+    io,
+    os::unix::fs::MetadataExt,
+    path::{Component, Path, PathBuf},
+    process::{self, Command, ExitCode, Stdio},
+};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::Subcommand;
 use serde::Serialize;
 
@@ -19,12 +27,38 @@ pub(crate) enum Comando {
         #[arg(long, help_heading = "Opzioni")]
         json: bool,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = USO_COPIA
+    )]
+    /// Copia i file del profilo Windows nelle cartelle utente
+    Copia {
+        /// Cartella del profilo utente di Windows da copiare
+        #[arg(long, value_name = "CARTELLA", help_heading = "Opzioni")]
+        da: Option<PathBuf>,
+        /// Cartelle da copiare, separate da virgole: scrivania, documenti, immagini, musica, video, scaricati
+        #[arg(long, value_name = "ELENCO", help_heading = "Opzioni")]
+        cartelle: Option<String>,
+        /// Mostra cosa verrebbe copiato senza scrivere nulla
+        #[arg(long, help_heading = "Opzioni")]
+        prova: bool,
+        /// Stampa il riepilogo in formato JSON
+        #[arg(long, help_heading = "Opzioni")]
+        json: bool,
+    },
 }
 
 impl Comando {
     pub(crate) fn esegui(self) -> Result<ExitCode> {
         match self {
             Self::Trova { json } => mostra_trova(json)?,
+            Self::Copia {
+                da,
+                cartelle,
+                prova,
+                json,
+            } => return copia(da.as_deref(), cartelle.as_deref(), prova, json),
         }
         Ok(ExitCode::SUCCESS)
     }
@@ -335,4 +369,438 @@ fn registra<T>(
             None
         }
     }
+}
+
+const USO_COPIA: &str =
+    "tumas migra copia --da CARTELLA_PROFILO [--cartelle ELENCO] [--prova] [--json]";
+const NOMI_CARTELLE: [&str; 6] = [
+    "scrivania",
+    "documenti",
+    "immagini",
+    "musica",
+    "video",
+    "scaricati",
+];
+const CHIAVI_XDG: [&str; 6] = [
+    "DESKTOP",
+    "DOCUMENTS",
+    "PICTURES",
+    "MUSIC",
+    "VIDEOS",
+    "DOWNLOAD",
+];
+
+#[derive(Default, Serialize)]
+struct RiepilogoCopia {
+    copiati: u64,
+    gia_presenti: u64,
+    saltati: u64,
+    errori: usize,
+    byte: u128,
+    prova: bool,
+}
+
+#[derive(Default)]
+struct PianoCopia {
+    cartelle: Vec<PathBuf>,
+    file: Vec<FileDaCopiare>,
+    byte: u128,
+}
+
+struct FileDaCopiare {
+    sorgente: PathBuf,
+    destinazione: PathBuf,
+    byte: u64,
+}
+
+fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> Result<ExitCode> {
+    let sorgente = da.with_context(|| format!("Uso: {USO_COPIA}"))?;
+    let metadata = fs::metadata(sorgente)
+        .with_context(|| format!("Cartella non trovata: {}.", sorgente.display()))?;
+    if !metadata.is_dir() {
+        bail!("Non è una cartella: {}.", sorgente.display());
+    }
+
+    let selezione = seleziona_cartelle(cartelle)?;
+    let destinazioni = destinazioni()?;
+    let sorgente_assoluta = fs::canonicalize(sorgente)?;
+    for &indice in &selezione {
+        let destinazione = &destinazioni[indice];
+        let assoluta = percorso_assoluto(&std::path::absolute(destinazione)?);
+        if assoluta.starts_with(&sorgente_assoluta) {
+            bail!(
+                "La destinazione «{}» è dentro la cartella di partenza «{}».",
+                destinazione.display(),
+                sorgente.display()
+            );
+        }
+    }
+
+    let mut riepilogo = RiepilogoCopia {
+        prova,
+        ..Default::default()
+    };
+    let mut errori = Vec::new();
+    let mut piani = Vec::new();
+    for indice in selezione {
+        let partenza = sorgente.join(CARTELLE_NOTE[indice].0);
+        if cartella_reale(&partenza, &mut errori) {
+            let destinazione = &destinazioni[indice];
+            let piano = PianoCopia::nuovo(partenza, destinazione, &mut riepilogo, &mut errori);
+            riepilogo.copiati += piano.file.len() as u64;
+            riepilogo.byte += piano.byte;
+            piani.push((destinazione, piano));
+        }
+    }
+    riepilogo.errori = errori.len();
+    for errore in errori {
+        eprintln!(
+            "Avviso: impossibile leggere «{}»: {}",
+            errore.percorso, errore.messaggio
+        );
+    }
+
+    if !prova {
+        let mut dispositivi: Vec<(u64, &Path, u128)> = Vec::new();
+        for (destinazione, piano) in &piani {
+            if piano.file.is_empty() {
+                continue;
+            }
+            crea_cartella(destinazione)?;
+            let metadata = fs::metadata(destinazione).map_err(|errore| {
+                anyhow::anyhow!(
+                    "Impossibile controllare lo spazio libero in «{}»: {errore}",
+                    destinazione.display()
+                )
+            })?;
+            let dispositivo = metadata.dev();
+            if let Some((_, _, byte)) = dispositivi.iter_mut().find(|(id, _, _)| *id == dispositivo)
+            {
+                *byte += piano.byte;
+            } else {
+                dispositivi.push((dispositivo, destinazione, piano.byte));
+            }
+        }
+        for (_, destinazione, byte) in dispositivi {
+            let disponibile = spazio_libero(destinazione)?;
+            if disponibile < byte {
+                bail!(
+                    "Spazio insufficiente in «{}»: servono {}, disponibili {}.",
+                    destinazione.display(),
+                    compat::dimensione_leggibile(byte),
+                    compat::dimensione_leggibile(disponibile)
+                );
+            }
+        }
+        for (_, piano) in piani {
+            piano.esegui(&mut riepilogo);
+        }
+    }
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&riepilogo)?);
+    } else {
+        if prova {
+            println!("Prova: nessun file viene scritto.");
+        }
+        let etichetta = if prova { "Da copiare" } else { "Copiati" };
+        println!(
+            "{etichetta}: {} file, {}",
+            riepilogo.copiati,
+            compat::dimensione_leggibile(riepilogo.byte)
+        );
+        println!("Già presenti: {}", riepilogo.gia_presenti);
+        println!("Saltati: {}", riepilogo.saltati);
+        println!("Errori: {}", riepilogo.errori);
+    }
+    Ok(if riepilogo.errori == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+fn seleziona_cartelle(elenco: Option<&str>) -> Result<Vec<usize>> {
+    let Some(elenco) = elenco else {
+        return Ok((0..NOMI_CARTELLE.len()).collect());
+    };
+    let non_valida = |valore: &str| {
+        anyhow::anyhow!(
+            "Cartella non valida: «{valore}». Valori ammessi: {}.",
+            NOMI_CARTELLE.join(", ")
+        )
+    };
+    let mut selezione = Vec::new();
+    for nome in elenco
+        .split(',')
+        .map(str::trim)
+        .filter(|nome| !nome.is_empty())
+    {
+        let indice = NOMI_CARTELLE
+            .iter()
+            .position(|&noto| noto == nome)
+            .ok_or_else(|| non_valida(nome))?;
+        if !selezione.contains(&indice) {
+            selezione.push(indice);
+        }
+    }
+    if selezione.is_empty() {
+        return Err(non_valida(elenco));
+    }
+    Ok(selezione)
+}
+
+fn xdg_user_dir() -> Command {
+    if cfg!(debug_assertions) {
+        Command::new(env::var_os("TUMAS_XDG_USER_DIR").unwrap_or_else(|| "xdg-user-dir".into()))
+    } else {
+        Command::new("xdg-user-dir")
+    }
+}
+
+fn destinazioni() -> Result<[PathBuf; 6]> {
+    let home = env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .context("Variabile HOME non impostata.")?;
+    Ok(std::array::from_fn(|indice| {
+        if let Ok(output) = xdg_user_dir()
+            .arg(CHIAVI_XDG[indice])
+            .stdin(Stdio::null())
+            .output()
+            && output.status.success()
+            && let Ok(testo) = std::str::from_utf8(&output.stdout)
+        {
+            let percorso = Path::new(testo.trim());
+            if !percorso.as_os_str().is_empty() && percorso != home {
+                return percorso.to_path_buf();
+            }
+        }
+        home.join(CARTELLE_NOTE[indice].1)
+    }))
+}
+
+fn percorso_assoluto(percorso: &Path) -> PathBuf {
+    if let Ok(reale) = fs::canonicalize(percorso) {
+        return reale;
+    }
+    let Some(genitore) = percorso.parent() else {
+        return percorso.to_path_buf();
+    };
+    // Risolve anche i prefissi esistenti di una destinazione ancora da creare.
+    let mut reale = percorso_assoluto(genitore);
+    match percorso.components().next_back() {
+        Some(Component::ParentDir) => {
+            reale.pop();
+        }
+        Some(Component::Normal(nome)) => reale.push(nome),
+        _ => {}
+    }
+    reale
+}
+
+fn tipo_destinazione(percorso: &Path, errori: &mut Vec<ErroreLettura>) -> Option<Option<FileType>> {
+    match fs::symlink_metadata(percorso) {
+        Err(errore) if errore.kind() == io::ErrorKind::NotFound => Some(None),
+        esito => registra(esito, percorso, errori).map(|metadata| Some(metadata.file_type())),
+    }
+}
+
+impl PianoCopia {
+    fn nuovo(
+        sorgente: PathBuf,
+        destinazione: &Path,
+        riepilogo: &mut RiepilogoCopia,
+        errori: &mut Vec<ErroreLettura>,
+    ) -> Self {
+        let mut piano = Self::default();
+        let mut da_visitare = vec![(sorgente, destinazione.to_path_buf())];
+        while let Some((sorgente, destinazione)) = da_visitare.pop() {
+            match tipo_destinazione(&destinazione, errori) {
+                Some(None) => piano.cartelle.push(destinazione.clone()),
+                Some(Some(tipo)) if tipo.is_dir() => {}
+                Some(Some(_)) => {
+                    riepilogo.saltati += 1;
+                    continue;
+                }
+                None => continue,
+            }
+            let Some(voci) = registra(fs::read_dir(&sorgente), &sorgente, errori) else {
+                continue;
+            };
+            for voce in voci {
+                let Some(voce) = registra(voce, &sorgente, errori) else {
+                    continue;
+                };
+                let nome = voce.file_name();
+                if nome.eq_ignore_ascii_case("desktop.ini")
+                    || nome.eq_ignore_ascii_case("thumbs.db")
+                {
+                    riepilogo.saltati += 1;
+                    continue;
+                }
+                let partenza = voce.path();
+                let Some(tipo) = registra(voce.file_type(), &partenza, errori) else {
+                    continue;
+                };
+                let arrivo = destinazione.join(nome);
+                if tipo.is_dir() {
+                    da_visitare.push((partenza, arrivo));
+                } else if tipo.is_file() {
+                    match tipo_destinazione(&arrivo, errori) {
+                        Some(None) => {
+                            if let Some(metadata) = registra(voce.metadata(), &partenza, errori) {
+                                piano.byte += u128::from(metadata.len());
+                                piano.file.push(FileDaCopiare {
+                                    sorgente: partenza,
+                                    destinazione: arrivo,
+                                    byte: metadata.len(),
+                                });
+                            }
+                        }
+                        Some(Some(tipo)) if tipo.is_file() => riepilogo.gia_presenti += 1,
+                        Some(Some(_)) => riepilogo.saltati += 1,
+                        None => {}
+                    }
+                } else {
+                    riepilogo.saltati += 1;
+                }
+            }
+        }
+        piano
+    }
+
+    fn esegui(self, riepilogo: &mut RiepilogoCopia) {
+        for cartella in self.cartelle {
+            if let Err(errore) = crea_cartella(&cartella) {
+                riepilogo.errori += 1;
+                eprintln!("Avviso: {errore}");
+            }
+        }
+        for file in self.file {
+            match copia_file(&file.sorgente, &file.destinazione) {
+                Ok(true) => continue,
+                Ok(false) => riepilogo.gia_presenti += 1,
+                Err(errore) => {
+                    riepilogo.errori += 1;
+                    eprintln!(
+                        "Avviso: impossibile copiare «{}» in «{}»: {errore}",
+                        file.sorgente.display(),
+                        file.destinazione.display()
+                    );
+                }
+            }
+            riepilogo.copiati -= 1;
+            riepilogo.byte -= u128::from(file.byte);
+        }
+    }
+}
+
+fn crea_cartella(destinazione: &Path) -> Result<()> {
+    fs::create_dir_all(destinazione).map_err(|errore| {
+        anyhow::anyhow!(
+            "Impossibile creare la cartella «{}»: {errore}",
+            destinazione.display()
+        )
+    })
+}
+
+fn df() -> Command {
+    if cfg!(debug_assertions) {
+        Command::new(env::var_os("TUMAS_DF").unwrap_or_else(|| "df".into()))
+    } else {
+        Command::new("df")
+    }
+}
+
+fn spazio_libero(destinazione: &Path) -> Result<u128> {
+    let errore_spazio = |errore: &str| {
+        anyhow::anyhow!(
+            "Impossibile controllare lo spazio libero in «{}»: {errore}",
+            destinazione.display()
+        )
+    };
+    let output = df()
+        .args(["--output=avail", "-B1"])
+        .arg(destinazione)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|errore| errore_spazio(&format!("df non è disponibile: {errore}")))?;
+    if !output.status.success() {
+        return Err(errore_spazio(&compat::descrivi_uscita(output.status, "df")));
+    }
+    let testo = String::from_utf8_lossy(&output.stdout);
+    let valore = testo
+        .lines()
+        .map(str::trim)
+        .rfind(|riga| !riga.is_empty())
+        .unwrap_or_default();
+    valore
+        .parse::<u64>()
+        .map(u128::from)
+        .map_err(|_| errore_spazio(&format!("risposta di df non valida: «{valore}».")))
+}
+
+// true indica un file copiato, false una destinazione comparsa dopo il piano.
+fn copia_file(sorgente: &Path, destinazione: &Path) -> io::Result<bool> {
+    let cartella = destinazione.parent().expect("destinazione con cartella");
+    let nome = destinazione.file_name().expect("destinazione con nome");
+    fs::create_dir_all(cartella)?;
+    let pid = process::id();
+    let mut contatore = 0;
+    let (temporaneo, mut file) = loop {
+        let mut nome_temporaneo = OsString::from(".");
+        nome_temporaneo.push(nome);
+        nome_temporaneo.push(format!(".tumas-{pid}-{contatore}.tmp"));
+        let percorso = cartella.join(nome_temporaneo);
+        match File::create_new(&percorso) {
+            Ok(file) => break (percorso, file),
+            Err(errore) if errore.kind() == io::ErrorKind::AlreadyExists => contatore += 1,
+            Err(errore) => return Err(errore),
+        }
+    };
+    let esito = (|| {
+        let mut origine = File::open(sorgente)?;
+        let metadata = origine.metadata()?;
+        if !metadata.is_file() {
+            return Err(io::Error::other("La sorgente non è un file normale."));
+        }
+        io::copy(&mut origine, &mut file)?;
+        if let Ok(data) = metadata.modified() {
+            file.set_times(FileTimes::new().set_modified(data))?;
+        }
+        match fs::symlink_metadata(destinazione) {
+            Ok(_) => return Ok(false),
+            Err(errore) if errore.kind() == io::ErrorKind::NotFound => {}
+            Err(errore) => return Err(errore),
+        }
+        // Il collegamento pubblica atomicamente il file e fallisce se il nome è già occupato.
+        match fs::hard_link(&temporaneo, destinazione) {
+            Ok(()) => Ok(true),
+            Err(errore) if errore.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+            Err(errore)
+                if matches!(
+                    errore.kind(),
+                    io::ErrorKind::Unsupported | io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                // In questo ripiego resta una piccola finestra tra il controllo e la rinomina.
+                match fs::symlink_metadata(destinazione) {
+                    Ok(_) => Ok(false),
+                    Err(errore) if errore.kind() == io::ErrorKind::NotFound => {
+                        fs::rename(&temporaneo, destinazione)?;
+                        Ok(true)
+                    }
+                    Err(errore) => Err(errore),
+                }
+            }
+            Err(errore) => Err(errore),
+        }
+    })();
+    let pulizia = match fs::remove_file(&temporaneo) {
+        Ok(()) => Ok(()),
+        Err(errore) if errore.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(errore) => Err(errore),
+    };
+    esito.and_then(|copiato| pulizia.map(|()| copiato))
 }

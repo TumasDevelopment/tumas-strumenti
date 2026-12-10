@@ -149,6 +149,11 @@ fn mostra_aiuto_dei_comandi_migra() {
     assert!(aiuto.lines().any(|riga| riga == uso));
     assert!(aiuto.contains("Copia i file da Windows a Tumas OS"));
     assert!(aiuto.contains("Comandi:\n  trova"));
+    assert!(
+        aiuto
+            .lines()
+            .any(|riga| riga.trim_start().starts_with("copia "))
+    );
 
     let output = tumas().args(["migra", "trova", "-h"]).output().unwrap();
     assert!(output.status.success());
@@ -164,6 +169,35 @@ fn mostra_aiuto_dei_comandi_migra() {
             .any(|riga| riga.trim_start().starts_with("--json"))
     );
     assert!(aiuto.contains("Stampa l'elenco in formato JSON"));
+
+    let argomenti = &["migra", "copia", "-h"];
+    let output = tumas().args(argomenti).output().unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let aiuto = String::from_utf8(output.stdout).unwrap();
+    let uso = "Uso: tumas migra copia --da CARTELLA_PROFILO [--cartelle ELENCO] [--prova] [--json]";
+    assert!(aiuto.lines().any(|riga| riga == uso));
+    assert!(aiuto.contains("Copia i file del profilo Windows nelle cartelle utente"));
+    let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
+    for (opzione, descrizione) in [
+        ("--da", "Cartella del profilo utente di Windows da copiare"),
+        (
+            "--cartelle",
+            "Cartelle da copiare, separate da virgole: scrivania, documenti, immagini, musica, video, scaricati",
+        ),
+        (
+            "--prova",
+            "Mostra cosa verrebbe copiato senza scrivere nulla",
+        ),
+        ("--json", "Stampa il riepilogo in formato JSON"),
+    ] {
+        assert!(
+            opzioni
+                .lines()
+                .any(|riga| riga.trim_start().starts_with(opzione))
+        );
+        assert!(aiuto.contains(descrizione));
+    }
 }
 
 #[test]
