@@ -111,6 +111,7 @@ impl Prova {
             .args(argomenti)
             .env("TUMAS_FLATPAK", self.0.join("flatpak"))
             .env("TUMAS_WINE", self.0.join("wine"))
+            .env("TUMAS_RADICE", &self.0)
             .env("TUMAS_ARGOMENTI_FLATPAK", registro_flatpak)
             .env("TUMAS_ARGOMENTI_WINE", registro_wine)
             .env("TUMAS_FLATPAK_UTENTE", "")
@@ -353,11 +354,13 @@ fn mostra_stato_in_testo_e_json() {
     for (argomenti, atteso) in [
         (
             &["stato"][..],
-            "Wine di sistema: wine-11.0\nBottles: installato\nSteam: installato\nHeroic: non installato\n",
+            "Wine di sistema: wine-11.0\nBottles: installato\nSteam: installato\nHeroic: non installato\n\
+             NTSYNC: non attivo\nDXVK: non installato\nGameMode: non attivo\n",
         ),
         (
             &["stato", "--json"][..],
-            "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": true,\n  \"steam\": true,\n  \"heroic\": false\n}\n",
+            "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": true,\n  \"steam\": true,\n  \"heroic\": false,\n  \
+             \"ntsync\": false,\n  \"dxvk\": false,\n  \"gamemode\": false\n}\n",
         ),
     ] {
         let output = prova
@@ -378,11 +381,13 @@ fn mostra_stato_senza_wine() {
     for (argomenti, atteso) in [
         (
             &["stato"][..],
-            "Wine di sistema: non installato\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n",
+            "Wine di sistema: non installato\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
+             NTSYNC: non attivo\nDXVK: non installato\nGameMode: non attivo\n",
         ),
         (
             &["stato", "--json"][..],
-            "{\n  \"wine\": null,\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false\n}\n",
+            "{\n  \"wine\": null,\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
+             \"ntsync\": false,\n  \"dxvk\": false,\n  \"gamemode\": false\n}\n",
         ),
     ] {
         let output = prova
@@ -398,16 +403,64 @@ fn mostra_stato_senza_wine() {
 #[test]
 fn mostra_stato_senza_flatpak() {
     let prova = Prova::nuova("stato-senza-flatpak");
-    let output = prova
-        .comando(&["stato"])
-        .env("TUMAS_FLATPAK", prova.0.join("assente"))
-        .output()
-        .unwrap();
+    for (argomenti, atteso) in [
+        (
+            &["stato"][..],
+            "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
+             NTSYNC: non attivo\nDXVK: non installato\nGameMode: non attivo\n",
+        ),
+        (
+            &["stato", "--json"][..],
+            "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
+             \"ntsync\": false,\n  \"dxvk\": false,\n  \"gamemode\": false\n}\n",
+        ),
+    ] {
+        let output = prova
+            .comando(argomenti)
+            .env("TUMAS_FLATPAK", prova.0.join("assente"))
+            .output()
+            .unwrap();
+        verifica_successo(output, atteso);
+        prova.verifica_chiamate(&[], &[&["--version"]]);
+    }
+}
+
+#[test]
+fn mostra_stato_con_ntsync_dxvk_e_gamemode() {
+    let prova = Prova::nuova("stato-componenti-presenti");
+    for percorso in [
+        "dev/ntsync",
+        "usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll",
+        "usr/bin/gamemoded",
+    ] {
+        let file = prova.0.join(percorso);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "").unwrap();
+    }
+
     verifica_successo(
-        output,
-        "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n",
+        prova.esegui(&["stato"]),
+        "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
+         NTSYNC: attivo\nDXVK: installato\nGameMode: attivo\n",
     );
-    prova.verifica_chiamate(&[], &[&["--version"]]);
+    verifica_successo(
+        prova.esegui(&["stato", "--json"]),
+        "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
+         \"ntsync\": true,\n  \"dxvk\": true,\n  \"gamemode\": true\n}\n",
+    );
+}
+
+#[test]
+fn mostra_stato_con_solo_ntsync() {
+    let prova = Prova::nuova("stato-solo-ntsync");
+    fs::create_dir(prova.0.join("dev")).unwrap();
+    fs::write(prova.0.join("dev/ntsync"), "").unwrap();
+
+    verifica_successo(
+        prova.esegui(&["stato"]),
+        "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
+         NTSYNC: attivo\nDXVK: non installato\nGameMode: non attivo\n",
+    );
 }
 
 #[test]

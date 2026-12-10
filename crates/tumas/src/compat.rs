@@ -2,7 +2,7 @@ use std::{
     env,
     ffi::OsString,
     fs, io,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, ExitCode, ExitStatus, Stdio},
 };
 
@@ -15,6 +15,9 @@ use crate::{MODELLO_AIUTO, app::flatpak};
 const BOTTLES: &str = "com.usebottles.bottles";
 const STEAM: &str = "com.valvesoftware.Steam";
 const HEROIC: &str = "com.heroicgameslauncher.hgl";
+const NTSYNC: &str = "/dev/ntsync";
+const DXVK: &str = "/usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll";
+const GAMEMODE: &str = "/usr/bin/gamemoded";
 const USO_RUN: &str = "tumas compat run FILE [ARGOMENTI...]";
 const ERRORE_ARGOMENTI: &str =
     "Gli argomenti aggiuntivi sono ammessi solo per i file .exe eseguiti con Wine.";
@@ -176,12 +179,32 @@ fn versione_wine() -> Result<Option<String>> {
     }))
 }
 
+fn radice() -> PathBuf {
+    if cfg!(debug_assertions)
+        && let Some(radice) = env::var_os("TUMAS_RADICE").filter(|valore| !valore.is_empty())
+    {
+        return PathBuf::from(radice);
+    }
+    PathBuf::from("/")
+}
+
+fn percorso(assoluto: &str) -> PathBuf {
+    if cfg!(debug_assertions) {
+        radice().join(assoluto.trim_start_matches('/'))
+    } else {
+        PathBuf::from(assoluto)
+    }
+}
+
 #[derive(Serialize)]
 struct Riepilogo {
     wine: Option<String>,
     bottles: bool,
     steam: bool,
     heroic: bool,
+    ntsync: bool,
+    dxvk: bool,
+    gamemode: bool,
 }
 
 fn mostra_stato(json: bool) -> Result<()> {
@@ -190,6 +213,9 @@ fn mostra_stato(json: bool) -> Result<()> {
         bottles: installato(BOTTLES),
         steam: installato(STEAM),
         heroic: installato(HEROIC),
+        ntsync: percorso(NTSYNC).exists(),
+        dxvk: percorso(DXVK).exists(),
+        gamemode: percorso(GAMEMODE).exists(),
     };
     if json {
         let output = serde_json::to_string_pretty(&riepilogo)
@@ -200,17 +226,16 @@ fn mostra_stato(json: bool) -> Result<()> {
             "Wine di sistema: {}",
             riepilogo.wine.as_deref().unwrap_or("non installato")
         );
-        for (nome, presente) in [
-            ("Bottles", riepilogo.bottles),
-            ("Steam", riepilogo.steam),
-            ("Heroic", riepilogo.heroic),
+        for (nome, presente, stato) in [
+            ("Bottles", riepilogo.bottles, "installato"),
+            ("Steam", riepilogo.steam, "installato"),
+            ("Heroic", riepilogo.heroic, "installato"),
+            ("NTSYNC", riepilogo.ntsync, "attivo"),
+            ("DXVK", riepilogo.dxvk, "installato"),
+            ("GameMode", riepilogo.gamemode, "attivo"),
         ] {
-            let stato = if presente {
-                "installato"
-            } else {
-                "non installato"
-            };
-            println!("{nome}: {stato}");
+            let negazione = if presente { "" } else { "non " };
+            println!("{nome}: {negazione}{stato}");
         }
     }
     Ok(())
