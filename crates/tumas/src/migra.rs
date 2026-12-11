@@ -400,6 +400,7 @@ struct RiepilogoCopia {
     errori: usize,
     byte: u128,
     prova: bool,
+    onedrive_non_copiate: Vec<String>,
 }
 
 #[derive(Default)]
@@ -444,7 +445,7 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
     };
     let mut errori = Vec::new();
     let mut piani = Vec::new();
-    for indice in selezione {
+    for &indice in &selezione {
         let partenza = sorgente.join(CARTELLE_NOTE[indice].0);
         if cartella_reale(&partenza, &mut errori) {
             let destinazione = &destinazioni[indice];
@@ -452,6 +453,27 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
             riepilogo.copiati += piano.file.len() as u64;
             riepilogo.byte += piano.byte;
             piani.push((destinazione, piano));
+        }
+    }
+
+    let onedrive = sorgente.join("OneDrive");
+    let mut etichette_onedrive = Vec::new();
+    if selezione
+        .iter()
+        .any(|&indice| indice < CARTELLE_ONEDRIVE.len())
+        && cartella_reale(&onedrive, &mut errori)
+    {
+        for (indice, (nome, etichetta)) in CARTELLE_ONEDRIVE.into_iter().enumerate() {
+            if !selezione.contains(&indice) {
+                continue;
+            }
+            let percorso = sorgente.join(nome);
+            if cartella_reale(&percorso, &mut errori) {
+                riepilogo
+                    .onedrive_non_copiate
+                    .push(percorso.to_string_lossy().into_owned());
+                etichette_onedrive.push(etichetta);
+            }
         }
     }
     riepilogo.errori = errori.len();
@@ -514,6 +536,13 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
         println!("Già presenti: {}", riepilogo.gia_presenti);
         println!("Saltati: {}", riepilogo.saltati);
         println!("Errori: {}", riepilogo.errori);
+        if !etichette_onedrive.is_empty() {
+            println!(
+                "Attenzione: le cartelle di OneDrive non vengono copiate: {}",
+                etichette_onedrive.join(", ")
+            );
+            println!("Copiale a mano con Dolphin da {}", onedrive.display());
+        }
     }
     Ok(if riepilogo.errori == 0 {
         ExitCode::SUCCESS

@@ -564,6 +564,20 @@ impl ProvaCopia {
         self.scrivi("Desktop/vuoto", b"");
         fs::create_dir(self.profilo.join("Documents/Vuota")).unwrap();
     }
+
+    fn profilo_con_onedrive(&self) {
+        self.scrivi("Desktop/file-desktop", b"abc");
+        self.scrivi("OneDrive/Desktop/file-onedrive", b"defg");
+        fs::create_dir(self.profilo.join("OneDrive/Documents")).unwrap();
+        fs::create_dir(self.profilo.join("OneDrive/Pictures")).unwrap();
+    }
+
+    fn avviso_onedrive(&self, elenco: &str) -> String {
+        format!(
+            "Attenzione: le cartelle di OneDrive non vengono copiate: {elenco}\nCopiale a mano con Dolphin da {}\n",
+            self.profilo.join("OneDrive").display()
+        )
+    }
 }
 
 fn json_copia(comando: &mut Command) -> Value {
@@ -579,7 +593,8 @@ fn conteggi(copiati: u64, gia_presenti: u64, saltati: u64, byte: u64, prova: boo
         "saltati": saltati,
         "errori": 0,
         "byte": byte,
-        "prova": prova
+        "prova": prova,
+        "onedrive_non_copiate": []
     })
 }
 
@@ -735,6 +750,164 @@ fn prova_di_copia_produce_riepiloghi_senza_scrivere() {
     );
     assert_eq!(fs::read_dir(&prova.home).unwrap().count(), 0);
     assert!(!prova.temporanea.0.join("argomenti-df").exists());
+}
+
+#[test]
+fn copia_avvisa_e_lascia_i_file_di_onedrive_nel_profilo() {
+    let prova = ProvaCopia::nuova("copia-onedrive");
+    prova.profilo_con_onedrive();
+    let output = esegui(&mut prova.copia());
+    let avviso = prova.avviso_onedrive("OneDrive/Scrivania, OneDrive/Documenti, OneDrive/Immagini");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("Copiati: 1 file, 3 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n{avviso}")
+    );
+    assert!(output.stderr.is_empty());
+    let scrivania = prova.destinazione("Scrivania");
+    assert_eq!(fs::read(scrivania.join("file-desktop")).unwrap(), b"abc");
+    assert!(!scrivania.join("file-onedrive").exists());
+    assert!(!prova.home.join("OneDrive").exists());
+    assert_eq!(fs::read_dir(&prova.home).unwrap().count(), 1);
+
+    let mut atteso = conteggi(0, 1, 0, 0, false);
+    atteso["onedrive_non_copiate"] = json!([
+        prova.profilo.join("OneDrive/Desktop"),
+        prova.profilo.join("OneDrive/Documents"),
+        prova.profilo.join("OneDrive/Pictures")
+    ]);
+    assert_eq!(json_copia(&mut prova.copia()), atteso);
+}
+
+#[test]
+fn prova_di_copia_avvisa_per_onedrive_senza_scrivere() {
+    let prova = ProvaCopia::nuova("copia-prova-onedrive");
+    prova.profilo_con_onedrive();
+    let output = esegui(prova.copia().arg("--prova"));
+    let avviso = prova.avviso_onedrive("OneDrive/Scrivania, OneDrive/Documenti, OneDrive/Immagini");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!(
+            "Prova: nessun file viene scritto.\nDa copiare: 1 file, 3 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n{avviso}"
+        )
+    );
+    assert!(output.stderr.is_empty());
+    assert_eq!(fs::read_dir(&prova.home).unwrap().count(), 0);
+    assert!(!prova.temporanea.0.join("argomenti-df").exists());
+}
+
+#[test]
+fn copia_avvisa_solo_per_le_cartelle_onedrive_selezionate() {
+    let prova = ProvaCopia::nuova("copia-selezione-onedrive");
+    prova.profilo_con_onedrive();
+    let onedrive = prova.profilo.join("OneDrive");
+    for (selezione, elenco, percorsi, atteso) in [
+        (
+            "documenti,immagini",
+            "OneDrive/Documenti, OneDrive/Immagini",
+            vec![onedrive.join("Documents"), onedrive.join("Pictures")],
+            conteggi(0, 0, 0, 0, true),
+        ),
+        (
+            "immagini,documenti",
+            "OneDrive/Documenti, OneDrive/Immagini",
+            vec![onedrive.join("Documents"), onedrive.join("Pictures")],
+            conteggi(0, 0, 0, 0, true),
+        ),
+        (
+            "scrivania",
+            "OneDrive/Scrivania",
+            vec![onedrive.join("Desktop")],
+            conteggi(1, 0, 0, 3, true),
+        ),
+    ] {
+        let argomenti = ["--prova", "--cartelle", selezione];
+        let output = esegui(prova.copia().args(argomenti));
+        assert!(
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .ends_with(&prova.avviso_onedrive(elenco))
+        );
+        assert!(output.stderr.is_empty());
+        let mut atteso = atteso;
+        atteso["onedrive_non_copiate"] = json!(percorsi);
+        assert_eq!(json_copia(prova.copia().args(argomenti)), atteso);
+    }
+
+    let argomenti = ["--cartelle", "musica,video,scaricati"];
+    let output = esegui(prova.copia().args(argomenti));
+    assert_eq!(
+        output.stdout,
+        "Copiati: 0 file, 0 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n".as_bytes()
+    );
+    assert!(output.stderr.is_empty());
+    assert_eq!(
+        json_copia(prova.copia().args(argomenti)),
+        conteggi(0, 0, 0, 0, false)
+    );
+}
+
+#[test]
+fn copia_ignora_onedrive_assente_e_i_collegamenti_simbolici() {
+    let assente = ProvaCopia::nuova("copia-onedrive-assente");
+    let collegato = ProvaCopia::nuova("copia-onedrive-collegato");
+    let sottocartella_collegata = ProvaCopia::nuova("copia-onedrive-sottocartella-collegata");
+    let esterna = collegato.temporanea.0.join("Esterna");
+    fs::create_dir_all(esterna.join("Desktop")).unwrap();
+    symlink(&esterna, collegato.profilo.join("OneDrive")).unwrap();
+    let onedrive = sottocartella_collegata.profilo.join("OneDrive");
+    fs::create_dir(&onedrive).unwrap();
+    symlink(esterna.join("Desktop"), onedrive.join("Desktop")).unwrap();
+
+    for prova in [assente, collegato, sottocartella_collegata] {
+        let output = esegui(&mut prova.copia());
+        assert_eq!(
+            output.stdout,
+            "Copiati: 0 file, 0 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n".as_bytes()
+        );
+        assert!(output.stderr.is_empty());
+        assert_eq!(json_copia(&mut prova.copia()), conteggi(0, 0, 0, 0, false));
+    }
+}
+
+#[test]
+fn copia_conta_gli_errori_di_lettura_di_onedrive_solo_se_selezionato() {
+    let prova = ProvaCopia::nuova("copia-onedrive-errore");
+    let onedrive = prova.profilo.join("OneDrive");
+    let scrivania = onedrive.join("Desktop");
+    fs::create_dir_all(&scrivania).unwrap();
+    fs::set_permissions(&onedrive, fs::Permissions::from_mode(0o600)).unwrap();
+    let lettura = fs::symlink_metadata(&scrivania);
+    let output = prova.copia().args(["--cartelle", "scrivania"]).output();
+    let altra_selezione = prova
+        .copia()
+        .args(["--cartelle", "musica,video,scaricati"])
+        .output();
+    fs::set_permissions(&onedrive, fs::Permissions::from_mode(0o700)).unwrap();
+
+    let altra_selezione = altra_selezione.unwrap();
+    assert_eq!(
+        altra_selezione.status.code(),
+        Some(0),
+        "{altra_selezione:?}"
+    );
+    assert!(altra_selezione.stderr.is_empty());
+
+    // Un processo con privilegi può accedere anche senza il permesso di ricerca.
+    let Err(errore) = lettura else { return };
+    assert_eq!(errore.kind(), std::io::ErrorKind::PermissionDenied);
+    let output = output.unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(
+        output.stdout,
+        "Copiati: 0 file, 0 B\nGià presenti: 0\nSaltati: 0\nErrori: 1\n".as_bytes()
+    );
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        format!(
+            "Avviso: impossibile leggere «{}»: {errore}\n",
+            scrivania.display()
+        )
+    );
 }
 
 #[test]
