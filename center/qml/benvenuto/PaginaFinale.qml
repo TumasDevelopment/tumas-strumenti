@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import Tumas.Benvenuto 1.0
 
 Kirigami.ScrollablePage {
     id: pagina
@@ -14,6 +15,8 @@ Kirigami.ScrollablePage {
     signal indietroRichiesto()
 
     title: qsTr("Tutto pronto")
+
+    ElencoPalette { id: elencoPalette }
 
     header: Kirigami.InlineMessage {
         id: messaggio
@@ -28,7 +31,8 @@ Kirigami.ScrollablePage {
         Controls.Label {
             Layout.fillWidth: true
             visible: text.length > 0
-            text: pagina.paletteApplicata ? qsTr("Palette applicata: %1").arg(pagina.paletteApplicata)
+            text: pagina.paletteApplicata
+                ? qsTr("Palette applicata: %1").arg(elencoPalette.nomeLeggibile(pagina.paletteApplicata))
                 : pagina.coda.esiti.length === 0 ? qsTr("La procedura è completa.") : ""
             textFormat: Text.PlainText
             wrapMode: Text.Wrap

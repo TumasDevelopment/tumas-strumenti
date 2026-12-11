@@ -2,14 +2,16 @@
 #include "modelli.h"
 #include "statobenvenuto.h"
 
+#include <QApplication>
 #include <QCommandLineParser>
-#include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQuickStyle>
 #include <QtQml/qqml.h>
 
 int main(int argc, char *argv[])
 {
-    QGuiApplication applicazione(argc, argv);
+    QApplication applicazione(argc, argv);
+    QGuiApplication::setDesktopFileName(QStringLiteral("net.tumas.Benvenuto"));
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption({QStringLiteral("sempre"),
@@ -27,6 +29,10 @@ int main(int argc, char *argv[])
     qmlRegisterType<ComandoTumas>("Tumas.Benvenuto", 1, 0, "ComandoTumas");
     qmlRegisterType<ElencoPalette>("Tumas.Benvenuto", 1, 0, "ElencoPalette");
     qmlRegisterType<StatoBenvenuto>("Tumas.Benvenuto", 1, 0, "StatoBenvenuto");
+
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
+        QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
+    }
 
     QQmlApplicationEngine motore;
     motore.load(QUrl(QStringLiteral("qrc:/benvenuto/Main.qml")));

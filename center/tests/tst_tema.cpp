@@ -93,6 +93,26 @@ exit 0
         QVERIFY(palette.errore().isEmpty());
     }
 
+    void nomeLeggibile_data()
+    {
+        QTest::addColumn<QString>("nome");
+        QTest::addColumn<QString>("atteso");
+        QTest::newRow("tumas-it") << QString("tumas-it") << QString("Tumas IT");
+        QTest::newRow("solarized") << QString("solarized") << QString("Solarized");
+        QTest::newRow("tumas-development") << QString("tumas-development") << QString("Tumas Development");
+        QTest::newRow("tumas-foundation") << QString("tumas-foundation") << QString("Tumas Foundation");
+        QTest::newRow("it-misto") << QString("tumas-iT") << QString("Tumas IT");
+        QTest::newRow("vuoto") << QString("") << QString("");
+    }
+
+    void nomeLeggibile()
+    {
+        QFETCH(QString, nome);
+        QFETCH(QString, atteso);
+        const ElencoPalette palette;
+        QCOMPARE(palette.nomeLeggibile(nome), atteso);
+    }
+
     void argomentiSeparati_data()
     {
         QTest::addColumn<QStringList>("argomenti");

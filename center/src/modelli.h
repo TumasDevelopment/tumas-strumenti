@@ -60,6 +60,7 @@ public:
     QString errore() const { return errore_; }
 
     Q_INVOKABLE bool leggi(const QString &testo);
+    Q_INVOKABLE QString nomeLeggibile(const QString &nome) const;
 
 signals:
     void cambiato();

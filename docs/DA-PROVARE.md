@@ -748,6 +748,17 @@ sessione Plasma attiva.
    Esci dalla pagina Applicazioni e riaprila. Controlla che l'elenco
    delle app installate continui a funzionare. Ricollega la rete.
 
+8. **Icone e controlli.** Apri Tumas Center e Tumas Benvenuto e verifica
+   che l'icona di Tumas OS compaia nella barra delle applicazioni e nella
+   finestra di entrambi. Nel menu laterale di Tumas Center controlla le
+   icone di Sistema, Aspetto, Aggiornamenti e Applicazioni. Nelle pagine
+   Aspetto di entrambe le app verifica che i pallini non spuntati siano
+   visibili e che le palette abbiano nomi leggibili, per esempio «Tumas IT».
+   Dopo aver applicato una palette in Benvenuto, verifica il nome anche
+   nella pagina finale. Per le caselle non spuntate, verifica che siano
+   visibili nella pagina delle app consigliate durante la prova di
+   installazione nella sezione [Tumas Benvenuto](#tumas-benvenuto).
+
 ## Tumas Benvenuto
 
 Esegui le prove in una VM Tumas OS con Tumas Benvenuto e Tumas Center installati.

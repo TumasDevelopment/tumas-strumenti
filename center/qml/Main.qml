@@ -33,6 +33,7 @@ Kirigami.ApplicationWindow {
         actions: [
             Kirigami.Action {
                 text: qsTr("Sistema")
+                icon.name: "computer-symbolic"
                 checkable: true
                 Controls.ActionGroup.group: navigazione
                 checked: finestra.pageStack.currentItem === sistema
@@ -40,6 +41,7 @@ Kirigami.ApplicationWindow {
             },
             Kirigami.Action {
                 text: qsTr("Aspetto")
+                icon.name: "preferences-desktop-theme-global"
                 checkable: true
                 Controls.ActionGroup.group: navigazione
                 checked: finestra.pageStack.currentItem === aspetto
@@ -47,6 +49,7 @@ Kirigami.ApplicationWindow {
             },
             Kirigami.Action {
                 text: qsTr("Aggiornamenti")
+                icon.name: "system-software-update"
                 checkable: true
                 Controls.ActionGroup.group: navigazione
                 checked: finestra.pageStack.currentItem === aggiornamenti
@@ -54,6 +57,7 @@ Kirigami.ApplicationWindow {
             },
             Kirigami.Action {
                 text: qsTr("Applicazioni")
+                icon.name: "applications-all-symbolic"
                 checkable: true
                 Controls.ActionGroup.group: navigazione
                 checked: finestra.pageStack.currentItem === applicazioni

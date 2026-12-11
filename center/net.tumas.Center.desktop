@@ -3,6 +3,6 @@ Type=Application
 Name=Tumas Center
 Comment=Impostazioni e aggiornamenti di Tumas OS
 Exec=tumas-center
-Icon=preferences-system
+Icon=tumas-os
 Terminal=false
 Categories=Settings;System;

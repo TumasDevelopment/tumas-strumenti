@@ -84,7 +84,7 @@ Kirigami.ScrollablePage {
             Controls.RadioButton {
                 required property string modelData
                 required property int index
-                text: modelData
+                text: palette.nomeLeggibile(modelData)
                 checked: pagina.indicePalette === index
                 onClicked: pagina.indicePalette = index
             }

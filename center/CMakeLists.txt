@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick Test Widgets QuickControls2)
 find_package(ECM REQUIRED NO_MODULE)
 list(APPEND CMAKE_MODULE_PATH "${ECM_MODULE_PATH}")
 find_package(KF6 REQUIRED COMPONENTS Kirigami)
@@ -23,7 +23,7 @@ target_link_libraries(tumas-center-core PUBLIC Qt6::Core)
 
 add_executable(tumas-center src/main.cpp)
 target_link_libraries(tumas-center PRIVATE
-    tumas-center-core Qt6::Gui Qt6::Qml Qt6::Quick KF6::Kirigami
+    tumas-center-core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Widgets Qt6::QuickControls2 KF6::Kirigami
 )
 
 file(GLOB FILE_QML CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
@@ -31,7 +31,7 @@ qt_add_resources(tumas-center "qml" PREFIX "/" BASE "${CMAKE_CURRENT_SOURCE_DIR}
 
 add_executable(tumas-benvenuto src/benvenuto.cpp)
 target_link_libraries(tumas-benvenuto PRIVATE
-    tumas-center-core Qt6::Gui Qt6::Qml Qt6::Quick KF6::Kirigami
+    tumas-center-core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Widgets Qt6::QuickControls2 KF6::Kirigami
 )
 
 file(GLOB FILE_BENVENUTO CONFIGURE_DEPENDS

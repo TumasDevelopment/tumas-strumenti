@@ -89,6 +89,19 @@ bool ElencoPalette::leggi(const QString &testo)
     return true;
 }
 
+QString ElencoPalette::nomeLeggibile(const QString &nome) const
+{
+    auto parole = nome.split(u'-', Qt::SkipEmptyParts);
+    for (auto &parola : parole) {
+        if (parola.compare(QStringLiteral("it"), Qt::CaseInsensitive) == 0) {
+            parola = QStringLiteral("IT");
+        } else {
+            parola[0] = parola.at(0).toUpper();
+        }
+    }
+    return parole.join(u' ');
+}
+
 bool ElencoPalette::rifiuta(const QString &messaggio)
 {
     errore_ = messaggio;
