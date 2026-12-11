@@ -24,6 +24,14 @@ cat "$TUMAS_LSBLK_FILE"
 "#;
 const ARGOMENTI_LSBLK: &str = "---\n-J\n-b\n-o\nNAME,PATH,SIZE,FSTYPE,PARTTYPE,LABEL,MOUNTPOINTS\n";
 const TIPO_RIPRISTINO: &str = concat!("DE94BBA4-06D1-4D40", "-A16A-BFD50179D6AC");
+const NOMI_ONEDRIVE: [(&str, &str); 6] = [
+    ("OneDrive/Desktop", "OneDrive/Scrivania"),
+    ("OneDrive/Scrivania", "OneDrive/Scrivania"),
+    ("OneDrive/Documents", "OneDrive/Documenti"),
+    ("OneDrive/Documenti", "OneDrive/Documenti"),
+    ("OneDrive/Pictures", "OneDrive/Immagini"),
+    ("OneDrive/Immagini", "OneDrive/Immagini"),
+];
 
 struct Prova(PathBuf);
 
@@ -237,6 +245,56 @@ fn elenca_le_cartelle_note_di_onedrive_e_ordina_i_profili() {
     let mut atteso = riepilogo_vuoto();
     atteso["profili"] = json!(profili);
     assert_eq!(prova.json(), atteso);
+}
+
+#[test]
+fn trova_elenca_tutti_i_nomi_di_onedrive_in_ordine() {
+    let prova = Prova::nuova("onedrive-tutti-i-nomi");
+    let montaggio = prova.ntfs_montata();
+    let radice = montaggio.join("Users/Mario");
+    let mut testo = format!(
+        "Partizione NTFS: {}\nProfilo: Mario ({})\n",
+        montaggio.display(),
+        radice.display()
+    );
+    let mut cartelle = Vec::new();
+    for (indice, (nome, etichetta)) in NOMI_ONEDRIVE.into_iter().enumerate() {
+        let percorso = radice.join(nome);
+        let byte = indice + 1;
+        fs::create_dir_all(&percorso).unwrap();
+        fs::write(percorso.join("file"), &b"abcdef"[..byte]).unwrap();
+        testo.push_str(&format!(
+            "  {etichetta}: {} (1 file, {byte} B)\n",
+            percorso.display()
+        ));
+        cartelle.push(json!({"nome": nome, "percorso": percorso, "file": 1, "byte": byte}));
+    }
+
+    assert_eq!(prova.testo(), testo);
+    let mut atteso = riepilogo_vuoto();
+    atteso["profili"] = json!([{"nome": "Mario", "radice": radice, "cartelle": cartelle}]);
+    assert_eq!(prova.json(), atteso);
+}
+
+#[test]
+fn trova_elenca_onedrive_anche_con_soli_nomi_italiani() {
+    let prova = Prova::nuova("onedrive-nomi-italiani");
+    let montaggio = prova.ntfs_montata();
+    let radice = montaggio.join("Users/Mario");
+    let documenti = radice.join("OneDrive/Documenti");
+    let immagini = radice.join("OneDrive/Immagini");
+    fs::create_dir_all(&documenti).unwrap();
+    fs::create_dir(&immagini).unwrap();
+    assert_eq!(
+        prova.testo(),
+        format!(
+            "Partizione NTFS: {}\nProfilo: Mario ({})\n  OneDrive/Documenti: {} (0 file, 0 B)\n  OneDrive/Immagini: {} (0 file, 0 B)\n",
+            montaggio.display(),
+            radice.display(),
+            documenti.display(),
+            immagini.display()
+        )
+    );
 }
 
 #[test]
@@ -840,6 +898,71 @@ fn copia_avvisa_solo_per_le_cartelle_onedrive_selezionate() {
         "Copiati: 0 file, 0 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n".as_bytes()
     );
     assert!(output.stderr.is_empty());
+    assert_eq!(
+        json_copia(prova.copia().args(argomenti)),
+        conteggi(0, 0, 0, 0, false)
+    );
+}
+
+#[test]
+fn copia_avvisa_una_volta_per_documents_e_documenti_di_onedrive() {
+    let prova = ProvaCopia::nuova("copia-onedrive-due-nomi");
+    let inglese = prova.scrivi("OneDrive/Documents/file-inglese", b"abc");
+    let italiano = prova.scrivi("OneDrive/Documenti/file-italiano", b"def");
+    let output = esegui(&mut prova.copia());
+    let avviso = prova.avviso_onedrive("OneDrive/Documenti");
+    assert!(output.stdout.ends_with(avviso.as_bytes()));
+    assert!(output.stderr.is_empty());
+    let mut atteso = conteggi(0, 0, 0, 0, false);
+    atteso["onedrive_non_copiate"] = json!([inglese.parent().unwrap(), italiano.parent().unwrap()]);
+    assert_eq!(json_copia(&mut prova.copia()), atteso);
+    assert!(inglese.is_file());
+    assert!(italiano.is_file());
+    assert_eq!(fs::read_dir(&prova.home).unwrap().count(), 0);
+}
+
+#[test]
+fn copia_avvisa_per_tutti_i_nomi_di_onedrive_in_ordine() {
+    let prova = ProvaCopia::nuova("copia-onedrive-tutti-i-nomi");
+    let percorsi = NOMI_ONEDRIVE.map(|(nome, _)| prova.profilo.join(nome));
+    for percorso in &percorsi {
+        fs::create_dir_all(percorso).unwrap();
+    }
+    let output = esegui(&mut prova.copia());
+    let avviso = prova.avviso_onedrive("OneDrive/Scrivania, OneDrive/Documenti, OneDrive/Immagini");
+    assert!(output.stdout.ends_with(avviso.as_bytes()));
+    assert!(output.stderr.is_empty());
+    let mut atteso = conteggi(0, 0, 0, 0, false);
+    atteso["onedrive_non_copiate"] = json!(percorsi);
+    assert_eq!(json_copia(&mut prova.copia()), atteso);
+}
+
+#[test]
+fn copia_filtra_entrambi_i_nomi_di_onedrive_per_cartella() {
+    let prova = ProvaCopia::nuova("copia-onedrive-filtro-due-nomi");
+    let percorsi = NOMI_ONEDRIVE.map(|(nome, _)| prova.profilo.join(nome));
+    for percorso in &percorsi {
+        fs::create_dir_all(percorso).unwrap();
+    }
+    for (selezione, elenco, percorsi) in [
+        ("documenti", "OneDrive/Documenti", &percorsi[2..4]),
+        ("scrivania", "OneDrive/Scrivania", &percorsi[0..2]),
+        ("immagini", "OneDrive/Immagini", &percorsi[4..6]),
+    ] {
+        let argomenti = ["--cartelle", selezione];
+        let output = esegui(prova.copia().args(argomenti));
+        let avviso = prova.avviso_onedrive(elenco);
+        assert!(output.stdout.ends_with(avviso.as_bytes()));
+        assert!(output.stderr.is_empty());
+        let mut atteso = conteggi(0, 0, 0, 0, false);
+        atteso["onedrive_non_copiate"] = json!(percorsi);
+        assert_eq!(json_copia(prova.copia().args(argomenti)), atteso);
+    }
+    let argomenti = ["--cartelle", "musica,video,scaricati"];
+    let output = esegui(prova.copia().args(argomenti));
+    assert!(output.stderr.is_empty());
+    let testo = "Copiati: 0 file, 0 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n";
+    assert_eq!(output.stdout, testo.as_bytes());
     assert_eq!(
         json_copia(prova.copia().args(argomenti)),
         conteggi(0, 0, 0, 0, false)

@@ -586,8 +586,12 @@ punto 1.
    `tumas migra trova --json` come utente normale e verifica che non vengano
    richieste password. Verifica i profili, l'esclusione di `Default`,
    `Default User`, `All Users`, `Public` e `defaultuser0` e il rilevamento di
-   `OneDrive/Desktop`, `OneDrive/Documents` e `OneDrive/Pictures` quando
-   presenti. Per ogni cartella, imposta `cartella` al percorso riportato e
+   `OneDrive/Desktop` e `OneDrive/Scrivania`, `OneDrive/Documents` e
+   `OneDrive/Documenti`, `OneDrive/Pictures` e `OneDrive/Immagini`.
+   Prova prima con i soli nomi italiani, poi con entrambi i nomi di ogni
+   coppia. Verifica che il testo ripeta l'etichetta per i due percorsi e che
+   testo e JSON elenchino i nomi nell'ordine indicato.
+   Per ogni cartella, imposta `cartella` al percorso riportato e
    confronta il numero di file e il totale dei byte nel JSON con questi
    comandi. Il totale considera la dimensione apparente dei soli file normali.
 
@@ -640,7 +644,8 @@ punto 1.
    ```
 
 7. Nel profilo di prova usa una cartella `OneDrive` reale con almeno una
-   cartella reale tra `Desktop`, `Documents` e `Pictures`. Inserisci file
+   cartella reale tra `Desktop` e `Scrivania`, `Documents` e `Documenti`,
+   `Pictures` e `Immagini`. Inserisci file
    con nomi univoci per poterli cercare nella destinazione. Esegui
    `tumas migra copia --da "$profilo"` con e senza `--prova`. In entrambi i
    casi verifica che il riepilogo termini con queste due righe, qui per
@@ -654,10 +659,12 @@ punto 1.
    Verifica che `PERCORSO` sia il percorso di `OneDrive` nel profilo e
    che nessun file di OneDrive finisca nelle destinazioni XDG. Seleziona
    con `--cartelle` una sola delle cartelle presenti in OneDrive e verifica
-   che l'avviso elenchi solo quella. Con `--cartelle musica` l'avviso deve
-   essere assente. Ripeti con `--json` e verifica che `onedrive_non_copiate`
-   contenga i percorsi completi delle sole cartelle segnalate e sia
-   `[]` con `--cartelle musica`. Infine ripeti senza filtro con `OneDrive`
+   che l'avviso elenchi solo quella. Ripeti con i soli nomi italiani e poi
+   con entrambi i nomi di ogni coppia. Verifica che l'avviso mostri ogni
+   etichetta una sola volta e che, con `--json`, `onedrive_non_copiate`
+   contenga tutti i percorsi completi selezionati nell'ordine indicato.
+   Con `--cartelle musica` verifica che l'avviso sia assente e la lista sia
+   `[]`. Infine ripeti senza filtro con `OneDrive`
    assente e con `OneDrive` come collegamento simbolico nel profilo di
    prova. In entrambi i casi le due righe devono essere assenti e la lista
    JSON deve essere vuota.

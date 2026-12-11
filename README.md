@@ -296,8 +296,10 @@ tumas migra copia --da CARTELLA_PROFILO --json
 né usare la rete. Elenca i profili utente delle partizioni NTFS montate ed
 esclude `Default`, `Default User`, `All Users`, `Public` e `defaultuser0`.
 Per ogni profilo cerca `Desktop`, `Documents`, `Pictures`, `Music`, `Videos`
-e `Downloads`. Se c'è `OneDrive`, cerca anche `OneDrive/Desktop`,
-`OneDrive/Documents` e `OneDrive/Pictures`. Per ogni cartella trovata mostra
+e `Downloads`. Se c'è `OneDrive`, cerca nell'ordine `OneDrive/Desktop` e
+`OneDrive/Scrivania`, `OneDrive/Documents` e `OneDrive/Documenti`,
+`OneDrive/Pictures` e `OneDrive/Immagini`. Se sono presenti entrambi i nomi
+di una coppia, li elenca entrambi con la stessa etichetta. Per ogni cartella trovata mostra
 il percorso, il numero di file e la dimensione, senza seguire collegamenti
 simbolici. Il JSON esprime la dimensione in byte. Gli errori di lettura sono
 contati e riportati.
@@ -362,8 +364,8 @@ alternativi per `lsblk`, `xdg-user-dir` e `df`. Valgono solo nelle build con
 `copia` cerca solo le sei cartelle elencate nella tabella ed esclude OneDrive,
 le impostazioni di Windows e i programmi installati. Se nel profilo c'è una
 cartella `OneDrive` reale (non un collegamento simbolico) che contiene almeno
-una cartella reale tra `OneDrive/Desktop`, `OneDrive/Documents` e
-`OneDrive/Pictures`, il riepilogo testuale termina con un avviso anche con
+una cartella reale tra i sei nomi cercati da `trova`, il riepilogo testuale
+termina con un avviso anche con
 `--prova`. Ecco il messaggio per `Desktop` e `Documents`.
 
 ```text
@@ -375,6 +377,10 @@ Copiale a mano con Dolphin da PERCORSO
 `--cartelle` l'avviso riguarda solo le cartelle scelte tra `scrivania`,
 `documenti` e `immagini`. L'avviso è assente se scegli solo `musica`,
 `video` o `scaricati`, anche in combinazione tra loro.
+
+L'avviso mostra ogni etichetta una sola volta, anche quando esistono entrambi
+i nomi. `onedrive_non_copiate` contiene tutti i percorsi trovati, in ordine per
+scrivania, documenti e immagini, con il nome inglese prima di quello italiano.
 
 ### Diagnosi del PC
 

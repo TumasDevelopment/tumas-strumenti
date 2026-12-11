@@ -79,10 +79,13 @@ const CARTELLE_NOTE: [(&str, &str); 6] = [
     ("Videos", "Video"),
     ("Downloads", "Scaricati"),
 ];
-const CARTELLE_ONEDRIVE: [(&str, &str); 3] = [
-    ("OneDrive/Desktop", "OneDrive/Scrivania"),
-    ("OneDrive/Documents", "OneDrive/Documenti"),
-    ("OneDrive/Pictures", "OneDrive/Immagini"),
+const CARTELLE_ONEDRIVE: [(&str, &str, usize); 6] = [
+    ("OneDrive/Desktop", "OneDrive/Scrivania", 0),
+    ("OneDrive/Scrivania", "OneDrive/Scrivania", 0),
+    ("OneDrive/Documents", "OneDrive/Documenti", 1),
+    ("OneDrive/Documenti", "OneDrive/Documenti", 1),
+    ("OneDrive/Pictures", "OneDrive/Immagini", 2),
+    ("OneDrive/Immagini", "OneDrive/Immagini", 2),
 ];
 
 #[derive(Default)]
@@ -301,10 +304,12 @@ fn leggi_profili(montaggio: &Path, errori: &mut Vec<ErroreLettura>) -> Vec<Profi
 fn leggi_cartelle(radice: &Path, errori: &mut Vec<ErroreLettura>) -> Vec<Cartella> {
     let mut cartelle = Vec::new();
     let onedrive = cartella_reale(&radice.join("OneDrive"), errori);
-    for (nome, etichetta) in CARTELLE_NOTE
-        .into_iter()
-        .chain(CARTELLE_ONEDRIVE.into_iter().filter(|_| onedrive))
-    {
+    for (nome, etichetta) in CARTELLE_NOTE.into_iter().chain(
+        CARTELLE_ONEDRIVE
+            .into_iter()
+            .filter(|_| onedrive)
+            .map(|(nome, etichetta, _)| (nome, etichetta)),
+    ) {
         let percorso = radice.join(nome);
         if cartella_reale(&percorso, errori) {
             let (file, byte) = conta_file(&percorso, errori);
@@ -458,21 +463,31 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
 
     let onedrive = sorgente.join("OneDrive");
     let mut etichette_onedrive = Vec::new();
-    if selezione
+    if CARTELLE_ONEDRIVE
         .iter()
-        .any(|&indice| indice < CARTELLE_ONEDRIVE.len())
+        .any(|&(_, _, indice)| selezione.contains(&indice))
         && cartella_reale(&onedrive, &mut errori)
     {
-        for (indice, (nome, etichetta)) in CARTELLE_ONEDRIVE.into_iter().enumerate() {
-            if !selezione.contains(&indice) {
+        let mut coppia_inaccessibile = None;
+        for (nome, etichetta, indice) in CARTELLE_ONEDRIVE {
+            if !selezione.contains(&indice) || coppia_inaccessibile == Some(indice) {
                 continue;
             }
             let percorso = sorgente.join(nome);
+            let errori_precedenti = errori.len();
             if cartella_reale(&percorso, &mut errori) {
                 riepilogo
                     .onedrive_non_copiate
                     .push(percorso.to_string_lossy().into_owned());
-                etichette_onedrive.push(etichetta);
+                if !etichette_onedrive.contains(&etichetta) {
+                    etichette_onedrive.push(etichetta);
+                }
+            } else if errori.len() != errori_precedenti
+                && matches!(fs::symlink_metadata(onedrive.join(".")), Err(errore)
+                    if errore.kind() == io::ErrorKind::PermissionDenied)
+            {
+                // Il permesso di attraversare OneDrive manca per entrambi i nomi.
+                coppia_inaccessibile = Some(indice);
             }
         }
     }
