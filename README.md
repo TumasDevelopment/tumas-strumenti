@@ -15,11 +15,18 @@ costruzione separata del Containerfile.
 
 ```sh
 tumas versione
+tumas --version
+tumas -V
 ```
 
-Legge `/etc/os-release` e stampa `Nome: ...` da `PRETTY_NAME` e `Versione: ...`
-da `IMAGE_VERSION`, con `VERSION_ID` come ripiego se `IMAGE_VERSION` manca.
+`tumas versione` legge `/etc/os-release` e stampa `Nome: ...` da `PRETTY_NAME`
+e `Versione: ...` da `IMAGE_VERSION`, con `VERSION_ID` come ripiego se
+`IMAGE_VERSION` manca.
 Per i test, `TUMAS_OS_RELEASE` può indicare un file alternativo.
+
+`tumas --version` e `tumas -V` stampano su una sola riga il nome del comando
+e la versione del pacchetto Cargo, per esempio `tumas 0.3.2`, ed escono con
+codice 0.
 
 ```sh
 tumas stato
@@ -133,6 +140,8 @@ l'utente o per il sistema, `run` apre il file con Bottles. Altrimenti mostra
 come installare Bottles e usa Wine di sistema. Per un `.msi` esegue
 `wine msiexec /i FILE`. Se mancano sia Bottles sia Wine, il comando fallisce.
 Gli argomenti aggiuntivi sono ammessi solo per i file `.exe` eseguiti con Wine.
+Al primo avvio Bottles mostra la propria guida e il programma richiesto
+può non partire. Completa la guida e ripeti `tumas compat run FILE`.
 
 `stato` mostra la versione di Wine di sistema e indica se Bottles, Steam
 (`com.valvesoftware.Steam`) e Heroic (`com.heroicgameslauncher.hgl`) sono
@@ -160,8 +169,11 @@ partizioni, non usa la rete e non modifica il sistema. Esegue
 `lsblk -J -b -o NAME,PATH,SIZE,FSTYPE,PARTTYPE,LABEL,MOUNTPOINTS`.
 Mostra `Windows: rilevato` se trova una partizione riservata Microsoft con
 `PARTTYPE` uguale a `E3C9E316-0B5C-4DB8-817D-F92DF00215AE` (maiuscole e
-minuscole equivalenti) o una partizione BitLocker. La sola presenza di NTFS
-lascia lo stato a `Windows: non rilevato`.
+minuscole equivalenti), una partizione BitLocker o una partizione di
+ripristino di Windows. Le partizioni di ripristino hanno `PARTTYPE`
+`DE94BBA4-06D1-4D40-A16A-BFD50179D6AC`, confrontato senza distinzione tra
+maiuscole e minuscole. Sono escluse dagli elenchi NTFS e BitLocker. La sola
+presenza di normali partizioni NTFS lascia lo stato a `Windows: non rilevato`.
 
 Per ogni partizione NTFS mostra il percorso, l'etichetta (o `senza etichetta`),
 la dimensione leggibile e il primo punto di montaggio disponibile, oppure
@@ -293,6 +305,9 @@ contati e riportati.
 Per le partizioni NTFS non montate, `trova` suggerisce di aprirle in Dolphin o
 di usare `udisksctl mount -b PERCORSO -o ro`. Per le partizioni BitLocker
 suggerisce di sbloccarle in Dolphin con la password o la chiave di ripristino.
+Le partizioni di ripristino di Windows, con `PARTTYPE`
+`DE94BBA4-06D1-4D40-A16A-BFD50179D6AC` (maiuscole e minuscole equivalenti),
+sono escluse dagli elenchi NTFS e BitLocker sia da montate sia da non montate.
 
 In `copia`, `--da` indica una cartella di profilo esistente (`.../Users/NOME`).
 `--cartelle` seleziona le cartelle da copiare con un elenco separato da virgole.
@@ -334,16 +349,32 @@ Il JSON di `trova` contiene le seguenti chiavi.
 - `errori`, con `percorso` e `messaggio` per ciascun errore di lettura.
 
 Con `--json`, `copia` riporta `copiati`, `gia_presenti`, `saltati`, `errori`,
-`byte` e `prova`. In simulazione `copiati` e `byte` indicano i file e i byte
-da copiare.
+`byte`, `prova` e `onedrive_non_copiate`. In simulazione `copiati` e `byte`
+indicano i file e i byte da copiare. `onedrive_non_copiate` è la lista dei
+percorsi completi delle cartelle OneDrive segnalate a partire da `--da`.
+I percorsi sono assoluti se lo è `--da`. La lista è vuota se non ci sono
+cartelle da segnalare.
 
 `TUMAS_LSBLK`, `TUMAS_XDG_USER_DIR` e `TUMAS_DF` possono indicare eseguibili
 alternativi per `lsblk`, `xdg-user-dir` e `df`. Valgono solo nelle build con
 `debug_assertions` attivo, come quelle di `cargo test`. L'immagine le ignora.
 
-`copia` cerca solo le sei cartelle elencate nella tabella. I file di OneDrive
-non scaricati sul disco, le impostazioni di Windows e i programmi installati
-non vengono copiati.
+`copia` cerca solo le sei cartelle elencate nella tabella ed esclude OneDrive,
+le impostazioni di Windows e i programmi installati. Se nel profilo c'è una
+cartella `OneDrive` reale (non un collegamento simbolico) che contiene almeno
+una cartella reale tra `OneDrive/Desktop`, `OneDrive/Documents` e
+`OneDrive/Pictures`, il riepilogo testuale termina con un avviso anche con
+`--prova`. Ecco il messaggio per `Desktop` e `Documents`.
+
+```text
+Attenzione: le cartelle di OneDrive non vengono copiate: OneDrive/Scrivania, OneDrive/Documenti
+Copiale a mano con Dolphin da PERCORSO
+```
+
+`PERCORSO` è il percorso della cartella `OneDrive` nel profilo. Con
+`--cartelle` l'avviso riguarda solo le cartelle scelte tra `scrivania`,
+`documenti` e `immagini`. L'avviso è assente se scegli solo `musica`,
+`video` o `scaricati`, anche in combinazione tra loro.
 
 ### Diagnosi del PC
 
@@ -375,8 +406,9 @@ Il riepilogo testuale mostra una voce per riga.
 - Dispositivi PCI da `lspci -vmmnnk`, con tipo, nome, identificativo
   `vendor:device` e driver in uso (`nessuno` se manca). Sono incluse solo le
   schede grafiche (`0300`, `0302`, `0380`), la rete cablata (`0200`), il Wi-Fi
-  (`0280`), l'audio (`0401`, `0403`) e i controller dei dischi (`0104`,
-  `0106`, `0108`).
+  (`0280`), l'audio (`0401`, `0403`) e i controller dei dischi (`0100`,
+  `0104`, `0106`, `0108`). La classe `0100` comprende i controller SCSI
+  e i dischi virtio delle macchine virtuali, entrambi mostrati come `Disco`.
 
 Gli avvisi compaiono in fondo al riepilogo nei casi seguenti.
 

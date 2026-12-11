@@ -227,7 +227,7 @@ impl RecordPci<'_> {
             "0200" => "Rete cablata",
             "0280" => "Wi-Fi",
             "0401" | "0403" => "Audio",
-            "0104" | "0106" | "0108" => "Disco",
+            "0100" | "0104" | "0106" | "0108" => "Disco",
             _ => return None,
         };
         let (venditore, id_venditore) = separa_id(self.venditore);

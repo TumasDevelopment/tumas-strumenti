@@ -31,6 +31,22 @@ fn mostra_nome_e_versione() {
 }
 
 #[test]
+fn mostra_la_versione_del_pacchetto() {
+    let atteso = format!("tumas {}\n", env!("CARGO_PKG_VERSION"));
+    let percorso_inesistente = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/dati/inesistente");
+    for opzione in ["--version", "-V"] {
+        let output = tumas()
+            .arg(opzione)
+            .env("TUMAS_OS_RELEASE", &percorso_inesistente)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{opzione}: {output:?}");
+        assert_eq!(output.stdout, atteso.as_bytes(), "{opzione}");
+        assert!(output.stderr.is_empty(), "{opzione}: {output:?}");
+    }
+}
+
+#[test]
 fn segnala_file_o_campi_mancanti() {
     for (file, messaggio) in [
         ("senza-nome", "Chiave PRETTY_NAME mancante"),
@@ -58,7 +74,20 @@ fn mostra_lo_stesso_aiuto_in_italiano() {
     let aiuto = String::from_utf8(esplicito.stdout).unwrap();
     assert!(aiuto.contains("Uso: tumas [COMANDO]"));
     assert!(aiuto.contains("Comandi:\n  versione"));
-    assert!(aiuto.contains("Opzioni:\n  -h, --help  Mostra questo aiuto"));
+    let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
+    for (opzione, descrizione) in [
+        ("-h, --help", "Mostra questo aiuto"),
+        ("-V, --version", "Mostra la versione di tumas"),
+    ] {
+        assert!(
+            opzioni.lines().any(|riga| {
+                riga.trim_start()
+                    .strip_prefix(opzione)
+                    .is_some_and(|testo| testo.trim_start() == descrizione)
+            }),
+            "{aiuto}"
+        );
+    }
     for comando in [
         "update", "rollback", "theme", "install", "remove", "list", "search", "compat", "migra",
         "hardware",

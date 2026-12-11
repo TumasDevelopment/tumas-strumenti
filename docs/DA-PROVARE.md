@@ -14,11 +14,17 @@ password. Agli altri è richiesta la password di amministratore.
 
 ```sh
 tumas versione
+tumas --version
+tumas -V
 grep -E '^(PRETTY_NAME|IMAGE_VERSION|VERSION_ID)=' /etc/os-release
 ```
 
 Confronta `Nome` con `PRETTY_NAME` e `Versione` con `IMAGE_VERSION`, usando
 `VERSION_ID` solo se `IMAGE_VERSION` manca. Ignora le eventuali virgolette del file.
+
+Per `tumas --version` e `tumas -V`, verifica che ciascun comando stampi solo
+la riga `tumas <versione>` con la versione del pacchetto Cargo, esca con
+codice 0 e lasci vuoto lo standard error.
 
 ## Stato dell'immagine
 
@@ -407,9 +413,11 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    Verifica che il programma parta con Wine e che l'installatore si apra con
    `msiexec`. Entrambi i comandi mostrano il suggerimento per installare Bottles.
 3. Esegui `tumas install com.usebottles.bottles`. Controlla che
-   `tumas compat stato` mostri `Bottles: installato`. Ripeti i due comandi
-   `tumas compat run` e verifica che aprano i file con Bottles senza avviare
-   Wine di sistema.
+   `tumas compat stato` mostri `Bottles: installato`. Esegui
+   `tumas compat run programma.exe`. Al primo avvio Bottles mostra la propria
+   guida e il programma richiesto può non partire. Completa la guida e ripeti
+   i due comandi `tumas compat run` del punto 2. Verifica che aprano i file con
+   Bottles senza avviare Wine di sistema.
 4. Fai doppio clic su entrambi i file nel gestore file. Con Bottles installato
    deve aprirsi Bottles. Esegui `tumas remove com.usebottles.bottles` e riprova:
    i file devono aprirsi con Wine. Annota se l'associazione è ancora assente
@@ -470,7 +478,14 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    Verifica `Windows: rilevato` se `lsblk` mostra una partizione riservata
    Microsoft (GUID `E3C9E316-0B5C-4DB8-817D-F92DF00215AE`, senza distinzione
    tra maiuscole e minuscole) o una partizione BitLocker. Se trovi solo
-   partizioni NTFS, verifica `Windows: non rilevato`.
+   partizioni NTFS diverse da quelle di ripristino, verifica
+   `Windows: non rilevato`.
+
+   Verifica che una partizione di ripristino con `PARTTYPE`
+   `DE94BBA4-06D1-4D40-A16A-BFD50179D6AC` sia assente dagli elenchi NTFS e
+   BitLocker in entrambi i formati, anche con il GUID in maiuscolo e con
+   filesystem BitLocker. Con la sola partizione di ripristino verifica
+   `Windows: rilevato` e `NTFS: nessuna`.
 
    Per ogni partizione NTFS controlla percorso, etichetta (o
    `senza etichetta`), dimensione leggibile e il primo punto di montaggio
@@ -588,6 +603,9 @@ punto 1.
    NTFS proponga Dolphin o `udisksctl mount -b PERCORSO -o ro` con il
    percorso reale della partizione. Per BitLocker verifica il consiglio di
    sbloccarla in Dolphin con la password o la chiave di ripristino.
+   Verifica che una partizione di ripristino con `PARTTYPE`
+   `DE94BBA4-06D1-4D40-A16A-BFD50179D6AC` sia assente dagli elenchi NTFS e
+   BitLocker e che i suoi profili non compaiano anche se è montata.
 
 3. Esegui `tumas migra copia --da "$profilo" --prova`. Confronta gli elenchi
    ordinati prodotti da `find` sulle destinazioni XDG prima e dopo e verifica
@@ -621,6 +639,29 @@ punto 1.
    rmdir "$config_vuota"
    ```
 
+7. Nel profilo di prova usa una cartella `OneDrive` reale con almeno una
+   cartella reale tra `Desktop`, `Documents` e `Pictures`. Inserisci file
+   con nomi univoci per poterli cercare nella destinazione. Esegui
+   `tumas migra copia --da "$profilo"` con e senza `--prova`. In entrambi i
+   casi verifica che il riepilogo termini con queste due righe, qui per
+   `Desktop` e `Documents`.
+
+   ```text
+   Attenzione: le cartelle di OneDrive non vengono copiate: OneDrive/Scrivania, OneDrive/Documenti
+   Copiale a mano con Dolphin da PERCORSO
+   ```
+
+   Verifica che `PERCORSO` sia il percorso di `OneDrive` nel profilo e
+   che nessun file di OneDrive finisca nelle destinazioni XDG. Seleziona
+   con `--cartelle` una sola delle cartelle presenti in OneDrive e verifica
+   che l'avviso elenchi solo quella. Con `--cartelle musica` l'avviso deve
+   essere assente. Ripeti con `--json` e verifica che `onedrive_non_copiate`
+   contenga i percorsi completi delle sole cartelle segnalate e sia
+   `[]` con `--cartelle musica`. Infine ripeti senza filtro con `OneDrive`
+   assente e con `OneDrive` come collegamento simbolico nel profilo di
+   prova. In entrambi i casi le due righe devono essere assenti e la lista
+   JSON deve essere vuota.
+
 Le prove con eseguibili alternativi tramite `TUMAS_XDG_USER_DIR` e `TUMAS_DF`
 richiedono una build con `debug_assertions` attivo. L'immagine ignora queste
 variabili.
@@ -633,6 +674,10 @@ reale con Tumas OS. In entrambi gli ambienti `tumas` deve essere nel `PATH`.
 1. Esegui `tumas hardware`. Confronta le schede grafiche, la rete cablata, il
    Wi-Fi, l'audio e i controller dei dischi con `lspci -k`, verificando anche
    i driver in uso. Confronta il kernel con `uname -r`.
+   In una VM individua con `lspci -vmmnnk` un controller SCSI o un disco
+   virtio con `Class` che termina in `[0100]`. Verifica che compaia come
+   `Disco` nel testo e nel JSON, senza avvisi relativi al dispositivo
+   anche se è privo di driver.
 2. Confronta lo stato di Secure Boot con `mokutil --sb-state`. Quando è
    spento, verifica che in fondo al riepilogo compaia `Secure Boot è spento.`.
 3. Esegui `systemd-detect-virt`. Nella VM, il valore restituito (per esempio

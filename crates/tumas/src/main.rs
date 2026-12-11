@@ -16,13 +16,17 @@ const MODELLO_AIUTO: &str = "{about}\n\nUso: {usage}\n\n{all-args}";
 #[derive(Parser)]
 #[command(
     about = "Strumenti per Tumas OS",
+    version,
+    disable_version_flag = true,
     disable_help_flag = true,
     disable_help_subcommand = true,
     help_template = MODELLO_AIUTO,
     override_usage = "tumas [COMANDO]",
     subcommand_help_heading = "Comandi",
     arg(Arg::new("aiuto").short('h').long("help").global(true)
-        .action(ArgAction::Help).help_heading("Opzioni").help("Mostra questo aiuto"))
+        .action(ArgAction::Help).help_heading("Opzioni").help("Mostra questo aiuto")),
+    arg(Arg::new("versione").short('V').long("version")
+        .action(ArgAction::Version).help_heading("Opzioni").help("Mostra la versione di tumas"))
 )]
 struct Cli {
     #[command(subcommand)]
@@ -179,6 +183,9 @@ fn esegui() -> Result<ExitCode> {
             .context("Impossibile mostrare l’aiuto"),
         Err(errore) if errore.kind() == ErrorKind::DisplayHelp => {
             errore.print().context("Impossibile mostrare l’aiuto")
+        }
+        Err(errore) if errore.kind() == ErrorKind::DisplayVersion => {
+            errore.print().context("Impossibile mostrare la versione")
         }
         Err(_) => bail!("Argomenti non validi. Usa «tumas --help» per vedere l’aiuto."),
     }?;

@@ -198,6 +198,44 @@ fn mostra_uefi_tpm_e_avviso_raid() {
 }
 
 #[test]
+fn mostra_dischi_scsi_e_virtio_senza_avvisi() {
+    let prova = Prova::nuova("scsi-virtio");
+    prova.dati_tipici();
+    prova.avvio_uefi_con_tpm();
+    prova.risposta("systemd-detect-virt", "kvm\n", 0);
+    prova.risposta(
+        "lspci",
+        &[
+            "Class:\tSCSI storage controller [0100]\nVendor:\tLSI Logic [1000]\nDevice:\tSCSI [0012]\nDriver:\tmptspi",
+            "Class:\tVirtio block device [0100]\nVendor:\tRed Hat [1af4]\nDevice:\tVirtio block [1001]\nDriver:\tvirtio-pci",
+            "Class:\tVirtio block device [0100]\nVendor:\tRed Hat [1af4]\nDevice:\tVirtio block [1042]",
+        ]
+        .join("\n\n"),
+        0,
+    );
+
+    let (testo, errori) = prova.esegui(&[]);
+    let (dati, errori_json) = prova.json();
+    let dispositivi = dati["dispositivi"].as_array().unwrap();
+    let attesi = [
+        ("LSI Logic SCSI", "1000:0012", "mptspi"),
+        ("Red Hat Virtio block", "1af4:1001", "virtio-pci"),
+        ("Red Hat Virtio block", "1af4:1042", "nessuno"),
+    ];
+    assert_eq!(dispositivi.len(), attesi.len());
+    for (nome, pci, driver) in attesi {
+        assert!(testo.contains(&format!("  Disco  {nome} [{pci}]  driver: {driver}\n")));
+        assert!(dispositivi.contains(&json!({
+            "tipo": "Disco", "nome": nome, "pci": pci, "driver": driver
+        })));
+    }
+    assert!(!testo.contains("Avvisi:"), "{testo}");
+    assert_eq!(dati["avvisi"], json!([]));
+    assert!(errori.is_empty(), "{errori}");
+    assert!(errori_json.is_empty(), "{errori_json}");
+}
+
+#[test]
 fn riporta_lo_stato_di_secure_boot() {
     let prova = Prova::nuova("secure-boot");
     prova.dati_tipici();
