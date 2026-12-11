@@ -5,6 +5,7 @@ use clap::{Arg, ArgAction, CommandFactory, Parser, Subcommand, error::ErrorKind}
 
 mod app;
 mod compat;
+mod hardware;
 mod migra;
 mod stato;
 mod theme;
@@ -126,6 +127,17 @@ enum Comando {
         #[command(subcommand)]
         comando: migra::Comando,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas hardware [--json]"
+    )]
+    /// Mostra un riepilogo del PC per la diagnosi
+    Hardware {
+        /// Stampa il riepilogo in formato JSON
+        #[arg(long, help_heading = "Opzioni")]
+        json: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -161,6 +173,7 @@ fn esegui() -> Result<ExitCode> {
         }
         Ok(Some(Comando::Compat { comando })) => return comando.esegui(),
         Ok(Some(Comando::Migra { comando })) => return comando.esegui(),
+        Ok(Some(Comando::Hardware { json })) => return hardware::mostra(json),
         Ok(None) => Cli::command()
             .print_help()
             .context("Impossibile mostrare l’aiuto"),
@@ -200,7 +213,7 @@ fn mostra_versione() -> Result<()> {
     Ok(())
 }
 
-fn togli_virgolette(valore: &str) -> &str {
+pub(crate) fn togli_virgolette(valore: &str) -> &str {
     match valore.as_bytes() {
         [b'"', .., b'"'] | [b'\'', .., b'\''] => &valore[1..valore.len() - 1],
         _ => valore,

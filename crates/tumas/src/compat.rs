@@ -127,36 +127,28 @@ impl Comando {
     }
 }
 
-fn wine() -> Command {
+pub(crate) fn comando_sostituibile(variabile: &str, nome: &str) -> Command {
     if cfg!(debug_assertions) {
-        Command::new(env::var_os("TUMAS_WINE").unwrap_or_else(|| "wine".into()))
+        Command::new(env::var_os(variabile).unwrap_or_else(|| nome.into()))
     } else {
-        Command::new("wine")
+        Command::new(nome)
     }
+}
+
+fn wine() -> Command {
+    comando_sostituibile("TUMAS_WINE", "wine")
 }
 
 fn lsblk() -> Command {
-    if cfg!(debug_assertions) {
-        Command::new(env::var_os("TUMAS_LSBLK").unwrap_or_else(|| "lsblk".into()))
-    } else {
-        Command::new("lsblk")
-    }
+    comando_sostituibile("TUMAS_LSBLK", "lsblk")
 }
 
 fn timedatectl() -> Command {
-    if cfg!(debug_assertions) {
-        Command::new(env::var_os("TUMAS_TIMEDATECTL").unwrap_or_else(|| "timedatectl".into()))
-    } else {
-        Command::new("timedatectl")
-    }
+    comando_sostituibile("TUMAS_TIMEDATECTL", "timedatectl")
 }
 
 fn df() -> Command {
-    if cfg!(debug_assertions) {
-        Command::new(env::var_os("TUMAS_DF").unwrap_or_else(|| "df".into()))
-    } else {
-        Command::new("df")
-    }
+    comando_sostituibile("TUMAS_DF", "df")
 }
 
 pub(crate) fn spazio_libero(destinazione: &Path) -> Result<u128> {
@@ -280,7 +272,7 @@ fn versione_wine() -> Result<Option<String>> {
     }))
 }
 
-fn radice() -> PathBuf {
+pub(crate) fn radice() -> PathBuf {
     if cfg!(debug_assertions)
         && let Some(radice) = env::var_os("TUMAS_RADICE").filter(|valore| !valore.is_empty())
     {
@@ -289,7 +281,7 @@ fn radice() -> PathBuf {
     PathBuf::from("/")
 }
 
-fn percorso(assoluto: &str) -> PathBuf {
+pub(crate) fn percorso(assoluto: &str) -> PathBuf {
     if cfg!(debug_assertions) {
         radice().join(assoluto.trim_start_matches('/'))
     } else {
@@ -775,7 +767,7 @@ fn leggi_virtualizzazione() -> Result<bool, String> {
         }))
 }
 
-fn leggi_ram() -> Result<u64, String> {
+pub(crate) fn leggi_ram() -> Result<u64, String> {
     let meminfo = fs::read_to_string(percorso("/proc/meminfo"))
         .map_err(|errore| format!("impossibile leggere la RAM: {errore}"))?;
     let valore = meminfo

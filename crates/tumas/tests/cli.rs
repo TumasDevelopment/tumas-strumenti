@@ -61,6 +61,7 @@ fn mostra_lo_stesso_aiuto_in_italiano() {
     assert!(aiuto.contains("Opzioni:\n  -h, --help  Mostra questo aiuto"));
     for comando in [
         "update", "rollback", "theme", "install", "remove", "list", "search", "compat", "migra",
+        "hardware",
     ] {
         assert!(
             aiuto
@@ -68,6 +69,25 @@ fn mostra_lo_stesso_aiuto_in_italiano() {
                 .any(|riga| riga.split_whitespace().next() == Some(comando))
         );
     }
+}
+
+#[test]
+fn mostra_aiuto_di_hardware() {
+    let output = tumas().args(["hardware", "-h"]).output().unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let aiuto = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        aiuto
+            .lines()
+            .any(|riga| riga == "Uso: tumas hardware [--json]")
+    );
+    assert!(aiuto.contains("Mostra un riepilogo del PC per la diagnosi"));
+    let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
+    assert!(opzioni.lines().any(|riga| {
+        riga.trim_start().starts_with("--json")
+            && riga.contains("Stampa il riepilogo in formato JSON")
+    }));
 }
 
 #[test]
