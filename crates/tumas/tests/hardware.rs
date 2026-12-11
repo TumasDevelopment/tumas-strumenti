@@ -289,7 +289,17 @@ fn distingue_kvm_da_un_pc_reale() {
     let prova = Prova::nuova("virtuale");
     prova.dati_tipici();
     prova.avvio_uefi_con_tpm();
-    for (risposta, codice, valore_testo) in [("kvm", 0, "kvm"), ("none", 1, "nessuna")] {
+    for (risposta, codice, valore_testo) in [
+        ("kvm", 0, "kvm"),
+        ("vmware", 0, "vmware"),
+        ("microsoft", 0, "microsoft"),
+        ("oracle", 0, "oracle"),
+        ("apple", 0, "apple"),
+        ("none", 0, "nessuna"),
+        ("none", 1, "nessuna"),
+        ("QEMU", 0, "QEMU"),
+        ("qemu-altro", 0, "qemu-altro"),
+    ] {
         prova.risposta("systemd-detect-virt", risposta, codice);
         let (testo, errori) = prova.esegui(&[]);
         assert!(testo.contains(&format!("Macchina virtuale: {valore_testo}\n")));
@@ -297,7 +307,65 @@ fn distingue_kvm_da_un_pc_reale() {
         assert!(errori.is_empty(), "{errori}");
         let (dati, errori) = prova.json();
         assert_eq!(dati["virtuale"], risposta);
+        assert_eq!(dati["avvisi"], json!([]), "{risposta}");
         assert!(errori.is_empty(), "{errori}");
+    }
+}
+
+#[test]
+fn avvisa_solo_l_emulazione_senza_accelerazione() {
+    const TESTO_AVVISO: &str = "Macchina virtuale emulata senza accelerazione hardware: il sistema è lento. Attiva l'accelerazione (KVM, WHPX o Hypervisor.framework) o, se il processore è diverso, usa una scheda video virtio con OpenGL (VirGL).";
+    let prova = Prova::nuova("emulazione");
+    prova.dati_tipici();
+    prova.avvio_uefi_con_tpm();
+    prova.risposta("systemd-detect-virt", "qemu\n", 0);
+
+    let (testo, errori) = prova.esegui(&[]);
+    assert!(testo.contains("Macchina virtuale: qemu\n"));
+    assert_eq!(testo.matches(TESTO_AVVISO).count(), 1);
+    assert!(testo.ends_with(&format!("Avvisi:\n  - {TESTO_AVVISO}\n")));
+    assert!(errori.is_empty(), "{errori}");
+    let (dati, errori) = prova.json();
+    assert_eq!(dati["virtuale"], "qemu");
+    assert_eq!(dati["avvisi"], json!([TESTO_AVVISO]));
+    assert!(errori.is_empty(), "{errori}");
+
+    prova.risposta("mokutil", "SecureBoot disabled\n", 0);
+    let (testo, errori) = prova.esegui(&[]);
+    assert!(testo.ends_with(&format!(
+        "Avvisi:\n  - Secure Boot è spento.\n  - {TESTO_AVVISO}\n"
+    )));
+    assert!(errori.is_empty(), "{errori}");
+    let (dati, errori) = prova.json();
+    assert_eq!(
+        dati["avvisi"],
+        json!(["Secure Boot è spento.", TESTO_AVVISO])
+    );
+    assert!(errori.is_empty(), "{errori}");
+}
+
+#[test]
+fn non_avvisa_se_il_rilevatore_della_macchina_virtuale_fallisce() {
+    let prova = Prova::nuova("rilevatore-virtuale");
+    prova.dati_tipici();
+    prova.avvio_uefi_con_tpm();
+    prova.risposta("systemd-detect-virt", "", 2);
+
+    for atteso in [
+        "Avviso: impossibile rilevare la macchina virtuale: systemd-detect-virt è uscito con codice 2.",
+        "Avviso: systemd-detect-virt non è disponibile:",
+    ] {
+        let (testo, errori) = prova.esegui(&[]);
+        assert!(testo.contains("Macchina virtuale: sconosciuto\n"));
+        assert!(!testo.contains("Avvisi:"));
+        assert!(errori.starts_with(atteso), "{errori}");
+        let (dati, errori_json) = prova.json();
+        assert_eq!(dati.get("virtuale"), Some(&Value::Null));
+        assert_eq!(dati["avvisi"], json!([]));
+        assert_eq!(errori_json, errori);
+        if atteso.ends_with("2.") {
+            prova.rimuovi_programma("systemd-detect-virt");
+        }
     }
 }
 

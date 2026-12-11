@@ -58,6 +58,7 @@ pub(crate) fn mostra(json: bool) -> Result<ExitCode> {
         dispositivi.as_deref().unwrap_or_default(),
         secure_boot,
         uefi,
+        virtuale.as_deref(),
     );
     let riepilogo = Riepilogo {
         sistema,
@@ -258,7 +259,12 @@ fn separa_id(valore: &str) -> (&str, Option<&str>) {
     }
 }
 
-fn raccogli_avvisi(dispositivi: &[Dispositivo], secure_boot: &str, uefi: bool) -> Vec<String> {
+fn raccogli_avvisi(
+    dispositivi: &[Dispositivo],
+    secure_boot: &str,
+    uefi: bool,
+    virtuale: Option<&str>,
+) -> Vec<String> {
     let mut avvisi = Vec::new();
     for dispositivo in dispositivi {
         if dispositivo.tipo != "Disco" && dispositivo.driver == "nessuno" {
@@ -288,6 +294,11 @@ fn raccogli_avvisi(dispositivi: &[Dispositivo], secure_boot: &str, uefi: bool) -
     }
     if !uefi {
         avvisi.push("L'avvio non è UEFI.".into());
+    }
+    if virtuale == Some("qemu") {
+        avvisi.push(
+            "Macchina virtuale emulata senza accelerazione hardware: il sistema è lento. Attiva l'accelerazione (KVM, WHPX o Hypervisor.framework) o, se il processore è diverso, usa una scheda video virtio con OpenGL (VirGL).".into(),
+        );
     }
     avvisi
 }

@@ -684,6 +684,20 @@ reale con Tumas OS. In entrambi gli ambienti `tumas` deve essere nel `PATH`.
    `kvm`) deve comparire dopo `Macchina virtuale:`. Sul PC reale il rilevatore
    restituisce `none` con codice 1 e il riepilogo mostra
    `Macchina virtuale: nessuna`.
+
+   Ripeti la prova in una VM senza accelerazione, per esempio QEMU in
+   emulazione software. `systemd-detect-virt` deve restituire `qemu`.
+   Verifica che `tumas hardware` mostri `Macchina virtuale: qemu` e che
+   l'avviso seguente compaia una sola volta in fondo al riepilogo. Verifica
+   che compaia una sola volta anche come ultimo elemento dell'array `avvisi`
+   di `tumas hardware --json`.
+
+   ```text
+   Macchina virtuale emulata senza accelerazione hardware: il sistema è lento. Attiva l'accelerazione (KVM, WHPX o Hypervisor.framework) o, se il processore è diverso, usa una scheda video virtio con OpenGL (VirGL).
+   ```
+
+   Verifica che l'avviso non compaia in nessuno dei due formati con `kvm`
+   (VM accelerata), VMware (`vmware`), Hyper-V (`microsoft`) o Mac (`apple`).
 4. Verifica che il riepilogo mostri `UEFI` se `test -d /sys/firmware/efi`
    riesce e `BIOS` altrimenti. Il TPM deve risultare `presente` se
    `test -e /sys/class/tpm/tpm0` riesce e `assente` altrimenti.

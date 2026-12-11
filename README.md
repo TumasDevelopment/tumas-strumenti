@@ -419,6 +419,14 @@ Gli avvisi compaiono in fondo al riepilogo nei casi seguenti.
   usa Intel RST o VMD, l'installatore potrebbe non vedere il disco.
 - Secure Boot è spento.
 - L'avvio è in modalità BIOS.
+- Quando `systemd-detect-virt` restituisce `qemu`, cioè una macchina virtuale
+  in emulazione software senza accelerazione hardware, l'avviso seguente
+  compare per ultimo. Con `kvm`, `vmware`, `microsoft`, `oracle`, `apple`,
+  `none` o valori sconosciuti l'avviso non compare.
+
+  ```text
+  Macchina virtuale emulata senza accelerazione hardware: il sistema è lento. Attiva l'accelerazione (KVM, WHPX o Hypervisor.framework) o, se il processore è diverso, usa una scheda video virtio con OpenGL (VirGL).
+  ```
 
 Con `--json` il comando scrive un oggetto JSON sullo standard output, come
 nell'esempio seguente. Gli errori di rilevamento sono segnalati sullo standard
