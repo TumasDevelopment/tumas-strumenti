@@ -345,6 +345,98 @@ alternativi per `lsblk`, `xdg-user-dir` e `df`. Valgono solo nelle build con
 non scaricati sul disco, le impostazioni di Windows e i programmi installati
 non vengono copiati.
 
+### Diagnosi del PC
+
+```text
+tumas hardware
+tumas hardware --json
+```
+
+Il comando opera in sola lettura, come utente normale, senza usare la rete né
+montare nulla. Non usa `sudo`, `pkexec`, D-Bus, `tumasd` né `dmidecode`.
+Restituisce 0 anche se qualche dato è sconosciuto. Il codice 1 è riservato agli
+errori che impediscono al comando di completarsi.
+
+Il riepilogo testuale mostra una voce per riga.
+
+- Sistema e versione da `/etc/os-release`, rispettivamente da `PRETTY_NAME` e
+  `IMAGE_VERSION`, con `VERSION_ID` come ripiego per la versione.
+- Kernel da `/proc/sys/kernel/osrelease`.
+- Processore (`model name`) e numero di processori logici (voci `processor`)
+  da `/proc/cpuinfo`.
+- RAM totale da `MemTotal` in `/proc/meminfo`.
+- Avvio `UEFI` se esiste `/sys/firmware/efi`, altrimenti `BIOS`.
+- Secure Boot da `mokutil --sb-state`, con valore `attivo`, `spento` o
+  `sconosciuto`.
+- TPM `presente` se esiste `/sys/class/tpm/tpm0`, altrimenti `assente`.
+- Macchina virtuale da `systemd-detect-virt`. Su un PC reale, `none` diventa
+  `nessuna` e il codice di uscita 1 del rilevatore è normale. In una VM il
+  riepilogo mostra il valore restituito dal rilevatore.
+- Dispositivi PCI da `lspci -vmmnnk`, con tipo, nome, identificativo
+  `vendor:device` e driver in uso (`nessuno` se manca). Sono incluse solo le
+  schede grafiche (`0300`, `0302`, `0380`), la rete cablata (`0200`), il Wi-Fi
+  (`0280`), l'audio (`0401`, `0403`) e i controller dei dischi (`0104`,
+  `0106`, `0108`).
+
+Gli avvisi compaiono in fondo al riepilogo nei casi seguenti.
+
+- Una scheda grafica, di rete o audio non ha un driver in uso.
+- Una scheda NVIDIA (`10de`) usa `nouveau`. La scheda funziona con il driver
+  libero e la variante NVIDIA non è ancora disponibile.
+- È presente un controller dei dischi in modalità RAID (`0104`). Se Windows
+  usa Intel RST o VMD, l'installatore potrebbe non vedere il disco.
+- Secure Boot è spento.
+- L'avvio è in modalità BIOS.
+
+Con `--json` il comando scrive un oggetto JSON sullo standard output, come
+nell'esempio seguente. Gli errori di rilevamento sono segnalati sullo standard
+error.
+
+```json
+{
+  "sistema": "Tumas OS",
+  "versione": "1.0",
+  "kernel": "6.12.0",
+  "processore": "AMD Ryzen 5 5600G with Radeon Graphics",
+  "processori_logici": 12,
+  "ram_byte": 17179869184,
+  "uefi": true,
+  "secure_boot": "spento",
+  "tpm": true,
+  "virtuale": "none",
+  "dispositivi": [
+    {
+      "tipo": "Rete cablata",
+      "nome": "Realtek Semiconductor Co., Ltd. RTL8111/8168/8211/8411 PCI Express Gigabit Ethernet Controller",
+      "pci": "10ec:8168",
+      "driver": "r8169"
+    }
+  ],
+  "avvisi": ["Secure Boot è spento."]
+}
+```
+
+- `sistema`, `versione`, `kernel` e `processore` sono stringhe o `null`.
+- `processori_logici` e `ram_byte` sono numeri interi o `null`. `ram_byte`
+  esprime il totale in byte.
+- `uefi` e `tpm` sono booleani. `secure_boot` è una stringa con valore
+  `attivo`, `spento` o `sconosciuto`.
+- `virtuale` è una stringa (`none` su un PC reale) o `null`.
+- `dispositivi` è `null` se `lspci` manca o fallisce. Quando `lspci` riesce,
+  è un array di oggetti con le stringhe `tipo`, `nome`, `pci` e `driver`.
+  L'array è vuoto se non ci sono dispositivi delle classi elencate sopra.
+- `avvisi` è un array di stringhe, vuoto quando non ci sono avvisi.
+
+Il comando non raccoglie né stampa numeri di serie, indirizzi MAC, nome del
+PC, nome utente, UUID dei dischi o percorsi della home. Non legge
+`/etc/hostname`, `/sys/class/net` né `/etc/machine-id`.
+
+`TUMAS_RADICE` sostituisce la radice dei percorsi letti. `TUMAS_LSPCI`,
+`TUMAS_MOKUTIL` e `TUMAS_SYSTEMD_DETECT_VIRT` indicano eseguibili alternativi
+per `lspci`, `mokutil` e `systemd-detect-virt`. Queste variabili valgono solo
+nelle build con `debug_assertions` attivo, come quelle di `cargo test`.
+L'immagine le ignora.
+
 ## Servizio tumasd
 
 Il binario `/usr/libexec/tumasd` gira come root. Systemd lo avvia su richiesta

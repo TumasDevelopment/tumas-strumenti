@@ -625,6 +625,61 @@ Le prove con eseguibili alternativi tramite `TUMAS_XDG_USER_DIR` e `TUMAS_DF`
 richiedono una build con `debug_assertions` attivo. L'immagine ignora queste
 variabili.
 
+## Diagnosi del PC
+
+Esegui le prove come utente normale in una VM Tumas OS e ripetile su un PC
+reale con Tumas OS. In entrambi gli ambienti `tumas` deve essere nel `PATH`.
+
+1. Esegui `tumas hardware`. Confronta le schede grafiche, la rete cablata, il
+   Wi-Fi, l'audio e i controller dei dischi con `lspci -k`, verificando anche
+   i driver in uso. Confronta il kernel con `uname -r`.
+2. Confronta lo stato di Secure Boot con `mokutil --sb-state`. Quando è
+   spento, verifica che in fondo al riepilogo compaia `Secure Boot è spento.`.
+3. Esegui `systemd-detect-virt`. Nella VM, il valore restituito (per esempio
+   `kvm`) deve comparire dopo `Macchina virtuale:`. Sul PC reale il rilevatore
+   restituisce `none` con codice 1 e il riepilogo mostra
+   `Macchina virtuale: nessuna`.
+4. Verifica che il riepilogo mostri `UEFI` se `test -d /sys/firmware/efi`
+   riesce e `BIOS` altrimenti. Il TPM deve risultare `presente` se
+   `test -e /sys/class/tpm/tpm0` riesce e `assente` altrimenti.
+5. Esegui `tumas hardware --json` e usa un parser JSON per verificare che
+   l'oggetto contenga le chiavi `sistema`, `versione`, `kernel`, `processore`,
+   `processori_logici`, `ram_byte`, `uefi`, `secure_boot`, `tpm`, `virtuale`,
+   `dispositivi` e `avvisi`. Se `jq` è disponibile, puoi verificare tutte le
+   chiavi con questo comando.
+
+   ```sh
+   tumas hardware --json | jq -e 'has("sistema") and has("versione") and
+     has("kernel") and has("processore") and has("processori_logici") and
+     has("ram_byte") and has("uefi") and has("secure_boot") and has("tpm") and
+     has("virtuale") and has("dispositivi") and has("avvisi")'
+   ```
+
+6. Controlla che nell'uscita testuale e in quella JSON non compaiano il nome
+   del PC (`hostname`), il nome utente (`id -un`), gli indirizzi MAC
+   elencati da `ip link` o il percorso della home (`$HOME`). Per esempio,
+   `tumas hardware | grep -F "$(hostname)"` non deve trovare corrispondenze.
+7. Nascondi i comandi esterni dal `PATH` per provare il caso dei dati
+   sconosciuti. Su Tumas OS `/usr` è in sola lettura. Usa una cartella vuota
+   e lascia installati tutti i pacchetti.
+
+   ```sh
+   (
+     tumas=$(command -v tumas) || exit 1
+     cartella=$(mktemp -d) || exit 1
+     esito=0
+     PATH=$cartella "$tumas" hardware || esito=$?
+     printf 'Codice di uscita: %s\n' "$esito"
+     rm -rf "$cartella"
+   )
+   ```
+
+   Verifica che compaiano `Dispositivi: sconosciuto`,
+   `Secure Boot: sconosciuto` e `Macchina virtuale: sconosciuto` e che il
+   codice di uscita stampato sia 0.
+
+Il comando non richiede privilegi e non modifica il sistema.
+
 ## Tumas Center
 
 Esegui le prove in una VM Tumas OS con Tumas Center installato e una
