@@ -177,7 +177,9 @@ fn mostra_trova(json: bool) -> Result<()> {
 
 impl Riepilogo {
     fn visita(&mut self, blocco: compat::Blocco) {
-        if let Some(tipo) = blocco.fstype {
+        if !blocco.ripristino_windows()
+            && let Some(tipo) = blocco.fstype
+        {
             let percorso = || {
                 blocco
                     .path

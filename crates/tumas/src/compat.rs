@@ -483,6 +483,16 @@ pub(crate) struct Blocco {
     pub(crate) children: Option<Vec<Blocco>>,
 }
 
+const GUID_RIPRISTINO_WINDOWS: &str = "de94bba4-06d1-4d40-a16a-bfd50179d6ac";
+
+impl Blocco {
+    pub(crate) fn ripristino_windows(&self) -> bool {
+        self.parttype
+            .as_deref()
+            .is_some_and(|tipo| tipo.eq_ignore_ascii_case(GUID_RIPRISTINO_WINDOWS))
+    }
+}
+
 #[derive(Default, Serialize)]
 struct RiepilogoDualboot {
     windows: Option<bool>,
@@ -515,11 +525,13 @@ struct IndiziDischi {
 impl IndiziDischi {
     fn visita(&mut self, blocco: Blocco) {
         const GUID_MSR: &str = "e3c9e316-0b5c-4db8-817d-f92df00215ae";
-        self.windows |= blocco
-            .parttype
-            .is_some_and(|tipo| tipo.eq_ignore_ascii_case(GUID_MSR));
+        let ripristino = blocco.ripristino_windows();
+        self.windows |= ripristino
+            || blocco
+                .parttype
+                .is_some_and(|tipo| tipo.eq_ignore_ascii_case(GUID_MSR));
 
-        if let Some(tipo) = blocco.fstype {
+        if !ripristino && let Some(tipo) = blocco.fstype {
             let ntfs = tipo.eq_ignore_ascii_case("ntfs");
             let bitlocker = tipo.eq_ignore_ascii_case("bitlocker");
             if ntfs || bitlocker {

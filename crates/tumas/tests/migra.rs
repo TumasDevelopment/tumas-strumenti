@@ -23,6 +23,7 @@ fi
 cat "$TUMAS_LSBLK_FILE"
 "#;
 const ARGOMENTI_LSBLK: &str = "---\n-J\n-b\n-o\nNAME,PATH,SIZE,FSTYPE,PARTTYPE,LABEL,MOUNTPOINTS\n";
+const TIPO_RIPRISTINO: &str = concat!("DE94BBA4-06D1-4D40", "-A16A-BFD50179D6AC");
 
 struct Prova(PathBuf);
 
@@ -244,6 +245,73 @@ fn segnala_che_non_ci_sono_partizioni_ntfs() {
     prova.scrivi_dischi(json!([{"fstype": "ext4"}]));
     assert_eq!(prova.testo(), "Nessuna partizione NTFS montata.\n");
     assert_eq!(prova.json(), riepilogo_vuoto());
+}
+
+#[test]
+fn elenca_i_profili_della_partizione_dati_e_ignora_il_ripristino() {
+    let prova = Prova::nuova("dati-e-ripristino");
+    let dati = prova.0.join("Dati");
+    let ripristino = prova.0.join("Ripristino");
+    let lucia = dati.join("Users/Lucia");
+    let scrivania = lucia.join("Desktop");
+    let scrivania_ripristino = ripristino.join("Users/Mario/Desktop");
+    fs::create_dir_all(&scrivania).unwrap();
+    fs::create_dir_all(&scrivania_ripristino).unwrap();
+    fs::write(scrivania.join("dati.txt"), b"dati").unwrap();
+    fs::write(scrivania_ripristino.join("ripristino.txt"), b"ripristino").unwrap();
+    prova.scrivi_dischi(json!([{"name": "sda", "children": [
+        {"path": "/dev/sda1", "fstype": "ntfs", "mountpoints": [dati]},
+        {"path": "/dev/sda2", "fstype": "ntfs", "mountpoints": [ripristino],
+         "parttype": TIPO_RIPRISTINO}
+    ]}]));
+
+    assert_eq!(
+        prova.testo(),
+        format!(
+            "Partizione NTFS: {}\nProfilo: Lucia ({})\n  Scrivania: {} (1 file, 4 B)\n",
+            dati.display(),
+            lucia.display(),
+            scrivania.display()
+        )
+    );
+    let mut atteso = riepilogo_vuoto();
+    atteso["profili"] = json!([{
+        "nome": "Lucia", "radice": lucia,
+        "cartelle": [{"nome": "Desktop", "percorso": scrivania, "file": 1, "byte": 4}]
+    }]);
+    assert_eq!(prova.json(), atteso);
+}
+
+#[test]
+fn ignora_il_solo_ripristino_ntfs_o_bitlocker() {
+    let prova = Prova::nuova("solo-ripristino");
+    let file = prova.0.join("file-al-posto-del-montaggio");
+    fs::write(&file, []).unwrap();
+    for (parttype, montaggio) in [
+        (TIPO_RIPRISTINO.to_ascii_lowercase(), None),
+        (TIPO_RIPRISTINO.to_owned(), Some(&file)),
+    ] {
+        for fstype in ["ntfs", "bitlocker"] {
+            prova.scrivi_dischi(json!([{"name": "sda", "children": [{
+                "path": "/dev/sda1", "fstype": fstype, "parttype": parttype,
+                "mountpoints": [montaggio]
+            }]}]));
+            assert_eq!(prova.testo(), "Nessuna partizione NTFS montata.\n");
+            assert_eq!(prova.json(), riepilogo_vuoto());
+        }
+    }
+}
+
+#[test]
+fn visita_il_figlio_ntfs_del_ripristino() {
+    let prova = Prova::nuova("figlio-del-ripristino");
+    prova.scrivi_dischi(json!([{
+        "fstype": "ntfs", "parttype": TIPO_RIPRISTINO,
+        "children": [{"path": "/dev/sda2", "fstype": "ntfs"}]
+    }]));
+    let mut atteso = riepilogo_vuoto();
+    atteso["ntfs_non_montate"] = json!([{"percorso": "/dev/sda2", "etichetta": null}]);
+    assert_eq!(prova.json(), atteso);
 }
 
 #[test]

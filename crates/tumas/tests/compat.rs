@@ -7,6 +7,8 @@ use std::{
     process::{self, Command, Output},
 };
 
+use serde_json::{Value, json};
+
 const BOTTLES: &str = "com.usebottles.bottles";
 const STEAM: &str = "com.valvesoftware.Steam";
 const HEROIC: &str = "com.heroicgameslauncher.hgl";
@@ -902,6 +904,7 @@ const OROLOGIO_SCONOSCIUTO: &str =
     "Windows: rilevato\nNTFS: nessuna\nBitLocker: nessuna\nOrologio: sconosciuto\n";
 const DISCO_CON_MSR: &str =
     r#"{"blockdevices":[{"parttype":"e3c9e316-0b5c-4db8-817d-f92df00215ae"}]}"#;
+const TIPO_RIPRISTINO: &str = concat!("DE94BBA4-06D1-4D40", "-A16A-BFD50179D6AC");
 
 #[test]
 fn mostra_dualboot_in_testo_e_json() {
@@ -944,6 +947,92 @@ fn mostra_dualboot_in_testo_e_json() {
   "orologio_locale": true
 }
 "#,
+    );
+}
+
+#[test]
+fn elenca_solo_la_partizione_ntfs_dati() {
+    let prova = Prova::nuova("dualboot-dati-e-ripristino");
+    prova.scrivi_dischi(
+        &json!({"blockdevices": [{"name": "sda", "children": [
+            {"path": "/dev/sda1", "fstype": "ntfs", "label": "Dati", "mountpoints": ["/dati"]},
+            {"path": "/dev/sda2", "fstype": "ntfs", "parttype": TIPO_RIPRISTINO,
+             "mountpoints": ["/ripristino"]}
+        ]}]})
+        .to_string(),
+    );
+    verifica_successo(
+        prova.esegui_dualboot(false, &[]),
+        &format!(
+            "Windows: rilevato\nNTFS:\n  /dev/sda1  «Dati»  sconosciuta  montata in /dati\n\
+             BitLocker: nessuna\nOrologio: ora locale\n{CONSIGLIO_NTFS}"
+        ),
+    );
+    let output = prova.esegui_dualboot(true, &[]);
+    assert!(output.stderr.is_empty(), "{output:?}");
+    let riepilogo: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        riepilogo,
+        json!({
+            "windows": true,
+            "ntfs": [{
+                "percorso": "/dev/sda1",
+                "etichetta": "Dati",
+                "dimensione": "sconosciuta",
+                "montaggio": "/dati"
+            }],
+            "bitlocker": [],
+            "orologio_locale": true
+        })
+    );
+}
+
+#[test]
+fn rileva_windows_da_solo_ripristino_ntfs_o_bitlocker() {
+    let prova = Prova::nuova("dualboot-solo-ripristino");
+    for (parttype, montaggio) in [
+        (TIPO_RIPRISTINO.to_ascii_lowercase(), None),
+        (TIPO_RIPRISTINO.to_owned(), Some("/ripristino")),
+    ] {
+        for fstype in ["ntfs", "bitlocker"] {
+            prova.scrivi_dischi(
+                &json!({"blockdevices": [{"name": "sda", "children": [{
+                    "path": "/dev/sda1", "fstype": fstype, "parttype": parttype,
+                    "mountpoints": [montaggio]
+                }]}]})
+                .to_string(),
+            );
+            verifica_successo(
+                prova.esegui_dualboot(false, &[]),
+                "Windows: rilevato\nNTFS: nessuna\nBitLocker: nessuna\nOrologio: ora locale\n",
+            );
+            let output = prova.esegui_dualboot(true, &[]);
+            assert!(output.stderr.is_empty(), "{output:?}");
+            let riepilogo: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                riepilogo,
+                json!({"windows": true, "ntfs": [], "bitlocker": [], "orologio_locale": true})
+            );
+        }
+    }
+}
+
+#[test]
+fn visita_il_figlio_ntfs_del_ripristino() {
+    let prova = Prova::nuova("dualboot-figlio-del-ripristino");
+    prova.scrivi_dischi(
+        &json!({"blockdevices": [{
+            "fstype": "ntfs", "parttype": TIPO_RIPRISTINO,
+            "children": [{"path": "/dev/sda2", "fstype": "ntfs"}]
+        }]})
+        .to_string(),
+    );
+    verifica_successo(
+        prova.esegui_dualboot(false, &[]),
+        &format!(
+            "Windows: rilevato\nNTFS:\n  /dev/sda2  «senza etichetta»  sconosciuta  non montata\n\
+             BitLocker: nessuna\nOrologio: ora locale\n{CONSIGLIO_NTFS}"
+        ),
     );
 }
 
