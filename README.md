@@ -287,6 +287,7 @@ ignorate.
 tumas migra trova
 tumas migra trova --json
 tumas migra copia --da CARTELLA_PROFILO
+tumas migra copia --da CARTELLA_PROFILO --onedrive
 tumas migra copia --da CARTELLA_PROFILO --cartelle documenti,immagini
 tumas migra copia --da CARTELLA_PROFILO --prova
 tumas migra copia --da CARTELLA_PROFILO --json
@@ -356,13 +357,16 @@ indicano i file e i byte da copiare. `onedrive_non_copiate` è la lista dei
 percorsi completi delle cartelle OneDrive segnalate a partire da `--da`.
 I percorsi sono assoluti se lo è `--da`. La lista è vuota se non ci sono
 cartelle da segnalare.
+Solo con `--onedrive`, `onedrive_non_copiate` vale sempre `[]` e il JSON include
+`onedrive_solo_cloud` e `onedrive_omonimi`, anche se vuote, con i percorsi
+ordinati dei file di origine così come appaiono nel testo.
 
 `TUMAS_LSBLK`, `TUMAS_XDG_USER_DIR` e `TUMAS_DF` possono indicare eseguibili
 alternativi per `lsblk`, `xdg-user-dir` e `df`. Valgono solo nelle build con
 `debug_assertions` attivo, come quelle di `cargo test`. L'immagine le ignora.
 
-`copia` cerca solo le sei cartelle elencate nella tabella ed esclude OneDrive,
-le impostazioni di Windows e i programmi installati. Se nel profilo c'è una
+`copia` esclude le impostazioni di Windows e i programmi installati.
+Senza `--onedrive` copia solo le sei cartelle elencate nella tabella. Se nel profilo c'è una
 cartella `OneDrive` reale (non un collegamento simbolico) che contiene almeno
 una cartella reale tra i sei nomi cercati da `trova`, il riepilogo testuale
 termina con un avviso anche con
@@ -381,6 +385,24 @@ Copiale a mano con Dolphin da PERCORSO
 L'avviso mostra ogni etichetta una sola volta, anche quando esistono entrambi
 i nomi. `onedrive_non_copiate` contiene tutti i percorsi trovati, in ordine per
 scrivania, documenti e immagini, con il nome inglese prima di quello italiano.
+
+Con `--onedrive`, `copia` copia prima le cartelle locali selezionate e poi
+Scrivania, Documenti e Immagini di OneDrive nelle stesse destinazioni XDG.
+Rispetta `--cartelle`, unisce i nomi inglesi e italiani anche se manca la
+cartella locale e rimuove l'avviso sulle cartelle da copiare a mano.
+
+Un file OneDrive non vuoto che occupa zero blocchi e contiene solo zeri è
+segnalato come «solo nel cloud». L'avviso invita ad aprirlo in Windows o a
+scaricarlo dal sito di OneDrive. Un altro avviso elenca gli omonimi, cioè i
+file OneDrive la cui destinazione è già prevista nello stesso giro oppure
+contiene già un file normale di dimensione diversa. Un file esistente della
+stessa dimensione conta come «Già presenti». I file solo nel cloud e gli
+omonimi non vengono copiati, non occupano spazio nel calcolo e non sono
+errori. Il testo li elenca in quest'ordine.
+
+Le altre cartelle e OneDrive aziendale (per esempio `OneDrive - Azienda`)
+sono esclusi. I file scaricati solo in parte non sono riconosciuti. Il
+comportamento con un vero disco di Windows va provato su un PC reale.
 
 ### Diagnosi del PC
 

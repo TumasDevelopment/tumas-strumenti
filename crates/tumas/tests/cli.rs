@@ -229,7 +229,7 @@ fn mostra_aiuto_dei_comandi_migra() {
     assert!(output.status.success());
     assert!(output.stderr.is_empty());
     let aiuto = String::from_utf8(output.stdout).unwrap();
-    let uso = "Uso: tumas migra copia --da CARTELLA_PROFILO [--cartelle ELENCO] [--prova] [--json]";
+    let uso = "Uso: tumas migra copia --da CARTELLA_PROFILO [--onedrive] [--cartelle ELENCO] [--prova] [--json]";
     assert!(aiuto.lines().any(|riga| riga == uso));
     assert!(aiuto.contains("Copia i file del profilo Windows nelle cartelle utente"));
     let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();

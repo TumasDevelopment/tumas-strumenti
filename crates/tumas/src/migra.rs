@@ -1,8 +1,9 @@
 use std::{
+    collections::HashMap,
     env,
     ffi::OsString,
-    fs::{self, File, FileTimes, FileType},
-    io,
+    fs::{self, DirEntry, File, FileTimes, Metadata},
+    io::{self, Read},
     os::unix::fs::MetadataExt,
     path::{Component, Path, PathBuf},
     process::{self, Command, ExitCode, Stdio},
@@ -37,6 +38,9 @@ pub(crate) enum Comando {
         /// Cartella del profilo utente di Windows da copiare
         #[arg(long, value_name = "CARTELLA", help_heading = "Opzioni")]
         da: Option<PathBuf>,
+        /// Copia anche Scrivania, Documenti e Immagini di OneDrive
+        #[arg(long, help_heading = "Opzioni")]
+        onedrive: bool,
         /// Cartelle da copiare, separate da virgole: scrivania, documenti, immagini, musica, video, scaricati
         #[arg(long, value_name = "ELENCO", help_heading = "Opzioni")]
         cartelle: Option<String>,
@@ -56,9 +60,10 @@ impl Comando {
             Self::Copia {
                 da,
                 cartelle,
+                onedrive,
                 prova,
                 json,
-            } => return copia(da.as_deref(), cartelle.as_deref(), prova, json),
+            } => return copia(da.as_deref(), cartelle.as_deref(), onedrive, prova, json),
         }
         Ok(ExitCode::SUCCESS)
     }
@@ -379,7 +384,7 @@ fn registra<T>(
 }
 
 const USO_COPIA: &str =
-    "tumas migra copia --da CARTELLA_PROFILO [--cartelle ELENCO] [--prova] [--json]";
+    "tumas migra copia --da CARTELLA_PROFILO [--onedrive] [--cartelle ELENCO] [--prova] [--json]";
 const NOMI_CARTELLE: [&str; 6] = [
     "scrivania",
     "documenti",
@@ -406,6 +411,10 @@ struct RiepilogoCopia {
     byte: u128,
     prova: bool,
     onedrive_non_copiate: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    onedrive_solo_cloud: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    onedrive_omonimi: Option<Vec<String>>,
 }
 
 #[derive(Default)]
@@ -421,7 +430,20 @@ struct FileDaCopiare {
     byte: u64,
 }
 
-fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> Result<ExitCode> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TipoPrevisto {
+    File,
+    Cartella,
+    Libera,
+}
+
+fn copia(
+    da: Option<&Path>,
+    cartelle: Option<&str>,
+    copia_onedrive: bool,
+    prova: bool,
+    json: bool,
+) -> Result<ExitCode> {
     let sorgente = da.with_context(|| format!("Uso: {USO_COPIA}"))?;
     let metadata = fs::metadata(sorgente)
         .with_context(|| format!("Cartella non trovata: {}.", sorgente.display()))?;
@@ -431,6 +453,7 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
 
     let selezione = seleziona_cartelle(cartelle)?;
     let destinazioni = destinazioni()?;
+    let mut destinazioni_assolute: [PathBuf; 6] = Default::default();
     let sorgente_assoluta = fs::canonicalize(sorgente)?;
     for &indice in &selezione {
         let destinazione = &destinazioni[indice];
@@ -442,10 +465,13 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
                 sorgente.display()
             );
         }
+        destinazioni_assolute[indice] = assoluta;
     }
 
     let mut riepilogo = RiepilogoCopia {
         prova,
+        onedrive_solo_cloud: copia_onedrive.then(Vec::new),
+        onedrive_omonimi: copia_onedrive.then(Vec::new),
         ..Default::default()
     };
     let mut errori = Vec::new();
@@ -454,10 +480,9 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
         let partenza = sorgente.join(CARTELLE_NOTE[indice].0);
         if cartella_reale(&partenza, &mut errori) {
             let destinazione = &destinazioni[indice];
-            let piano = PianoCopia::nuovo(partenza, destinazione, &mut riepilogo, &mut errori);
-            riepilogo.copiati += piano.file.len() as u64;
-            riepilogo.byte += piano.byte;
-            piani.push((destinazione, piano));
+            let piano =
+                PianoCopia::nuovo(partenza, destinazione, None, &mut riepilogo, &mut errori);
+            piani.push((indice, piano));
         }
     }
 
@@ -468,6 +493,16 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
         .any(|&(_, _, indice)| selezione.contains(&indice))
         && cartella_reale(&onedrive, &mut errori)
     {
+        let mut previste = HashMap::new();
+        if copia_onedrive {
+            for (indice, piano) in &piani {
+                piano.registra_destinazioni(
+                    &destinazioni[*indice],
+                    &destinazioni_assolute[*indice],
+                    &mut previste,
+                );
+            }
+        }
         let mut coppia_inaccessibile = None;
         for (nome, etichetta, indice) in CARTELLE_ONEDRIVE {
             if !selezione.contains(&indice) || coppia_inaccessibile == Some(indice) {
@@ -476,11 +511,25 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
             let percorso = sorgente.join(nome);
             let errori_precedenti = errori.len();
             if cartella_reale(&percorso, &mut errori) {
-                riepilogo
-                    .onedrive_non_copiate
-                    .push(percorso.to_string_lossy().into_owned());
-                if !etichette_onedrive.contains(&etichetta) {
-                    etichette_onedrive.push(etichetta);
+                if copia_onedrive {
+                    let destinazione = &destinazioni[indice];
+                    let assoluta = &destinazioni_assolute[indice];
+                    let piano = PianoCopia::nuovo(
+                        percorso,
+                        destinazione,
+                        Some((assoluta, &previste)),
+                        &mut riepilogo,
+                        &mut errori,
+                    );
+                    piano.registra_destinazioni(destinazione, assoluta, &mut previste);
+                    piani.push((indice, piano));
+                } else {
+                    riepilogo
+                        .onedrive_non_copiate
+                        .push(percorso.to_string_lossy().into_owned());
+                    if !etichette_onedrive.contains(&etichetta) {
+                        etichette_onedrive.push(etichetta);
+                    }
                 }
             } else if errori.len() != errori_precedenti
                 && matches!(fs::symlink_metadata(onedrive.join(".")), Err(errore)
@@ -499,12 +548,20 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
         );
     }
 
+    if let Some(percorsi) = &mut riepilogo.onedrive_solo_cloud {
+        percorsi.sort();
+    }
+    if let Some(percorsi) = &mut riepilogo.onedrive_omonimi {
+        percorsi.sort();
+    }
+
     if !prova {
         let mut dispositivi: Vec<(u64, &Path, u128)> = Vec::new();
-        for (destinazione, piano) in &piani {
+        for (indice, piano) in &piani {
             if piano.file.is_empty() {
                 continue;
             }
+            let destinazione = &destinazioni[*indice];
             crea_cartella(destinazione)?;
             let metadata = fs::metadata(destinazione).map_err(|errore| {
                 anyhow::anyhow!(
@@ -551,6 +608,7 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
         println!("Già presenti: {}", riepilogo.gia_presenti);
         println!("Saltati: {}", riepilogo.saltati);
         println!("Errori: {}", riepilogo.errori);
+        riepilogo.stampa_avvisi_onedrive();
         if !etichette_onedrive.is_empty() {
             println!(
                 "Attenzione: le cartelle di OneDrive non vengono copiate: {}",
@@ -564,6 +622,48 @@ fn copia(da: Option<&Path>, cartelle: Option<&str>, prova: bool, json: bool) -> 
     } else {
         ExitCode::FAILURE
     })
+}
+
+impl RiepilogoCopia {
+    fn stampa_avvisi_onedrive(&self) {
+        if let Some(percorsi) = self
+            .onedrive_solo_cloud
+            .as_deref()
+            .filter(|p| !p.is_empty())
+        {
+            self.stampa_avviso(percorsi, "è solo nel cloud", "sono solo nel cloud");
+            if percorsi.len() == 1 {
+                println!("Aprilo in Windows oppure scaricalo dal sito di OneDrive.");
+            } else {
+                println!("Aprili in Windows oppure scaricali dal sito di OneDrive.");
+            }
+        }
+        if let Some(percorsi) = self.onedrive_omonimi.as_deref().filter(|p| !p.is_empty()) {
+            self.stampa_avviso(
+                percorsi,
+                "ha lo stesso nome di un altro file",
+                "hanno lo stesso nome di un altro file",
+            );
+        }
+    }
+
+    fn stampa_avviso(&self, percorsi: &[String], singolare: &str, plurale: &str) {
+        let uno = percorsi.len() == 1;
+        let motivo = if uno { singolare } else { plurale };
+        let esito = match (self.prova, uno) {
+            (true, true) => "verrà copiato",
+            (true, false) => "verranno copiati",
+            (false, true) => "è stato copiato",
+            (false, false) => "sono stati copiati",
+        };
+        println!(
+            "Attenzione: {} file di OneDrive {motivo} e non {esito}:",
+            percorsi.len()
+        );
+        for percorso in percorsi {
+            println!("  {percorso}");
+        }
+    }
 }
 
 fn seleziona_cartelle(elenco: Option<&str>) -> Result<Vec<usize>> {
@@ -645,24 +745,46 @@ fn percorso_assoluto(percorso: &Path) -> PathBuf {
     reale
 }
 
-fn tipo_destinazione(percorso: &Path, errori: &mut Vec<ErroreLettura>) -> Option<Option<FileType>> {
+fn metadata_destinazione(
+    percorso: &Path,
+    errori: &mut Vec<ErroreLettura>,
+) -> Option<Option<Metadata>> {
     match fs::symlink_metadata(percorso) {
         Err(errore) if errore.kind() == io::ErrorKind::NotFound => Some(None),
-        esito => registra(esito, percorso, errori).map(|metadata| Some(metadata.file_type())),
+        esito => registra(esito, percorso, errori).map(Some),
     }
+}
+
+fn destinazione_assoluta(radice: &Path, assoluta: &Path, percorso: &Path) -> PathBuf {
+    assoluta.join(
+        percorso
+            .strip_prefix(radice)
+            .expect("percorso nella destinazione"),
+    )
 }
 
 impl PianoCopia {
     fn nuovo(
         sorgente: PathBuf,
         destinazione: &Path,
+        previste: Option<(&Path, &HashMap<PathBuf, TipoPrevisto>)>,
         riepilogo: &mut RiepilogoCopia,
         errori: &mut Vec<ErroreLettura>,
     ) -> Self {
         let mut piano = Self::default();
+        let tipo_previsto = |percorso: &Path| {
+            previste.map(|(assoluta, mappa)| {
+                let chiave = destinazione_assoluta(destinazione, assoluta, percorso);
+                mappa.get(&chiave).copied().unwrap_or(TipoPrevisto::Libera)
+            })
+        };
         let mut da_visitare = vec![(sorgente, destinazione.to_path_buf())];
         while let Some((sorgente, destinazione)) = da_visitare.pop() {
-            match tipo_destinazione(&destinazione, errori) {
+            if tipo_previsto(&destinazione) == Some(TipoPrevisto::File) {
+                riepilogo.saltati += 1;
+                continue;
+            }
+            match metadata_destinazione(&destinazione, errori) {
                 Some(None) => piano.cartelle.push(destinazione.clone()),
                 Some(Some(tipo)) if tipo.is_dir() => {}
                 Some(Some(_)) => {
@@ -693,27 +815,46 @@ impl PianoCopia {
                 if tipo.is_dir() {
                     da_visitare.push((partenza, arrivo));
                 } else if tipo.is_file() {
-                    match tipo_destinazione(&arrivo, errori) {
-                        Some(None) => {
-                            if let Some(metadata) = registra(voce.metadata(), &partenza, errori) {
-                                piano.byte += u128::from(metadata.len());
-                                piano.file.push(FileDaCopiare {
-                                    sorgente: partenza,
-                                    destinazione: arrivo,
-                                    byte: metadata.len(),
-                                });
-                            }
-                        }
-                        Some(Some(tipo)) if tipo.is_file() => riepilogo.gia_presenti += 1,
-                        Some(Some(_)) => riepilogo.saltati += 1,
-                        None => {}
-                    }
+                    let Some(byte) = pianifica_file(
+                        &voce,
+                        &partenza,
+                        &arrivo,
+                        tipo_previsto(&arrivo),
+                        riepilogo,
+                        errori,
+                    ) else {
+                        continue;
+                    };
+                    piano.byte += u128::from(byte);
+                    piano.file.push(FileDaCopiare {
+                        sorgente: partenza,
+                        destinazione: arrivo,
+                        byte,
+                    });
                 } else {
                     riepilogo.saltati += 1;
                 }
             }
         }
+        riepilogo.copiati += piano.file.len() as u64;
+        riepilogo.byte += piano.byte;
         piano
+    }
+
+    fn registra_destinazioni(
+        &self,
+        radice: &Path,
+        assoluta: &Path,
+        previste: &mut HashMap<PathBuf, TipoPrevisto>,
+    ) {
+        for cartella in &self.cartelle {
+            let percorso = destinazione_assoluta(radice, assoluta, cartella);
+            previste.entry(percorso).or_insert(TipoPrevisto::Cartella);
+        }
+        for file in &self.file {
+            let percorso = destinazione_assoluta(radice, assoluta, &file.destinazione);
+            previste.entry(percorso).or_insert(TipoPrevisto::File);
+        }
     }
 
     fn esegui(self, riepilogo: &mut RiepilogoCopia) {
@@ -738,6 +879,73 @@ impl PianoCopia {
             }
             riepilogo.copiati -= 1;
             riepilogo.byte -= u128::from(file.byte);
+        }
+    }
+}
+
+fn pianifica_file(
+    voce: &DirEntry,
+    partenza: &Path,
+    arrivo: &Path,
+    previsto: Option<TipoPrevisto>,
+    riepilogo: &mut RiepilogoCopia,
+    errori: &mut Vec<ErroreLettura>,
+) -> Option<u64> {
+    let byte_onedrive = if previsto.is_some() {
+        let metadata = registra(voce.metadata(), partenza, errori)?;
+        if metadata.len() > 0
+            && metadata.blocks() == 0
+            && registra(contenuto_di_soli_zeri(partenza), partenza, errori)?
+        {
+            riepilogo
+                .onedrive_solo_cloud
+                .as_mut()
+                .expect("copia OneDrive attiva")
+                .push(partenza.to_string_lossy().into_owned());
+            return None;
+        }
+        Some(metadata.len())
+    } else {
+        None
+    };
+
+    let destinazione = metadata_destinazione(arrivo, errori)?;
+    if let Some(byte) = byte_onedrive
+        && (previsto == Some(TipoPrevisto::File)
+            || matches!(&destinazione, Some(metadata)
+                if metadata.is_file() && metadata.len() != byte))
+    {
+        riepilogo
+            .onedrive_omonimi
+            .as_mut()
+            .expect("copia OneDrive attiva")
+            .push(partenza.to_string_lossy().into_owned());
+        return None;
+    }
+    match destinazione {
+        None if previsto != Some(TipoPrevisto::Cartella) => {
+            return byte_onedrive
+                .or_else(|| registra(voce.metadata(), partenza, errori).map(|m| m.len()));
+        }
+        Some(metadata) if metadata.is_file() => riepilogo.gia_presenti += 1,
+        _ => riepilogo.saltati += 1,
+    }
+    None
+}
+
+fn contenuto_di_soli_zeri(percorso: &Path) -> io::Result<bool> {
+    let mut file = File::open(percorso)?;
+    let mut buffer = [0; 8192];
+    loop {
+        let letti = match file.read(&mut buffer) {
+            Err(errore) if errore.kind() == io::ErrorKind::Interrupted => continue,
+            esito => esito?,
+        };
+        if letti == 0 {
+            return Ok(true);
+        }
+        if buffer[..letti].iter().any(|&byte| byte != 0) {
+            return Ok(false);
         }
     }
 }

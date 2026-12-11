@@ -1126,7 +1126,7 @@ fn copia_richiede_una_cartella_di_partenza() {
     let prova = ProvaCopia::nuova("copia-partenza-errata");
     assert_eq!(
         errore_copia(&mut prova.comando()),
-        "Uso: tumas migra copia --da CARTELLA_PROFILO [--cartelle ELENCO] [--prova] [--json]\n"
+        "Uso: tumas migra copia --da CARTELLA_PROFILO [--onedrive] [--cartelle ELENCO] [--prova] [--json]\n"
     );
     let assente = prova.profilo.join("assente");
     assert_eq!(
@@ -1265,4 +1265,315 @@ printf 'Avail\n1000000000\n'
         fs::read(prova.destinazione("Documenti").join("file")).unwrap(),
         b"dopo"
     );
+}
+
+fn copia_onedrive(prova: &ProvaCopia) -> Command {
+    let mut comando = prova.copia();
+    comando.arg("--onedrive");
+    comando
+}
+
+fn conteggi_onedrive(mut atteso: Value, solo_cloud: &[&Path], omonimi: &[&Path]) -> Value {
+    atteso["onedrive_solo_cloud"] = json!(solo_cloud);
+    atteso["onedrive_omonimi"] = json!(omonimi);
+    atteso
+}
+
+fn file_sparso(prova: &ProvaCopia, nome: &str) -> PathBuf {
+    use std::os::unix::fs::MetadataExt;
+
+    let percorso = prova.scrivi(nome, b"");
+    let file = File::create(&percorso).unwrap();
+    file.set_len(65536).unwrap();
+    assert_eq!(
+        file.metadata().unwrap().blocks(),
+        0,
+        "Il file system di prova non supporta file sparsi senza blocchi occupati"
+    );
+    percorso
+}
+
+fn testo_copia(comando: &mut Command) -> String {
+    let output = esegui(comando);
+    assert!(output.stderr.is_empty(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn copia_onedrive_unisce_le_cartelle_locali_e_quelle_di_onedrive() {
+    let prova = ProvaCopia::nuova("onedrive-unione");
+    let file = [
+        ("Desktop", "Scrivania", "locale"),
+        ("Documents", "Documenti", "locale"),
+        ("OneDrive/Desktop", "Scrivania", "cloud"),
+        ("OneDrive/Documenti", "Documenti", "cloud"),
+        ("OneDrive/Immagini", "Immagini", "cloud"),
+    ];
+    for (sorgente, _, nome) in file {
+        prova.scrivi(&format!("{sorgente}/{nome}"), b"abc");
+    }
+    assert_eq!(
+        json_copia(&mut copia_onedrive(&prova)),
+        conteggi_onedrive(conteggi(5, 0, 0, 15, false), &[], &[])
+    );
+    for (_, destinazione, nome) in file {
+        assert_eq!(
+            fs::read(prova.destinazione(destinazione).join(nome)).unwrap(),
+            b"abc"
+        );
+    }
+    assert!(!prova.home.join("OneDrive").exists());
+    assert_eq!(
+        testo_copia(&mut copia_onedrive(&prova)),
+        "Copiati: 0 file, 0 B\nGià presenti: 5\nSaltati: 0\nErrori: 0\n"
+    );
+}
+
+#[test]
+fn copia_onedrive_rispetta_il_filtro() {
+    let prova = ProvaCopia::nuova("onedrive-filtro");
+    for nome in [
+        "Documents/locale",
+        "Desktop/locale",
+        "Pictures/locale",
+        "OneDrive/Documents/inglese",
+        "OneDrive/Documenti/italiano",
+        "OneDrive/Scrivania/cloud",
+        "OneDrive/Pictures/cloud",
+        "Music/locale",
+        "Videos/locale",
+        "Downloads/locale",
+    ] {
+        prova.scrivi(nome, b"x");
+    }
+    assert_eq!(
+        json_copia(copia_onedrive(&prova).args(["--cartelle", "documenti"])),
+        conteggi_onedrive(conteggi(3, 0, 0, 3, false), &[], &[])
+    );
+    for nome in ["locale", "inglese", "italiano"] {
+        assert!(prova.destinazione("Documenti").join(nome).is_file());
+    }
+    let mut altre = copia_onedrive(&prova);
+    altre.args(["--cartelle", "musica,video,scaricati"]);
+    assert_eq!(
+        testo_copia(&mut altre),
+        "Copiati: 3 file, 3 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n"
+    );
+    assert_eq!(
+        json_copia(&mut altre),
+        conteggi_onedrive(conteggi(0, 3, 0, 0, false), &[], &[])
+    );
+    for nome in ["Musica", "Video", "Scaricati"] {
+        assert!(prova.destinazione(nome).join("locale").is_file());
+    }
+    assert!(!prova.destinazione("Scrivania").exists());
+    assert!(!prova.destinazione("Immagini").exists());
+}
+
+#[test]
+fn copia_onedrive_prova_e_copia_concordano_e_gli_avvisi_sono_ordinati() {
+    let prova = ProvaCopia::nuova("onedrive-prova");
+    let cloud_scrivania = file_sparso(&prova, "OneDrive/Scrivania/solo");
+    let cloud_documenti = file_sparso(&prova, "OneDrive/Documenti/solo");
+    file_sparso(&prova, "OneDrive/Desktop/desktop.ini");
+    prova.scrivi("Desktop/solo", b"x");
+    prova.scrivi("Documents/solo", b"x");
+    prova.scrivi("Desktop/file", b"x");
+    fs::create_dir(prova.profilo.join("Desktop/Vuota")).unwrap();
+    prova.scrivi("OneDrive/Desktop/Vuota", b"x");
+    prova.scrivi("OneDrive/Desktop/file/sotto", b"x");
+    prova.scrivi("OneDrive/Pictures/file", b"x");
+    let omonimo_scrivania = prova.scrivi("OneDrive/Scrivania/file", b"xx");
+    let omonimo_immagini = prova.scrivi("OneDrive/Immagini/file", b"xx");
+    let avvisi = |esito: &str| {
+        format!(
+            "Attenzione: 2 file di OneDrive sono solo nel cloud e non {esito}:\n  {}\n  {}\n\
+             Aprili in Windows oppure scaricali dal sito di OneDrive.\n\
+             Attenzione: 2 file di OneDrive hanno lo stesso nome di un altro file e non {esito}:\n  {}\n  {}\n",
+            cloud_documenti.display(),
+            cloud_scrivania.display(),
+            omonimo_immagini.display(),
+            omonimo_scrivania.display()
+        )
+    };
+    let avviso_atteso = avvisi("verranno copiati");
+    assert_eq!(
+        testo_copia(copia_onedrive(&prova).arg("--prova")),
+        format!(
+            "Prova: nessun file viene scritto.\nDa copiare: 4 file, 4 B\nGià presenti: 0\nSaltati: 3\nErrori: 0\n{avviso_atteso}"
+        )
+    );
+    let mut simulazione = json_copia(copia_onedrive(&prova).arg("--prova"));
+    assert_eq!(
+        simulazione,
+        conteggi_onedrive(
+            conteggi(4, 0, 3, 4, true),
+            &[&cloud_documenti, &cloud_scrivania],
+            &[&omonimo_immagini, &omonimo_scrivania]
+        )
+    );
+    assert_eq!(fs::read_dir(&prova.home).unwrap().count(), 0);
+    assert!(!prova.temporanea.0.join("argomenti-df").exists());
+    simulazione["prova"] = json!(false);
+    assert_eq!(json_copia(&mut copia_onedrive(&prova)), simulazione);
+    let avviso_atteso = avvisi("sono stati copiati");
+    assert_eq!(
+        testo_copia(&mut copia_onedrive(&prova)),
+        format!("Copiati: 0 file, 0 B\nGià presenti: 4\nSaltati: 3\nErrori: 0\n{avviso_atteso}")
+    );
+}
+
+#[test]
+fn copia_onedrive_esclude_il_file_solo_nel_cloud_dallo_spazio_e_dai_conteggi() {
+    let prova = ProvaCopia::nuova("onedrive-sparso");
+    let sparso = file_sparso(&prova, "OneDrive/Desktop/sparso");
+    prova.scrivi("OneDrive/Desktop/normale", b"abc");
+    let avviso = |esito: &str| {
+        format!(
+            "Attenzione: 1 file di OneDrive è solo nel cloud e non {esito}:\n  {}\n\
+             Aprilo in Windows oppure scaricalo dal sito di OneDrive.\n",
+            sparso.display()
+        )
+    };
+    let avviso_atteso = avviso("verrà copiato");
+    assert_eq!(
+        testo_copia(copia_onedrive(&prova).arg("--prova")),
+        format!(
+            "Prova: nessun file viene scritto.\nDa copiare: 1 file, 3 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n{avviso_atteso}"
+        )
+    );
+    assert_eq!(
+        json_copia(copia_onedrive(&prova).env("TUMAS_DF_DISPONIBILI", "3")),
+        conteggi_onedrive(conteggi(1, 0, 0, 3, false), &[&sparso], &[])
+    );
+    let destinazione = prova.destinazione("Scrivania");
+    assert!(!destinazione.join("sparso").exists());
+    assert_eq!(fs::read(destinazione.join("normale")).unwrap(), b"abc");
+    let avviso_atteso = avviso("è stato copiato");
+    assert_eq!(
+        testo_copia(&mut copia_onedrive(&prova)),
+        format!("Copiati: 0 file, 0 B\nGià presenti: 1\nSaltati: 0\nErrori: 0\n{avviso_atteso}")
+    );
+}
+
+#[test]
+fn copia_onedrive_copia_file_piccoli_e_vuoti_e_ne_conserva_le_date() {
+    let prova = ProvaCopia::nuova("onedrive-piccoli");
+    let destinazione = prova.destinazione("Immagini");
+    let file = [("piccolo", &b"abc"[..], 12345), ("vuoto", &b""[..], 67890)];
+    for (nome, contenuto, secondi) in file {
+        let sorgente = prova.scrivi(&format!("OneDrive/Pictures/{nome}"), contenuto);
+        imposta_data(&sorgente, secondi);
+    }
+    assert_eq!(
+        json_copia(&mut copia_onedrive(&prova)),
+        conteggi_onedrive(conteggi(2, 0, 0, 3, false), &[], &[])
+    );
+    let controlla_destinazione = || {
+        assert_eq!(fs::read_dir(&destinazione).unwrap().count(), 2);
+        for (nome, contenuto, secondi) in file {
+            let file = destinazione.join(nome);
+            assert_eq!(fs::read(&file).unwrap(), contenuto);
+            assert_eq!(
+                fs::metadata(file).unwrap().modified().unwrap(),
+                SystemTime::UNIX_EPOCH + Duration::from_secs(secondi)
+            );
+        }
+    };
+    controlla_destinazione();
+    assert_eq!(
+        testo_copia(&mut copia_onedrive(&prova)),
+        "Copiati: 0 file, 0 B\nGià presenti: 2\nSaltati: 0\nErrori: 0\n"
+    );
+    controlla_destinazione();
+}
+
+#[test]
+fn copia_onedrive_segnala_omonimi_nello_stesso_giro_anche_della_stessa_dimensione() {
+    let prova = ProvaCopia::nuova("onedrive-omonimi-giro");
+    prova.scrivi("Desktop/file", b"locale");
+    let omonimo = prova.scrivi("OneDrive/Desktop/file", b"cloud");
+    let avviso = |esito: &str| {
+        format!(
+            "Attenzione: 1 file di OneDrive ha lo stesso nome di un altro file e non {esito}:\n  {}\n",
+            omonimo.display()
+        )
+    };
+    let avviso_atteso = avviso("verrà copiato");
+    assert_eq!(
+        testo_copia(copia_onedrive(&prova).arg("--prova")),
+        format!(
+            "Prova: nessun file viene scritto.\nDa copiare: 1 file, 6 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n{avviso_atteso}"
+        )
+    );
+    let avviso_atteso = avviso("è stato copiato");
+    assert_eq!(
+        testo_copia(&mut copia_onedrive(&prova)),
+        format!("Copiati: 1 file, 6 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n{avviso_atteso}")
+    );
+    assert_eq!(
+        fs::read(prova.destinazione("Scrivania").join("file")).unwrap(),
+        b"locale"
+    );
+
+    prova.scrivi("OneDrive/Documents/file", b"abc");
+    let omonimo_onedrive = prova.scrivi("OneDrive/Documenti/file", b"def");
+    assert_eq!(
+        json_copia(&mut copia_onedrive(&prova)),
+        conteggi_onedrive(
+            conteggi(1, 1, 0, 3, false),
+            &[],
+            &[&omonimo, &omonimo_onedrive]
+        )
+    );
+    assert_eq!(
+        fs::read(prova.destinazione("Documenti").join("file")).unwrap(),
+        b"abc"
+    );
+}
+
+#[test]
+fn copia_onedrive_distingue_le_destinazioni_gia_presenti() {
+    let prova = ProvaCopia::nuova("onedrive-omonimi-esistenti");
+    let destinazione = prova.destinazione("Scrivania");
+    fs::create_dir(&destinazione).unwrap();
+    for nome in ["diverso", "uguale", "sparso"] {
+        fs::write(destinazione.join(nome), b"xyz").unwrap();
+    }
+    let omonimo = prova.scrivi("OneDrive/Desktop/diverso", b"12345");
+    prova.scrivi("OneDrive/Desktop/uguale", b"123");
+    let sparso = file_sparso(&prova, "OneDrive/Desktop/sparso");
+
+    assert_eq!(
+        json_copia(&mut copia_onedrive(&prova)),
+        conteggi_onedrive(conteggi(0, 1, 0, 0, false), &[&sparso], &[&omonimo])
+    );
+    for nome in ["diverso", "uguale", "sparso"] {
+        assert_eq!(fs::read(destinazione.join(nome)).unwrap(), b"xyz");
+    }
+}
+
+#[test]
+fn copia_onedrive_ignora_la_radice_assente_o_collegata_e_aggiunge_le_chiavi_solo_con_opzione() {
+    let prova = ProvaCopia::nuova("onedrive-radice");
+    let esterna = prova.temporanea.0.join("Esterna");
+    fs::create_dir_all(esterna.join("Desktop")).unwrap();
+    fs::write(esterna.join("Desktop/esterno"), b"xyz").unwrap();
+    assert_eq!(json_copia(&mut prova.copia()), conteggi(0, 0, 0, 0, false));
+    let json = testo_copia(copia_onedrive(&prova).arg("--json"));
+    assert!(json.ends_with(
+        "  \"onedrive_non_copiate\": [],\n  \"onedrive_solo_cloud\": [],\n  \"onedrive_omonimi\": []\n}\n"
+    ), "{json}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&json).unwrap(),
+        conteggi_onedrive(conteggi(0, 0, 0, 0, false), &[], &[])
+    );
+
+    symlink(esterna, prova.profilo.join("OneDrive")).unwrap();
+    assert_eq!(testo_copia(copia_onedrive(&prova).arg("--json")), json);
+    assert_eq!(
+        testo_copia(&mut copia_onedrive(&prova)),
+        "Copiati: 0 file, 0 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n"
+    );
+    assert_eq!(fs::read_dir(&prova.home).unwrap().count(), 0);
 }

@@ -667,7 +667,39 @@ punto 1.
    `[]`. Infine ripeti senza filtro con `OneDrive`
    assente e con `OneDrive` come collegamento simbolico nel profilo di
    prova. In entrambi i casi le due righe devono essere assenti e la lista
-   JSON deve essere vuota.
+   JSON deve essere vuota. Senza `--onedrive` verifica che il JSON abbia sette chiavi e che
+   `onedrive_solo_cloud` e `onedrive_omonimi` siano assenti.
+
+8. Riparti da destinazioni XDG vuote. Esegui `tumas migra copia --da "$profilo"
+   --onedrive`. Verifica che i file del punto 7 arrivino nelle destinazioni
+   XDG anche se manca la cartella locale e che l'avviso precedente sia assente.
+
+   - Su destinazioni vuote prova `--cartelle documenti` e verifica che copi
+     solo Documenti, anche da entrambi i nomi OneDrive. Con
+     `--cartelle musica,video,scaricati` verifica la sola copia locale.
+   - Da Windows, rendi un file di OneDrive disponibile solo online usando
+     «Libera spazio». Esegui prima `--onedrive --prova --json` e poi
+     `--onedrive --json`. Verifica che la simulazione lasci intatte le
+     destinazioni e che i JSON differiscano solo per `prova`. Il segnaposto
+     deve comparire in `onedrive_solo_cloud` ed essere escluso da copia, byte
+     ed errori. Verifica nel testo l'invito ad aprirlo in Windows o scaricarlo.
+   - Con lo stesso nome nel profilo locale e in OneDrive verifica che venga
+     copiato il file locale e segnalato l'omonimo. Crea inoltre due file nella
+     destinazione con lo stesso nome di due file OneDrive. Verifica che
+     entrambi conservino il contenuto. Quello di dimensione diversa deve
+     apparire in `onedrive_omonimi`, quello della stessa dimensione con
+     contenuto diverso deve contare come «Già presenti».
+   - Verifica che dopo `"onedrive_non_copiate": []` il JSON includa
+     `onedrive_solo_cloud` e `onedrive_omonimi`, con gli stessi percorsi
+     ordinati del testo. Con OneDrive assente o come collegamento simbolico
+     verifica che le liste siano vuote e la copia locale riesca senza avvisi.
+   - Ripeti la copia vera e verifica `Copiati: 0` e che gli elenchi, i
+     contenuti e le date di modifica restino invariati.
+
+   Si copiano solo Scrivania, Documenti e Immagini di `OneDrive`. Le altre
+   cartelle e OneDrive aziendale (per esempio `OneDrive - Azienda`) sono
+   esclusi. I file scaricati solo in parte non sono riconosciuti. Prova con
+   un vero disco di Windows su un PC reale.
 
 Le prove con eseguibili alternativi tramite `TUMAS_XDG_USER_DIR` e `TUMAS_DF`
 richiedono una build con `debug_assertions` attivo. L'immagine ignora queste
