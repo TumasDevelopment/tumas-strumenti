@@ -158,23 +158,33 @@ fn df() -> Command {
 }
 
 pub(crate) fn spazio_libero(destinazione: &Path) -> Result<u128> {
-    let errore_spazio = |errore: &str| {
-        anyhow::anyhow!(
-            "Impossibile controllare lo spazio libero in «{}»: {errore}",
-            destinazione.display()
-        )
+    spazio_libero_in(destinazione, Lingua::Italiano)
+}
+
+fn spazio_libero_in(destinazione: &Path, lingua: Lingua) -> Result<u128> {
+    let percorso = destinazione.display();
+    let errore_spazio = |errore: String| match lingua {
+        Lingua::Italiano => {
+            anyhow!("Impossibile controllare lo spazio libero in «{percorso}»: {errore}")
+        }
+        Lingua::Inglese => anyhow!("Cannot check the free space in \"{percorso}\": {errore}"),
     };
     let output = df()
         .args(["--output=avail", "-B1"])
         .arg(destinazione)
         .stdin(Stdio::null())
         .output()
-        .map_err(|errore| errore_spazio(&format!("df non è disponibile: {errore}")))?;
+        .map_err(|errore| {
+            errore_spazio(match lingua {
+                Lingua::Italiano => format!("df non è disponibile: {errore}"),
+                Lingua::Inglese => format!("df is not available: {errore}"),
+            })
+        })?;
     if !output.status.success() {
-        return Err(errore_spazio(&descrivi_uscita_in(
+        return Err(errore_spazio(descrivi_uscita_in(
             output.status,
             "df",
-            Lingua::Italiano,
+            lingua,
         )));
     }
     let testo = String::from_utf8_lossy(&output.stdout);
@@ -183,10 +193,12 @@ pub(crate) fn spazio_libero(destinazione: &Path) -> Result<u128> {
         .map(str::trim)
         .rfind(|riga| !riga.is_empty())
         .unwrap_or_default();
-    valore
-        .parse::<u64>()
-        .map(u128::from)
-        .map_err(|_| errore_spazio(&format!("risposta di df non valida: «{valore}».")))
+    valore.parse::<u64>().map(u128::from).map_err(|_| {
+        errore_spazio(match lingua {
+            Lingua::Italiano => format!("risposta di df non valida: «{valore}»."),
+            Lingua::Inglese => format!("invalid df response: \"{valore}\"."),
+        })
+    })
 }
 
 fn installato(id: &str) -> bool {
@@ -965,8 +977,13 @@ impl Programmi {
 }
 
 fn leggi_virtualizzazione() -> Result<bool, String> {
-    let cpuinfo = fs::read_to_string(percorso("/proc/cpuinfo"))
-        .map_err(|errore| format!("impossibile leggere la virtualizzazione: {errore}"))?;
+    let cpuinfo = fs::read_to_string(percorso("/proc/cpuinfo")).map_err(|errore| {
+        testo!(
+            "impossibile leggere la virtualizzazione: {errore}",
+            "cannot read virtualization: {errore}",
+            errore = errore,
+        )
+    })?;
     Ok(cpuinfo
         .lines()
         .filter_map(|riga| riga.split_once(':'))
@@ -979,20 +996,32 @@ fn leggi_virtualizzazione() -> Result<bool, String> {
 }
 
 pub(crate) fn leggi_ram() -> Result<u64, String> {
-    let meminfo = fs::read_to_string(percorso("/proc/meminfo"))
-        .map_err(|errore| format!("impossibile leggere la RAM: {errore}"))?;
+    leggi_ram_in(Lingua::Italiano)
+}
+
+fn leggi_ram_in(lingua: Lingua) -> Result<u64, String> {
+    let meminfo = fs::read_to_string(percorso("/proc/meminfo")).map_err(|errore| match lingua {
+        Lingua::Italiano => format!("impossibile leggere la RAM: {errore}"),
+        Lingua::Inglese => format!("cannot read RAM: {errore}"),
+    })?;
     let valore = meminfo
         .lines()
         .find_map(|riga| riga.strip_prefix("MemTotal:"))
-        .ok_or("impossibile leggere la RAM: voce MemTotal assente")?
+        .ok_or(match lingua {
+            Lingua::Italiano => "impossibile leggere la RAM: voce MemTotal assente",
+            Lingua::Inglese => "cannot read RAM: MemTotal entry is missing",
+        })?
         .trim();
     let valore = valore.strip_suffix("kB").unwrap_or(valore).trim();
     valore
         .parse::<u64>()
         .ok()
         .and_then(|kilobyte| kilobyte.checked_mul(1024))
-        .ok_or_else(|| {
-            format!("impossibile leggere la RAM: valore di MemTotal non valido: «{valore}».")
+        .ok_or_else(|| match lingua {
+            Lingua::Italiano => {
+                format!("impossibile leggere la RAM: valore di MemTotal non valido: «{valore}».")
+            }
+            Lingua::Inglese => format!("cannot read RAM: invalid MemTotal value: \"{valore}\"."),
         })
 }
 
@@ -1020,13 +1049,12 @@ fn mostra_vm(json: bool) -> Result<()> {
     let kvm = OpenOptions::new()
         .read(true)
         .write(true)
-        .open(percorso("/dev/kvm"))
-        .is_ok();
-    let ram = leggi_ram();
+        .open(percorso("/dev/kvm"));
+    let ram = leggi_ram_in(lingua());
     let spazio = env::var_os("HOME")
         .filter(|home| !home.is_empty())
-        .ok_or_else(|| anyhow!("HOME non impostata"))
-        .and_then(|home| spazio_libero(Path::new(&home)));
+        .ok_or_else(|| anyhow!(testo_statico!("HOME non impostata", "HOME is not set")))
+        .and_then(|home| spazio_libero_in(Path::new(&home), lingua()));
 
     let virtualizzazione_attiva = virtualizzazione.as_ref().ok().copied();
     let ram_byte = ram.as_ref().ok().copied();
@@ -1039,7 +1067,7 @@ fn mostra_vm(json: bool) -> Result<()> {
     let programmi = rileva_programmi_vm();
     let mancanti: Vec<_> = [
         ("virtualizzazione", virtualizzazione_attiva == Some(true)),
-        ("kvm", kvm),
+        ("kvm", kvm.is_ok()),
         ("ram", ram_byte.is_some_and(|byte| byte >= RAM_MINIMA)),
         (
             "spazio",
@@ -1056,7 +1084,7 @@ fn mostra_vm(json: bool) -> Result<()> {
     .collect();
     let riepilogo = RiepilogoVm {
         virtualizzazione: virtualizzazione_attiva,
-        kvm,
+        kvm: kvm.is_ok(),
         ram_byte,
         ram_livello,
         spazio_libero_byte,
@@ -1065,95 +1093,157 @@ fn mostra_vm(json: bool) -> Result<()> {
         mancanti,
     };
     if json {
-        let output = serde_json::to_string_pretty(&riepilogo)
-            .context("Impossibile generare il riepilogo JSON")?;
+        let output = serde_json::to_string_pretty(&riepilogo).with_context(|| {
+            testo_statico!(
+                "Impossibile generare il riepilogo JSON",
+                "Cannot generate the JSON summary",
+            )
+        })?;
         println!("{output}");
     } else {
         stampa_vm(&riepilogo);
     }
     for errore in [
         virtualizzazione.err(),
+        kvm.err()
+            .filter(|errore| errore.kind() != io::ErrorKind::NotFound)
+            .map(|errore| {
+                testo!(
+                    "impossibile aprire /dev/kvm: {errore}",
+                    "cannot open /dev/kvm: {errore}",
+                    errore = errore,
+                )
+            }),
         ram.err(),
         spazio.err().map(|errore| errore.to_string()),
     ]
     .into_iter()
     .flatten()
     {
-        eprintln!("Avviso: {errore}");
+        let prefisso = testo_statico!("Avviso", "Warning");
+        eprintln!("{prefisso}: {errore}");
     }
     Ok(())
 }
 
 fn stampa_vm(riepilogo: &RiepilogoVm) {
-    match riepilogo.virtualizzazione {
-        Some(true) => println!("Virtualizzazione: attiva"),
-        Some(false) => {
-            println!("Virtualizzazione: non attiva");
-            println!("Consiglio: attiva VT-x o AMD-V nel BIOS o UEFI.");
-        }
-        None => {
-            println!("Virtualizzazione: sconosciuta");
-            println!("Consiglio: non è stato possibile leggere /proc/cpuinfo.");
-        }
-    }
-    if riepilogo.kvm {
-        println!("KVM: disponibile");
+    let virtualizzazione = match riepilogo.virtualizzazione {
+        Some(true) => testo_statico!("Virtualizzazione: attiva", "Virtualization: enabled"),
+        Some(false) => testo_statico!(
+            "Virtualizzazione: non attiva\nConsiglio: attiva VT-x o AMD-V nel BIOS o UEFI.",
+            "Virtualization: disabled\nHint: enable VT-x or AMD-V in the BIOS or UEFI.",
+        ),
+        None => testo_statico!(
+            "Virtualizzazione: sconosciuta\nConsiglio: non è stato possibile leggere /proc/cpuinfo.",
+            "Virtualization: unknown\nHint: /proc/cpuinfo could not be read.",
+        ),
+    };
+    println!("{virtualizzazione}");
+    let kvm = if riepilogo.kvm {
+        testo_statico!("KVM: disponibile", "KVM: available")
     } else {
-        println!("KVM: non disponibile");
-        println!(
-            "Consiglio: verifica che /dev/kvm esista e che il tuo utente possa aprirlo (gruppo kvm)."
-        );
-    }
+        testo_statico!(
+            "KVM: non disponibile\nConsiglio: verifica che /dev/kvm esista e che il tuo utente possa aprirlo (gruppo kvm).",
+            "KVM: not available\nHint: check that /dev/kvm exists and that your user can open it (kvm group).",
+        )
+    };
+    println!("{kvm}");
     if let Some((byte, livello)) = riepilogo.ram_byte.zip(riepilogo.ram_livello) {
+        let (livello, consiglio) = match livello {
+            "insufficiente" => (
+                testo_statico!("insufficiente", "insufficient"),
+                Some(testo_statico!(
+                    "Consiglio: servono almeno 8 GiB di RAM: Windows in macchina virtuale ne usa almeno 4 e il resto serve al sistema.",
+                    "Hint: at least 8 GiB of RAM are required: Windows in a virtual machine uses at least 4 and the rest is for the system.",
+                )),
+            ),
+            "sufficiente" => (
+                testo_statico!("sufficiente", "sufficient"),
+                Some(testo_statico!(
+                    "Nota: la RAM basta appena per Windows in macchina virtuale.",
+                    "Note: the RAM is just enough for Windows in a virtual machine.",
+                )),
+            ),
+            _ => (testo_statico!("consigliata", "recommended"), None),
+        };
         println!(
             "RAM: {} ({livello})",
             dimensione_leggibile(u128::from(byte))
         );
-        if livello == "insufficiente" {
-            println!(
-                "Consiglio: servono almeno 8 GiB di RAM: Windows in macchina virtuale ne usa almeno 4 e il resto serve al sistema."
-            );
-        } else if livello == "sufficiente" {
-            println!("Nota: la RAM basta appena per Windows in macchina virtuale.");
+        if let Some(consiglio) = consiglio {
+            println!("{consiglio}");
         }
     } else {
-        println!("RAM: sconosciuta");
-        println!("Consiglio: non è stato possibile leggere /proc/meminfo.");
+        let ram = testo_statico!(
+            "RAM: sconosciuta\nConsiglio: non è stato possibile leggere /proc/meminfo.",
+            "RAM: unknown\nHint: /proc/meminfo could not be read.",
+        );
+        println!("{ram}");
     }
     if let Some(byte) = riepilogo.spazio_libero_byte {
-        println!("Spazio libero: {}", dimensione_leggibile(byte));
+        let etichetta = testo_statico!("Spazio libero", "Free space");
+        println!("{etichetta}: {}", dimensione_leggibile(byte));
         if byte < SPAZIO_MINIMO {
-            println!(
-                "Consiglio: libera almeno 32 GiB nella cartella HOME per Windows in macchina virtuale."
+            let consiglio = testo_statico!(
+                "Consiglio: libera almeno 32 GiB nella cartella HOME per Windows in macchina virtuale.",
+                "Hint: free at least 32 GiB in the HOME folder for Windows in a virtual machine.",
             );
+            println!("{consiglio}");
         }
     } else {
-        println!("Spazio libero: sconosciuto");
-        println!(
-            "Consiglio: non è stato possibile controllare lo spazio libero nella cartella HOME."
+        let spazio = testo_statico!(
+            "Spazio libero: sconosciuto\nConsiglio: non è stato possibile controllare lo spazio libero nella cartella HOME.",
+            "Free space: unknown\nHint: the free space in the HOME folder could not be checked.",
         );
+        println!("{spazio}");
     }
     let mut programmi_mancanti = Vec::new();
     for (_, nome, presente) in riepilogo.programmi.controlli() {
-        let esito = if presente { "presente" } else { "non presente" };
+        let esito = if presente {
+            testo_statico!("presente", "present")
+        } else {
+            testo_statico!("non presente", "not present")
+        };
         println!("{nome}: {esito}");
         if !presente {
             programmi_mancanti.push(nome);
         }
     }
     if !programmi_mancanti.is_empty() {
-        println!(
+        let consiglio = testo!(
             "Consiglio: installa i programmi mancanti: {}.",
-            programmi_mancanti.join(", ")
+            "Hint: install the missing programs: {}.",
+            programmi_mancanti.join(", "),
         );
+        println!("{consiglio}");
     }
-    println!("Nota: Windows e la licenza non sono inclusi.");
-    if riepilogo.pronto {
-        println!("Pronto per Windows in macchina virtuale: si");
+    let nota = testo_statico!(
+        "Nota: Windows e la licenza non sono inclusi.",
+        "Note: Windows and the license are not included.",
+    );
+    println!("{nota}");
+    let esito = if riepilogo.pronto {
+        testo_statico!(
+            "Pronto per Windows in macchina virtuale: si",
+            "Ready for Windows in a virtual machine: yes",
+        )
+        .to_owned()
     } else {
-        println!(
+        let mancanti: Vec<_> = riepilogo
+            .mancanti
+            .iter()
+            .map(|&id| match id {
+                "virtualizzazione" => testo_statico!("virtualizzazione", "virtualization"),
+                "spazio" => testo_statico!("spazio", "space"),
+                "podman_compose" => testo_statico!("podman_compose", "podman-compose"),
+                _ => id,
+            })
+            .collect();
+        testo!(
             "Pronto per Windows in macchina virtuale: no. Manca: {}.",
-            riepilogo.mancanti.join(", ")
-        );
-    }
+            "Ready for Windows in a virtual machine: no. Missing: {}.",
+            mancanti.join(", "),
+        )
+    };
+    println!("{esito}");
 }

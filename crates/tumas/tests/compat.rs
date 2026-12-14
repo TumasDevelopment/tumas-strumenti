@@ -309,12 +309,17 @@ impl Prova {
         self.prepara_programmi("bin-tutto", PROGRAMMI_VM)
     }
 
-    fn esegui_vm(&self, json: bool, bin: &Path, variabili: &[(&str, &str)]) -> Output {
+    fn comando_vm(&self, json: bool, bin: &Path) -> Command {
         let mut comando = self.comando(&["vm"]);
         comando.env("HOME", &self.0).env("PATH", bin);
         if json {
             comando.arg("--json");
         }
+        comando
+    }
+
+    fn esegui_vm(&self, json: bool, bin: &Path, variabili: &[(&str, &str)]) -> Output {
+        let mut comando = self.comando_vm(json, bin);
         let output = comando.envs(variabili.iter().copied()).output().unwrap();
         assert_eq!(output.status.code(), Some(0), "{output:?}");
         self.verifica_chiamate_dualboot(false, false);
@@ -1816,4 +1821,162 @@ fn mostra_i_controlli_vm_non_verificabili_in_json() {
     assert!(righe[0].starts_with("Avviso: impossibile leggere la virtualizzazione: "));
     assert!(righe[1].starts_with("Avviso: impossibile leggere la RAM: "));
     assert!(righe[2].starts_with("Avviso: Impossibile controllare lo spazio libero in "));
+}
+
+#[test]
+fn mostra_vm_pronta_in_inglese_con_lo_stesso_json() {
+    let prova = Prova::nuova("vm-pronta-en");
+    let bin = prova.prepara_vm();
+    let variabili = [SPAZIO_VM[0], ("TUMAS_LINGUA", "en")];
+    verifica_successo(
+        prova.esegui_vm(false, &bin, &variabili),
+        "\
+Virtualization: enabled
+KVM: available
+RAM: 32,0 GiB (recommended)
+Free space: 100,0 GiB
+WinBoat: present
+Podman: present
+podman-compose: present
+FreeRDP: present
+Note: Windows and the license are not included.
+Ready for Windows in a virtual machine: yes
+",
+    );
+    let italiano = prova.esegui_vm(true, &bin, SPAZIO_VM);
+    let inglese = prova.esegui_vm(true, &bin, &variabili);
+    assert_eq!(inglese.stdout, italiano.stdout);
+    assert!(inglese.stderr.is_empty());
+}
+
+#[test]
+fn segnala_virtualizzazione_kvm_e_livelli_ram_in_inglese() {
+    let prova = Prova::nuova("vm-requisiti-en");
+    let bin = prova.prepara_vm();
+    let variabili = [SPAZIO_VM[0], ("TUMAS_LINGUA", "en")];
+    prova.scrivi_cpuinfo("flags: fpu\n");
+    prova.imposta_kvm(false);
+    for (kilobyte, righe, mancanti) in [
+        (
+            4194304,
+            "RAM: 4,0 GiB (insufficient)\nHint: at least 8 GiB of RAM are required: Windows in a virtual machine uses at least 4 and the rest is for the system.\n",
+            "virtualization, kvm, ram",
+        ),
+        (
+            8388608,
+            "RAM: 8,0 GiB (sufficient)\nNote: the RAM is just enough for Windows in a virtual machine.\n",
+            "virtualization, kvm",
+        ),
+    ] {
+        prova.scrivi_meminfo(&format!("MemTotal: {kilobyte} kB\n"));
+        let output = prova.esegui_vm(false, &bin, &variabili);
+        verifica_successo(
+            output,
+            &format!(
+                "\
+Virtualization: disabled
+Hint: enable VT-x or AMD-V in the BIOS or UEFI.
+KVM: not available
+Hint: check that /dev/kvm exists and that your user can open it (kvm group).
+{righe}Free space: 100,0 GiB
+WinBoat: present
+Podman: present
+podman-compose: present
+FreeRDP: present
+Note: Windows and the license are not included.
+Ready for Windows in a virtual machine: no. Missing: {mancanti}.
+"
+            ),
+        );
+    }
+}
+
+#[test]
+fn segnala_spazio_e_programmi_mancanti_in_inglese() {
+    let prova = Prova::nuova("vm-spazio-programmi-en");
+    prova.prepara_vm();
+    let bin = prova.prepara_programmi("bin-vuota", &[]);
+    let variabili = [
+        ("TUMAS_DF_DISPONIBILI", "33285996544"),
+        ("TUMAS_LINGUA", "en"),
+    ];
+    let output = prova.esegui_vm(false, &bin, &variabili);
+    verifica_controllo_vm(
+        &output,
+        "\
+Free space: 31,0 GiB
+Hint: free at least 32 GiB in the HOME folder for Windows in a virtual machine.
+WinBoat: not present
+Podman: not present
+podman-compose: not present
+FreeRDP: not present
+Hint: install the missing programs: WinBoat, Podman, podman-compose, FreeRDP.
+Note: Windows and the license are not included.
+",
+        "Ready for Windows in a virtual machine: no. Missing: space, winboat, podman, podman-compose, freerdp.\n",
+    );
+    assert!(output.stderr.is_empty());
+    let json = json_vm(&prova.esegui_vm(true, &bin, &variabili));
+    assert_eq!(
+        json["mancanti"],
+        json!(["spazio", "winboat", "podman", "podman_compose", "freerdp"])
+    );
+}
+
+#[test]
+fn segnala_controlli_vm_sconosciuti_in_inglese() {
+    let prova = Prova::nuova("vm-errori-en");
+    fs::create_dir_all(prova.0.join("dev/kvm")).unwrap();
+    let bin = prova.prepara_programmi("bin-tutto", PROGRAMMI_VM);
+    for (variabile_df, avviso) in [
+        (
+            Some(("TUMAS_DF_DISPONIBILI", "invalid")),
+            "invalid df response: \"invalid\".",
+        ),
+        (Some(("TUMAS_DF", "./df-assente")), "df is not available: "),
+        (None, "Warning: HOME is not set"),
+    ] {
+        let esegui = |json| {
+            let mut comando = prova.comando_vm(json, &bin);
+            comando.env("TUMAS_LINGUA", "en");
+            if let Some((chiave, valore)) = variabile_df {
+                comando.env(chiave, valore);
+            } else {
+                comando.env_remove("HOME");
+            }
+            let output = comando.output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            output
+        };
+        let output = esegui(false);
+        let stdout = std::str::from_utf8(&output.stdout).unwrap();
+        for riga in [
+            "Virtualization: unknown\nHint: /proc/cpuinfo could not be read.",
+            "RAM: unknown\nHint: /proc/meminfo could not be read.",
+            "Free space: unknown\nHint: the free space in the HOME folder could not be checked.",
+        ] {
+            assert!(stdout.contains(riga), "{stdout}");
+        }
+        let json = esegui(true);
+        assert_eq!(json.stderr, output.stderr);
+        let stderr = std::str::from_utf8(&output.stderr).unwrap();
+        assert!(stderr.starts_with("Warning: cannot read virtualization: "));
+        assert!(stderr.contains("\nWarning: cannot open /dev/kvm: "));
+        assert!(stderr.contains("\nWarning: cannot read RAM: "), "{stderr}");
+        assert!(stderr.lines().nth(3).unwrap().starts_with("Warning: "));
+        assert!(stderr.contains(avviso), "{stderr}");
+        let json = json_vm(&json);
+        for chiave in [
+            "virtualizzazione",
+            "ram_byte",
+            "ram_livello",
+            "spazio_libero_byte",
+        ] {
+            assert_eq!(json.get(chiave), Some(&Value::Null));
+        }
+        assert_eq!(
+            json["mancanti"],
+            json!(["virtualizzazione", "kvm", "ram", "spazio"])
+        );
+    }
 }
