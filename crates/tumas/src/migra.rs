@@ -13,7 +13,10 @@ use anyhow::{Context, Result, bail};
 use clap::Subcommand;
 use serde::Serialize;
 
-use crate::{MODELLO_AIUTO, compat};
+use crate::{
+    MODELLO_AIUTO, compat,
+    lingua::{Lingua, lingua, testo, testo_statico},
+};
 
 #[derive(Subcommand)]
 pub(crate) enum Comando {
@@ -154,12 +157,24 @@ fn mostra_trova(json: bool) -> Result<()> {
     let mut riepilogo = Riepilogo::default();
     match compat::leggi_dischi() {
         Ok(dischi) => {
+            let percorso_sconosciuto = if json {
+                "sconosciuto"
+            } else {
+                testo_statico!("sconosciuto", "unknown")
+            };
             for blocco in dischi {
-                riepilogo.visita(blocco);
+                riepilogo.visita(blocco, percorso_sconosciuto);
             }
         }
         Err(errore) => {
-            eprintln!("Avviso: impossibile leggere i dischi: {errore}");
+            eprintln!(
+                "{}",
+                testo!(
+                    "Avviso: impossibile leggere i dischi: {}",
+                    "Warning: cannot read the disks: {}",
+                    errore
+                )
+            );
             if !json {
                 return Ok(());
             }
@@ -176,8 +191,10 @@ fn mostra_trova(json: bool) -> Result<()> {
             bitlocker: &riepilogo.bitlocker,
             errori: &riepilogo.errori,
         };
-        let testo =
-            serde_json::to_string_pretty(&output).context("Impossibile generare l'elenco JSON")?;
+        let testo = serde_json::to_string_pretty(&output).context(testo_statico!(
+            "Impossibile generare il riepilogo JSON",
+            "Cannot generate the JSON summary"
+        ))?;
         println!("{testo}");
     } else {
         riepilogo.stampa_testo();
@@ -186,7 +203,7 @@ fn mostra_trova(json: bool) -> Result<()> {
 }
 
 impl Riepilogo {
-    fn visita(&mut self, blocco: compat::Blocco) {
+    fn visita(&mut self, blocco: compat::Blocco, percorso_sconosciuto: &str) {
         if !blocco.ripristino_windows()
             && let Some(tipo) = blocco.fstype
         {
@@ -194,7 +211,7 @@ impl Riepilogo {
                 blocco
                     .path
                     .or(blocco.name)
-                    .unwrap_or_else(|| "sconosciuto".into())
+                    .unwrap_or_else(|| percorso_sconosciuto.into())
             };
             if tipo.eq_ignore_ascii_case("ntfs") {
                 let montaggio = blocco
@@ -222,18 +239,38 @@ impl Riepilogo {
             }
         }
         for figlio in blocco.children.into_iter().flatten() {
-            self.visita(figlio);
+            self.visita(figlio, percorso_sconosciuto);
         }
     }
 
     fn stampa_testo(&self) {
         for partizione in &self.ntfs_montate {
-            println!("Partizione NTFS: {}", partizione.montaggio);
+            println!(
+                "{}",
+                testo!(
+                    "Partizione NTFS: {}",
+                    "NTFS partition: {}",
+                    partizione.montaggio
+                )
+            );
             for profilo in &partizione.profili {
-                println!("Profilo: {} ({})", profilo.nome, profilo.radice);
+                println!(
+                    "{}",
+                    testo!(
+                        "Profilo: {} ({})",
+                        "Profile: {} ({})",
+                        profilo.nome,
+                        profilo.radice
+                    )
+                );
                 for cartella in &profilo.cartelle {
+                    let unita = if lingua() == Lingua::Inglese && cartella.file != 1 {
+                        "files"
+                    } else {
+                        "file"
+                    };
                     println!(
-                        "  {}: {} ({} file, {})",
+                        "  {}: {} ({} {unita}, {})",
                         cartella.etichetta,
                         cartella.percorso,
                         cartella.file,
@@ -243,31 +280,79 @@ impl Riepilogo {
             }
         }
         if self.ntfs_montate.is_empty() {
-            println!("Nessuna partizione NTFS montata.");
+            println!(
+                "{}",
+                testo_statico!(
+                    "Nessuna partizione NTFS montata.",
+                    "No mounted NTFS partition."
+                )
+            );
         } else if self
             .ntfs_montate
             .iter()
             .all(|partizione| partizione.profili.is_empty())
         {
-            println!("Nessun profilo utente di Windows trovato.");
+            println!(
+                "{}",
+                testo_statico!(
+                    "Nessun profilo utente di Windows trovato.",
+                    "No Windows user profile found."
+                )
+            );
         }
         for partizione in &self.ntfs_non_montate {
-            println!("Partizione NTFS non montata: {}", partizione.percorso);
             println!(
-                "  Aprila in Dolphin oppure montala in sola lettura con: udisksctl mount -b {} -o ro",
-                partizione.percorso
+                "{}",
+                testo!(
+                    "Partizione NTFS non montata: {}",
+                    "NTFS partition not mounted: {}",
+                    partizione.percorso
+                )
+            );
+            println!(
+                "{}",
+                testo!(
+                    "  Aprila in Dolphin oppure montala in sola lettura con: udisksctl mount -b {} -o ro",
+                    "  Open it in Dolphin or mount it read-only with: udisksctl mount -b {} -o ro",
+                    partizione.percorso
+                )
             );
         }
         for partizione in &self.bitlocker {
-            println!("Partizione BitLocker: {}", partizione.percorso);
-            println!("  Sbloccala in Dolphin con la password o la chiave di ripristino.");
+            println!(
+                "{}",
+                testo!(
+                    "Partizione BitLocker: {}",
+                    "BitLocker partition: {}",
+                    partizione.percorso
+                )
+            );
+            println!(
+                "{}",
+                testo_statico!(
+                    "  Sbloccala in Dolphin con la password o la chiave di ripristino.",
+                    "  Unlock it in Dolphin with the password or recovery key."
+                )
+            );
         }
         if !self.errori.is_empty() {
-            println!("Errori di lettura: {}", self.errori.len());
+            println!(
+                "{}",
+                testo!(
+                    "Errori di lettura: {}",
+                    "Read errors: {}",
+                    self.errori.len()
+                )
+            );
             for errore in &self.errori {
                 eprintln!(
-                    "Avviso: impossibile leggere «{}»: {}",
-                    errore.percorso, errore.messaggio
+                    "{}",
+                    testo!(
+                        "Avviso: impossibile leggere «{}»: {}",
+                        r#"Warning: cannot read "{}": {}"#,
+                        errore.percorso,
+                        errore.messaggio
+                    )
                 );
             }
         }
@@ -320,6 +405,15 @@ fn leggi_cartelle(radice: &Path, errori: &mut Vec<ErroreLettura>) -> Vec<Cartell
         let percorso = radice.join(nome);
         if cartella_reale(&percorso, errori) {
             let (file, byte) = conta_file(&percorso, errori);
+            let etichetta = match lingua() {
+                Lingua::Italiano => etichetta,
+                Lingua::Inglese => match nome {
+                    "OneDrive/Scrivania" => "OneDrive/Desktop",
+                    "OneDrive/Documenti" => "OneDrive/Documents",
+                    "OneDrive/Immagini" => "OneDrive/Pictures",
+                    _ => nome,
+                },
+            };
             cartelle.push(Cartella {
                 nome,
                 etichetta,

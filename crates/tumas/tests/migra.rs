@@ -52,7 +52,8 @@ impl Prova {
     fn comando(&self) -> Command {
         let mut comando = Command::new(env!("CARGO_BIN_EXE_tumas"));
         comando
-            .args(["migra", "trova"])
+            .args(["migrate", "find"])
+            .env("TUMAS_LINGUA", "it")
             .env("TUMAS_LSBLK", self.0.join("lsblk"))
             .env("TUMAS_ARGOMENTI_LSBLK", self.0.join("argomenti-lsblk"))
             .env("TUMAS_LSBLK_FILE", self.0.join("dischi.json"))
@@ -94,6 +95,12 @@ impl Prova {
 
     fn testo(&self) -> String {
         let output = esegui(&mut self.comando());
+        assert!(output.stderr.is_empty(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn testo_in_inglese(&self) -> String {
+        let output = esegui(self.comando().env("TUMAS_LINGUA", "en"));
         assert!(output.stderr.is_empty(), "{output:?}");
         String::from_utf8(output.stdout).unwrap()
     }
@@ -175,6 +182,23 @@ fn elenca_profili_e_conta_file_e_byte() {
     atteso["profili"] = json!([{"nome": "Mario", "radice": mario, "cartelle": cartelle_json}]);
     assert_eq!(prova.json(), atteso);
     prova.verifica_chiamate(2);
+    assert_eq!(
+        prova.testo_in_inglese(),
+        format!(
+            concat!(
+                "NTFS partition: {}\n",
+                "Profile: Mario ({mario})\n",
+                "  Desktop: {mario}/Desktop (3 files, 1,5 KiB)\n",
+                "  Documents: {mario}/Documents (1 file, 7 B)\n",
+                "  Pictures: {mario}/Pictures (0 files, 0 B)\n",
+                "  Music: {mario}/Music (0 files, 0 B)\n",
+                "  Videos: {mario}/Videos (0 files, 0 B)\n",
+                "  Downloads: {mario}/Downloads (0 files, 0 B)\n"
+            ),
+            montaggio.display(),
+            mario = mario.display()
+        )
+    );
 }
 
 #[test]
@@ -274,6 +298,23 @@ fn trova_elenca_tutti_i_nomi_di_onedrive_in_ordine() {
     let mut atteso = riepilogo_vuoto();
     atteso["profili"] = json!([{"nome": "Mario", "radice": radice, "cartelle": cartelle}]);
     assert_eq!(prova.json(), atteso);
+    assert_eq!(
+        prova.testo_in_inglese(),
+        format!(
+            concat!(
+                "NTFS partition: {}\n",
+                "Profile: Mario ({radice})\n",
+                "  OneDrive/Desktop: {radice}/OneDrive/Desktop (1 file, 1 B)\n",
+                "  OneDrive/Desktop: {radice}/OneDrive/Scrivania (1 file, 2 B)\n",
+                "  OneDrive/Documents: {radice}/OneDrive/Documents (1 file, 3 B)\n",
+                "  OneDrive/Documents: {radice}/OneDrive/Documenti (1 file, 4 B)\n",
+                "  OneDrive/Pictures: {radice}/OneDrive/Pictures (1 file, 5 B)\n",
+                "  OneDrive/Pictures: {radice}/OneDrive/Immagini (1 file, 6 B)\n"
+            ),
+            montaggio.display(),
+            radice = radice.display()
+        )
+    );
 }
 
 #[test]
@@ -303,6 +344,7 @@ fn segnala_che_non_ci_sono_partizioni_ntfs() {
     prova.scrivi_dischi(json!([{"fstype": "ext4"}]));
     assert_eq!(prova.testo(), "Nessuna partizione NTFS montata.\n");
     assert_eq!(prova.json(), riepilogo_vuoto());
+    assert_eq!(prova.testo_in_inglese(), "No mounted NTFS partition.\n");
 }
 
 #[test]
@@ -399,6 +441,16 @@ fn consiglia_come_aprire_ntfs_non_montata_e_bitlocker() {
             "errori": []
         })
     );
+    assert_eq!(
+        prova.testo_in_inglese(),
+        concat!(
+            "No mounted NTFS partition.\n",
+            "NTFS partition not mounted: /dev/nvme0n1p3\n",
+            "  Open it in Dolphin or mount it read-only with: udisksctl mount -b /dev/nvme0n1p3 -o ro\n",
+            "BitLocker partition: /dev/nvme0n1p4\n",
+            "  Unlock it in Dolphin with the password or recovery key.\n"
+        )
+    );
 }
 
 #[test]
@@ -416,6 +468,19 @@ fn gestisce_il_fallimento_di_lsblk() {
         riepilogo_vuoto()
     );
     prova.verifica_chiamate(2);
+
+    let mut comando = prova.comando();
+    comando
+        .env("TUMAS_LINGUA", "en")
+        .env("TUMAS_LSBLK_USCITA", "1");
+    let output_inglese = esegui(&mut comando);
+    assert!(output_inglese.stdout.is_empty());
+    let avviso_inglese = b"Warning: cannot read the disks: ";
+    assert!(output_inglese.stderr.starts_with(avviso_inglese));
+
+    let output_inglese = esegui(comando.arg("--json"));
+    assert!(output_inglese.stderr.starts_with(avviso_inglese));
+    assert_eq!(output_inglese.stdout, output.stdout);
 }
 
 #[test]
@@ -468,6 +533,14 @@ fn riconosce_i_tipi_in_maiuscolo_e_visita_i_figli_in_ordine() {
             "errori": []
         })
     );
+    assert!(
+        prova
+            .testo_in_inglese()
+            .contains("BitLocker partition: unknown\n")
+    );
+    let italiano = esegui(prova.comando().arg("--json"));
+    let inglese = esegui(prova.comando().env("TUMAS_LINGUA", "en").arg("--json"));
+    assert_eq!(inglese.stdout, italiano.stdout);
 }
 
 #[test]
@@ -503,6 +576,29 @@ fn conta_gli_errori_di_lettura_e_continua_con_le_altre_partizioni() {
     let mut atteso = riepilogo_vuoto();
     atteso["errori"] = json!([{"percorso": percorso, "messaggio": messaggio}]);
     assert_eq!(prova.json(), atteso);
+
+    let output = esegui(prova.comando().env("TUMAS_LINGUA", "en"));
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!(
+            "NTFS partition: {}\nNTFS partition: {}\nNo Windows user profile found.\nRead errors: 1\n",
+            file.display(),
+            montaggio.display()
+        )
+    );
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        format!(
+            "Warning: cannot read \"{}\": {messaggio}\n",
+            percorso.display()
+        )
+    );
+    let output = esegui(prova.comando().env("TUMAS_LINGUA", "en").arg("--json"));
+    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        atteso
+    );
 }
 
 const XDG_USER_DIR: &str = r#"#!/bin/sh
@@ -582,7 +678,8 @@ impl ProvaCopia {
     fn comando(&self) -> Command {
         let mut comando = Command::new(env!("CARGO_BIN_EXE_tumas"));
         comando
-            .args(["migra", "copia"])
+            .args(["migrate", "copy"])
+            .env("TUMAS_LINGUA", "it")
             .env("HOME", &self.home)
             .env("TUMAS_XDG_USER_DIR", self.temporanea.0.join("xdg-user-dir"))
             .env(
@@ -600,7 +697,7 @@ impl ProvaCopia {
 
     fn copia(&self) -> Command {
         let mut comando = self.comando();
-        comando.arg("--da").arg(&self.profilo);
+        comando.arg("--from").arg(&self.profilo);
         comando
     }
 
@@ -796,14 +893,14 @@ fn copia_salta_i_file_di_sistema_di_windows() {
 fn prova_di_copia_produce_riepiloghi_senza_scrivere() {
     let prova = ProvaCopia::nuova("copia-prova");
     prova.profilo_completo();
-    let output = esegui(prova.copia().arg("--prova"));
+    let output = esegui(prova.copia().arg("--dry-run"));
     assert_eq!(
         output.stdout,
         "Prova: nessun file viene scritto.\nDa copiare: 7 file, 18 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n".as_bytes()
     );
     assert!(output.stderr.is_empty());
     assert_eq!(
-        json_copia(prova.copia().arg("--prova")),
+        json_copia(prova.copia().arg("--dry-run")),
         conteggi(7, 0, 0, 18, true)
     );
     assert_eq!(fs::read_dir(&prova.home).unwrap().count(), 0);
@@ -840,7 +937,7 @@ fn copia_avvisa_e_lascia_i_file_di_onedrive_nel_profilo() {
 fn prova_di_copia_avvisa_per_onedrive_senza_scrivere() {
     let prova = ProvaCopia::nuova("copia-prova-onedrive");
     prova.profilo_con_onedrive();
-    let output = esegui(prova.copia().arg("--prova"));
+    let output = esegui(prova.copia().arg("--dry-run"));
     let avviso = prova.avviso_onedrive("OneDrive/Scrivania, OneDrive/Documenti, OneDrive/Immagini");
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
@@ -878,7 +975,7 @@ fn copia_avvisa_solo_per_le_cartelle_onedrive_selezionate() {
             conteggi(1, 0, 0, 3, true),
         ),
     ] {
-        let argomenti = ["--prova", "--cartelle", selezione];
+        let argomenti = ["--dry-run", "--folders", selezione];
         let output = esegui(prova.copia().args(argomenti));
         assert!(
             String::from_utf8(output.stdout)
@@ -891,7 +988,7 @@ fn copia_avvisa_solo_per_le_cartelle_onedrive_selezionate() {
         assert_eq!(json_copia(prova.copia().args(argomenti)), atteso);
     }
 
-    let argomenti = ["--cartelle", "musica,video,scaricati"];
+    let argomenti = ["--folders", "musica,video,scaricati"];
     let output = esegui(prova.copia().args(argomenti));
     assert_eq!(
         output.stdout,
@@ -949,7 +1046,7 @@ fn copia_filtra_entrambi_i_nomi_di_onedrive_per_cartella() {
         ("scrivania", "OneDrive/Scrivania", &percorsi[0..2]),
         ("immagini", "OneDrive/Immagini", &percorsi[4..6]),
     ] {
-        let argomenti = ["--cartelle", selezione];
+        let argomenti = ["--folders", selezione];
         let output = esegui(prova.copia().args(argomenti));
         let avviso = prova.avviso_onedrive(elenco);
         assert!(output.stdout.ends_with(avviso.as_bytes()));
@@ -958,7 +1055,7 @@ fn copia_filtra_entrambi_i_nomi_di_onedrive_per_cartella() {
         atteso["onedrive_non_copiate"] = json!(percorsi);
         assert_eq!(json_copia(prova.copia().args(argomenti)), atteso);
     }
-    let argomenti = ["--cartelle", "musica,video,scaricati"];
+    let argomenti = ["--folders", "musica,video,scaricati"];
     let output = esegui(prova.copia().args(argomenti));
     assert!(output.stderr.is_empty());
     let testo = "Copiati: 0 file, 0 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n";
@@ -1000,10 +1097,10 @@ fn copia_conta_gli_errori_di_lettura_di_onedrive_solo_se_selezionato() {
     fs::create_dir_all(&scrivania).unwrap();
     fs::set_permissions(&onedrive, fs::Permissions::from_mode(0o600)).unwrap();
     let lettura = fs::symlink_metadata(&scrivania);
-    let output = prova.copia().args(["--cartelle", "scrivania"]).output();
+    let output = prova.copia().args(["--folders", "scrivania"]).output();
     let altra_selezione = prova
         .copia()
-        .args(["--cartelle", "musica,video,scaricati"])
+        .args(["--folders", "musica,video,scaricati"])
         .output();
     fs::set_permissions(&onedrive, fs::Permissions::from_mode(0o700)).unwrap();
 
@@ -1086,7 +1183,7 @@ fn copia_solo_le_cartelle_selezionate_e_presenti() {
     }
     let selezione = "documenti,immagini";
     assert_eq!(
-        json_copia(prova.copia().args(["--cartelle", selezione])),
+        json_copia(prova.copia().args(["--folders", selezione])),
         conteggi(2, 0, 0, 6, false)
     );
     assert!(!prova.destinazione("Scrivania").exists());
@@ -1101,7 +1198,7 @@ fn copia_solo_le_cartelle_selezionate_e_presenti() {
         json_copia(
             prova
                 .copia()
-                .args(["--cartelle", " immagini, documenti ,, documenti "])
+                .args(["--folders", " immagini, documenti ,, documenti "])
         ),
         conteggi(0, 1, 0, 0, false)
     );
@@ -1111,7 +1208,7 @@ fn copia_solo_le_cartelle_selezionate_e_presenti() {
 fn copia_rifiuta_una_selezione_non_valida_o_vuota() {
     let prova = ProvaCopia::nuova("copia-selezione-errata");
     for (elenco, valore) in [("documenti,altro", "altro"), (" , , ", " , , ")] {
-        let errore = errore_copia(prova.copia().args(["--cartelle", elenco]));
+        let errore = errore_copia(prova.copia().args(["--folders", elenco]));
         assert_eq!(
             errore,
             format!(
@@ -1126,16 +1223,16 @@ fn copia_richiede_una_cartella_di_partenza() {
     let prova = ProvaCopia::nuova("copia-partenza-errata");
     assert_eq!(
         errore_copia(&mut prova.comando()),
-        "Uso: tumas migra copia --da CARTELLA_PROFILO [--onedrive] [--cartelle ELENCO] [--prova] [--json]\n"
+        "Uso: tumas migrate copy --from PROFILE [--onedrive] [--folders LIST] [--dry-run] [--json]\n"
     );
     let assente = prova.profilo.join("assente");
     assert_eq!(
-        errore_copia(prova.comando().arg("--da").arg(&assente)),
+        errore_copia(prova.comando().arg("--from").arg(&assente)),
         format!("Cartella non trovata: {}.\n", assente.display())
     );
     let file = prova.scrivi("file", b"abc");
     assert_eq!(
-        errore_copia(prova.comando().arg("--da").arg(&file)),
+        errore_copia(prova.comando().arg("--from").arg(&file)),
         format!("Non è una cartella: {}.\n", file.display())
     );
 }
@@ -1152,7 +1249,7 @@ fn copia_rifiuta_destinazioni_interne_anche_con_un_alias() {
             prova
                 .comando()
                 .env("HOME", home)
-                .arg("--da")
+                .arg("--from")
                 .arg(&prova.home),
         );
         assert_eq!(
@@ -1347,14 +1444,14 @@ fn copia_onedrive_rispetta_il_filtro() {
         prova.scrivi(nome, b"x");
     }
     assert_eq!(
-        json_copia(copia_onedrive(&prova).args(["--cartelle", "documenti"])),
+        json_copia(copia_onedrive(&prova).args(["--folders", "documenti"])),
         conteggi_onedrive(conteggi(3, 0, 0, 3, false), &[], &[])
     );
     for nome in ["locale", "inglese", "italiano"] {
         assert!(prova.destinazione("Documenti").join(nome).is_file());
     }
     let mut altre = copia_onedrive(&prova);
-    altre.args(["--cartelle", "musica,video,scaricati"]);
+    altre.args(["--folders", "musica,video,scaricati"]);
     assert_eq!(
         testo_copia(&mut altre),
         "Copiati: 3 file, 3 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n"
@@ -1398,12 +1495,12 @@ fn copia_onedrive_prova_e_copia_concordano_e_gli_avvisi_sono_ordinati() {
     };
     let avviso_atteso = avvisi("verranno copiati");
     assert_eq!(
-        testo_copia(copia_onedrive(&prova).arg("--prova")),
+        testo_copia(copia_onedrive(&prova).arg("--dry-run")),
         format!(
             "Prova: nessun file viene scritto.\nDa copiare: 4 file, 4 B\nGià presenti: 0\nSaltati: 3\nErrori: 0\n{avviso_atteso}"
         )
     );
-    let mut simulazione = json_copia(copia_onedrive(&prova).arg("--prova"));
+    let mut simulazione = json_copia(copia_onedrive(&prova).arg("--dry-run"));
     assert_eq!(
         simulazione,
         conteggi_onedrive(
@@ -1437,7 +1534,7 @@ fn copia_onedrive_esclude_il_file_solo_nel_cloud_dallo_spazio_e_dai_conteggi() {
     };
     let avviso_atteso = avviso("verrà copiato");
     assert_eq!(
-        testo_copia(copia_onedrive(&prova).arg("--prova")),
+        testo_copia(copia_onedrive(&prova).arg("--dry-run")),
         format!(
             "Prova: nessun file viene scritto.\nDa copiare: 1 file, 3 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n{avviso_atteso}"
         )
@@ -1501,7 +1598,7 @@ fn copia_onedrive_segnala_omonimi_nello_stesso_giro_anche_della_stessa_dimension
     };
     let avviso_atteso = avviso("verrà copiato");
     assert_eq!(
-        testo_copia(copia_onedrive(&prova).arg("--prova")),
+        testo_copia(copia_onedrive(&prova).arg("--dry-run")),
         format!(
             "Prova: nessun file viene scritto.\nDa copiare: 1 file, 6 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n{avviso_atteso}"
         )
