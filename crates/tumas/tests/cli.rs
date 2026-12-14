@@ -249,7 +249,7 @@ fn mostra_aiuto_dei_comandi_migra() {
         ),
         (
             "--folders",
-            "Cartelle da copiare, separate da virgole: scrivania, documenti, immagini, musica, video, scaricati",
+            "Cartelle da copiare, separate da virgole: desktop, documents, pictures, music, videos, downloads",
         ),
         (
             "--dry-run",
