@@ -549,8 +549,8 @@ fn sceglie_la_lingua_dalle_variabili_in_ordine() {
             &[("LC_ALL", "C"), ("LC_MESSAGES", "fr"), ("LANG", "en_GB")][..],
             true,
         ),
-        (&[("LANG", "fr_FR.UTF-8")][..], false),
-        (&[][..], false),
+        (&[("LANG", "fr_FR.UTF-8")][..], true),
+        (&[][..], true),
     ] {
         let mut comando = tumas();
         for variabile in ["TUMAS_LINGUA", "LC_ALL", "LC_MESSAGES", "LANG"] {

@@ -1,6 +1,6 @@
-use std::{env, sync::OnceLock};
+use std::{env, ffi::OsString, sync::OnceLock};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Lingua {
     Italiano,
     Inglese,
@@ -29,20 +29,22 @@ pub(crate) fn lingua() -> Lingua {
 
     static LINGUA: OnceLock<Lingua> = OnceLock::new();
     *LINGUA.get_or_init(|| {
-        for variabile in ["TUMAS_LINGUA", "LC_ALL", "LC_MESSAGES", "LANG"] {
-            if let Some(valore) = env::var_os(variabile)
-                && let Some(prefisso) = valore.as_encoded_bytes().get(..2)
-            {
-                if prefisso.eq_ignore_ascii_case(b"it") {
-                    return Lingua::Italiano;
-                }
-                if prefisso.eq_ignore_ascii_case(b"en") {
-                    return Lingua::Inglese;
-                }
+        lingua_dai_valori(["TUMAS_LINGUA", "LC_ALL", "LC_MESSAGES", "LANG"].map(env::var_os))
+    })
+}
+
+fn lingua_dai_valori(valori: [Option<OsString>; 4]) -> Lingua {
+    for valore in valori.into_iter().flatten() {
+        if let Some(prefisso) = valore.as_encoded_bytes().get(..2) {
+            if prefisso.eq_ignore_ascii_case(b"it") {
+                return Lingua::Italiano;
+            }
+            if prefisso.eq_ignore_ascii_case(b"en") {
+                return Lingua::Inglese;
             }
         }
-        Lingua::Italiano
-    })
+    }
+    Lingua::Inglese
 }
 
 macro_rules! testo_statico {
@@ -71,6 +73,55 @@ pub(crate) use {testo, testo_statico};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inglese_senza_variabili() {
+        assert_eq!(lingua_dai_valori([None, None, None, None]), Lingua::Inglese);
+    }
+
+    #[test]
+    fn inglese_con_locale_non_riconosciuto() {
+        for valore in ["C", "POSIX", "C.UTF-8", "fr_FR.UTF-8", "de_DE.UTF-8", ""] {
+            assert_eq!(
+                lingua_dai_valori([None, None, None, Some(valore.into())]),
+                Lingua::Inglese,
+                "{valore:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn italiano_con_prefisso_it() {
+        for valore in ["it_IT.UTF-8", "IT"] {
+            assert_eq!(
+                lingua_dai_valori([None, None, None, Some(valore.into())]),
+                Lingua::Italiano,
+                "{valore:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn tumas_lingua_precede_lc_all() {
+        for (tumas, lc_all, attesa) in [
+            ("it", "en_US.UTF-8", Lingua::Italiano),
+            ("en", "it_IT.UTF-8", Lingua::Inglese),
+        ] {
+            assert_eq!(
+                lingua_dai_valori([Some(tumas.into()), Some(lc_all.into()), None, None]),
+                attesa,
+                "{tumas:?}, {lc_all:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn salta_tumas_lingua_vuota() {
+        assert_eq!(
+            lingua_dai_valori([Some("".into()), None, Some("it_IT".into()), None]),
+            Lingua::Italiano
+        );
+    }
 
     #[test]
     fn override_limitato_al_thread() {
