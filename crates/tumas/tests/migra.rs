@@ -957,19 +957,19 @@ fn copia_avvisa_solo_per_le_cartelle_onedrive_selezionate() {
     let onedrive = prova.profilo.join("OneDrive");
     for (selezione, elenco, percorsi, atteso) in [
         (
-            "documenti,immagini",
+            "documents,pictures",
             "OneDrive/Documenti, OneDrive/Immagini",
             vec![onedrive.join("Documents"), onedrive.join("Pictures")],
             conteggi(0, 0, 0, 0, true),
         ),
         (
-            "immagini,documenti",
+            "pictures,documents",
             "OneDrive/Documenti, OneDrive/Immagini",
             vec![onedrive.join("Documents"), onedrive.join("Pictures")],
             conteggi(0, 0, 0, 0, true),
         ),
         (
-            "scrivania",
+            "desktop",
             "OneDrive/Scrivania",
             vec![onedrive.join("Desktop")],
             conteggi(1, 0, 0, 3, true),
@@ -988,7 +988,7 @@ fn copia_avvisa_solo_per_le_cartelle_onedrive_selezionate() {
         assert_eq!(json_copia(prova.copia().args(argomenti)), atteso);
     }
 
-    let argomenti = ["--folders", "musica,video,scaricati"];
+    let argomenti = ["--folders", "music,videos,downloads"];
     let output = esegui(prova.copia().args(argomenti));
     assert_eq!(
         output.stdout,
@@ -1029,6 +1029,15 @@ fn copia_avvisa_per_tutti_i_nomi_di_onedrive_in_ordine() {
     let avviso = prova.avviso_onedrive("OneDrive/Scrivania, OneDrive/Documenti, OneDrive/Immagini");
     assert!(output.stdout.ends_with(avviso.as_bytes()));
     assert!(output.stderr.is_empty());
+    assert_eq!(
+        testo_copia(prova.copia().env("TUMAS_LINGUA", "en")),
+        format!(
+            "Copied: 0 files, 0 B\nAlready present: 0\nSkipped: 0\nErrors: 0\n\
+             Warning: OneDrive folders are not copied: OneDrive/Desktop, OneDrive/Documents, OneDrive/Pictures\n\
+             Copy them manually with Dolphin from {}\n",
+            prova.profilo.join("OneDrive").display()
+        )
+    );
     let mut atteso = conteggi(0, 0, 0, 0, false);
     atteso["onedrive_non_copiate"] = json!(percorsi);
     assert_eq!(json_copia(&mut prova.copia()), atteso);
@@ -1042,9 +1051,9 @@ fn copia_filtra_entrambi_i_nomi_di_onedrive_per_cartella() {
         fs::create_dir_all(percorso).unwrap();
     }
     for (selezione, elenco, percorsi) in [
-        ("documenti", "OneDrive/Documenti", &percorsi[2..4]),
-        ("scrivania", "OneDrive/Scrivania", &percorsi[0..2]),
-        ("immagini", "OneDrive/Immagini", &percorsi[4..6]),
+        ("documents", "OneDrive/Documenti", &percorsi[2..4]),
+        ("desktop", "OneDrive/Scrivania", &percorsi[0..2]),
+        ("pictures", "OneDrive/Immagini", &percorsi[4..6]),
     ] {
         let argomenti = ["--folders", selezione];
         let output = esegui(prova.copia().args(argomenti));
@@ -1055,7 +1064,7 @@ fn copia_filtra_entrambi_i_nomi_di_onedrive_per_cartella() {
         atteso["onedrive_non_copiate"] = json!(percorsi);
         assert_eq!(json_copia(prova.copia().args(argomenti)), atteso);
     }
-    let argomenti = ["--folders", "musica,video,scaricati"];
+    let argomenti = ["--folders", "music,videos,downloads"];
     let output = esegui(prova.copia().args(argomenti));
     assert!(output.stderr.is_empty());
     let testo = "Copiati: 0 file, 0 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n";
@@ -1097,10 +1106,10 @@ fn copia_conta_gli_errori_di_lettura_di_onedrive_solo_se_selezionato() {
     fs::create_dir_all(&scrivania).unwrap();
     fs::set_permissions(&onedrive, fs::Permissions::from_mode(0o600)).unwrap();
     let lettura = fs::symlink_metadata(&scrivania);
-    let output = prova.copia().args(["--folders", "scrivania"]).output();
+    let output = prova.copia().args(["--folders", "desktop"]).output();
     let altra_selezione = prova
         .copia()
-        .args(["--folders", "musica,video,scaricati"])
+        .args(["--folders", "music,videos,downloads"])
         .output();
     fs::set_permissions(&onedrive, fs::Permissions::from_mode(0o700)).unwrap();
 
@@ -1144,6 +1153,18 @@ fn copia_si_ferma_se_manca_spazio_per_le_cartelle_sullo_stesso_dispositivo() {
                 prova.destinazione("Scrivania").display()
             )
         );
+        assert_eq!(
+            errore_copia(
+                prova
+                    .copia()
+                    .env("TUMAS_LINGUA", "en")
+                    .env("TUMAS_DF_DISPONIBILI", disponibili)
+            ),
+            format!(
+                "Insufficient space in \"{}\": 6 B required, {disponibili} B available.\n",
+                prova.destinazione("Scrivania").display()
+            )
+        );
         for nome in ["Scrivania", "Documenti"] {
             assert!(!prova.destinazione(nome).join("file").exists());
         }
@@ -1155,12 +1176,18 @@ fn copia_si_ferma_se_df_fallisce_o_risponde_male() {
     let prova = ProvaCopia::nuova("copia-df-fallisce");
     prova.scrivi("Desktop/file", b"abc");
     let destinazione = prova.destinazione("Scrivania");
-    for (variabile, valore, motivo) in [
-        ("TUMAS_DF_USCITA", "1", "df è uscito con codice 1."),
+    for (variabile, valore, motivo, motivo_inglese) in [
+        (
+            "TUMAS_DF_USCITA",
+            "1",
+            "df è uscito con codice 1.",
+            "df exited with code 1.",
+        ),
         (
             "TUMAS_DF_DISPONIBILI",
             "testo",
             "risposta di df non valida: «testo».",
+            "invalid df response: \"testo\".",
         ),
     ] {
         let errore = errore_copia(prova.copia().env(variabile, valore));
@@ -1168,6 +1195,18 @@ fn copia_si_ferma_se_df_fallisce_o_risponde_male() {
             errore,
             format!(
                 "Impossibile controllare lo spazio libero in «{}»: {motivo}\n",
+                destinazione.display()
+            )
+        );
+        assert_eq!(
+            errore_copia(
+                prova
+                    .copia()
+                    .env("TUMAS_LINGUA", "en")
+                    .env(variabile, valore)
+            ),
+            format!(
+                "Cannot check free space in \"{}\": {motivo_inglese}\n",
                 destinazione.display()
             )
         );
@@ -1181,7 +1220,7 @@ fn copia_solo_le_cartelle_selezionate_e_presenti() {
     for nome in ["Desktop", "Documents", "Pictures"] {
         prova.scrivi(&format!("{nome}/file"), b"abc");
     }
-    let selezione = "documenti,immagini";
+    let selezione = "documents,pictures";
     assert_eq!(
         json_copia(prova.copia().args(["--folders", selezione])),
         conteggi(2, 0, 0, 6, false)
@@ -1198,7 +1237,7 @@ fn copia_solo_le_cartelle_selezionate_e_presenti() {
         json_copia(
             prova
                 .copia()
-                .args(["--folders", " immagini, documenti ,, documenti "])
+                .args(["--folders", " pictures, documents ,, documents "])
         ),
         conteggi(0, 1, 0, 0, false)
     );
@@ -1207,12 +1246,32 @@ fn copia_solo_le_cartelle_selezionate_e_presenti() {
 #[test]
 fn copia_rifiuta_una_selezione_non_valida_o_vuota() {
     let prova = ProvaCopia::nuova("copia-selezione-errata");
-    for (elenco, valore) in [("documenti,altro", "altro"), (" , , ", " , , ")] {
+    for (elenco, valore) in [
+        ("documents,altro", "altro"),
+        (" , , ", " , , "),
+        ("scrivania", "scrivania"),
+        ("documenti", "documenti"),
+        ("immagini", "immagini"),
+        ("musica", "musica"),
+        ("video", "video"),
+        ("scaricati", "scaricati"),
+    ] {
         let errore = errore_copia(prova.copia().args(["--folders", elenco]));
         assert_eq!(
             errore,
             format!(
-                "Cartella non valida: «{valore}». Valori ammessi: scrivania, documenti, immagini, musica, video, scaricati.\n"
+                "Cartella non valida: «{valore}». Valori ammessi: desktop, documents, pictures, music, videos, downloads.\n"
+            )
+        );
+        assert_eq!(
+            errore_copia(
+                prova
+                    .copia()
+                    .env("TUMAS_LINGUA", "en")
+                    .args(["--folders", elenco])
+            ),
+            format!(
+                "Invalid folder: \"{valore}\". Allowed values: desktop, documents, pictures, music, videos, downloads.\n"
             )
         );
     }
@@ -1229,6 +1288,16 @@ fn copia_richiede_una_cartella_di_partenza() {
     assert_eq!(
         errore_copia(prova.comando().arg("--from").arg(&assente)),
         format!("Cartella non trovata: {}.\n", assente.display())
+    );
+    assert_eq!(
+        errore_copia(
+            prova
+                .comando()
+                .env("TUMAS_LINGUA", "en")
+                .arg("--from")
+                .arg(&assente)
+        ),
+        format!("Folder not found: {}.\n", assente.display())
     );
     let file = prova.scrivi("file", b"abc");
     assert_eq!(
@@ -1397,6 +1466,89 @@ fn testo_copia(comando: &mut Command) -> String {
 }
 
 #[test]
+fn copia_stampa_il_riepilogo_in_inglese() {
+    let prova = ProvaCopia::nuova("copia-riepilogo-inglese");
+    let destinazione = prova.destinazione("Scrivania");
+    fs::create_dir(&destinazione).unwrap();
+    fs::write(destinazione.join("presente"), b"a").unwrap();
+    for nome in ["presente", "nuovo", "altro", "desktop.ini"] {
+        prova.scrivi(&format!("Desktop/{nome}"), b"a");
+    }
+
+    assert_eq!(
+        testo_copia(prova.copia().env("TUMAS_LINGUA", "en").arg("--dry-run")),
+        "Dry run: no files are written.\nTo copy: 2 files, 2 B\nAlready present: 1\nSkipped: 1\nErrors: 0\n"
+    );
+    assert_eq!(fs::read_dir(&destinazione).unwrap().count(), 1);
+    assert!(!prova.temporanea.0.join("argomenti-df").exists());
+    assert_eq!(
+        testo_copia(prova.copia().env("TUMAS_LINGUA", "en")),
+        "Copied: 2 files, 2 B\nAlready present: 1\nSkipped: 1\nErrors: 0\n"
+    );
+
+    prova.scrivi("Desktop/ultimo", b"a");
+    assert_eq!(
+        testo_copia(prova.copia().env("TUMAS_LINGUA", "en").arg("--dry-run")),
+        "Dry run: no files are written.\nTo copy: 1 file, 1 B\nAlready present: 3\nSkipped: 1\nErrors: 0\n"
+    );
+    assert_eq!(
+        testo_copia(prova.copia().env("TUMAS_LINGUA", "en")),
+        "Copied: 1 file, 1 B\nAlready present: 3\nSkipped: 1\nErrors: 0\n"
+    );
+}
+
+#[test]
+fn copia_onedrive_stampa_il_cloud_e_gli_omonimi_in_inglese() {
+    let prova = ProvaCopia::nuova("onedrive-avvisi-inglesi");
+    let destinazione = prova.destinazione("Scrivania");
+    fs::create_dir(&destinazione).unwrap();
+    fs::write(destinazione.join("omonimo-a"), b"locale").unwrap();
+    let cloud_a = file_sparso(&prova, "OneDrive/Scrivania/cloud-a");
+    let omonimo_a = prova.scrivi("OneDrive/Scrivania/omonimo-a", b"a");
+
+    for prova_a_secco in [true, false] {
+        let mut comando = copia_onedrive(&prova);
+        comando.env("TUMAS_LINGUA", "en");
+        let esito = if prova_a_secco {
+            comando.arg("--dry-run");
+            "will not be copied"
+        } else {
+            "was not copied"
+        };
+        assert!(testo_copia(&mut comando).ends_with(&format!(
+            "Warning: 1 OneDrive file is only in the cloud and {esito}:\n  {}\n\
+             Open it in Windows or download it from the OneDrive website.\n\
+             Warning: 1 OneDrive file has the same name as another file and {esito}:\n  {}\n",
+            cloud_a.display(),
+            omonimo_a.display()
+        )));
+    }
+
+    fs::write(destinazione.join("omonimo-b"), b"locale").unwrap();
+    let cloud_b = file_sparso(&prova, "OneDrive/Desktop/cloud-b");
+    let omonimo_b = prova.scrivi("OneDrive/Desktop/omonimo-b", b"b");
+    for prova_a_secco in [true, false] {
+        let mut comando = copia_onedrive(&prova);
+        comando.env("TUMAS_LINGUA", "en");
+        let esito = if prova_a_secco {
+            comando.arg("--dry-run");
+            "will not be copied"
+        } else {
+            "were not copied"
+        };
+        assert!(testo_copia(&mut comando).ends_with(&format!(
+            "Warning: 2 OneDrive files are only in the cloud and {esito}:\n  {}\n  {}\n\
+             Open them in Windows or download them from the OneDrive website.\n\
+             Warning: 2 OneDrive files have the same name as another file and {esito}:\n  {}\n  {}\n",
+            cloud_b.display(),
+            cloud_a.display(),
+            omonimo_b.display(),
+            omonimo_a.display()
+        )));
+    }
+}
+
+#[test]
 fn copia_onedrive_unisce_le_cartelle_locali_e_quelle_di_onedrive() {
     let prova = ProvaCopia::nuova("onedrive-unione");
     let file = [
@@ -1444,14 +1596,14 @@ fn copia_onedrive_rispetta_il_filtro() {
         prova.scrivi(nome, b"x");
     }
     assert_eq!(
-        json_copia(copia_onedrive(&prova).args(["--folders", "documenti"])),
+        json_copia(copia_onedrive(&prova).args(["--folders", "documents"])),
         conteggi_onedrive(conteggi(3, 0, 0, 3, false), &[], &[])
     );
     for nome in ["locale", "inglese", "italiano"] {
         assert!(prova.destinazione("Documenti").join(nome).is_file());
     }
     let mut altre = copia_onedrive(&prova);
-    altre.args(["--folders", "musica,video,scaricati"]);
+    altre.args(["--folders", "music,videos,downloads"]);
     assert_eq!(
         testo_copia(&mut altre),
         "Copiati: 3 file, 3 B\nGià presenti: 0\nSaltati: 0\nErrori: 0\n"

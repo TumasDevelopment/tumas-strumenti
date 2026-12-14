@@ -46,7 +46,7 @@ pub(crate) enum Comando {
         /// Copia anche Scrivania, Documenti e Immagini di OneDrive
         #[arg(long, help_heading = "Opzioni")]
         onedrive: bool,
-        /// Cartelle da copiare, separate da virgole: scrivania, documenti, immagini, musica, video, scaricati
+        /// Cartelle da copiare, separate da virgole: desktop, documents, pictures, music, videos, downloads
         #[arg(long = "folders", value_name = "LIST", help_heading = "Opzioni")]
         cartelle: Option<String>,
         /// Mostra cosa verrebbe copiato senza scrivere nulla
@@ -482,12 +482,12 @@ fn registra<T>(
 const USO_COPIA: &str =
     "tumas migrate copy --from PROFILE [--onedrive] [--folders LIST] [--dry-run] [--json]";
 const NOMI_CARTELLE: [&str; 6] = [
-    "scrivania",
-    "documenti",
-    "immagini",
-    "musica",
-    "video",
-    "scaricati",
+    "desktop",
+    "documents",
+    "pictures",
+    "music",
+    "videos",
+    "downloads",
 ];
 const CHIAVI_XDG: [&str; 6] = [
     "DESKTOP",
@@ -540,11 +540,20 @@ fn copia(
     prova: bool,
     json: bool,
 ) -> Result<ExitCode> {
-    let sorgente = da.with_context(|| format!("Uso: {USO_COPIA}"))?;
-    let metadata = fs::metadata(sorgente)
-        .with_context(|| format!("Cartella non trovata: {}.", sorgente.display()))?;
+    let sorgente = da.with_context(|| testo!("Uso: {}", "Usage: {}", USO_COPIA))?;
+    let metadata = fs::metadata(sorgente).with_context(|| {
+        testo!(
+            "Cartella non trovata: {}.",
+            "Folder not found: {}.",
+            sorgente.display()
+        )
+    })?;
     if !metadata.is_dir() {
-        bail!("Non è una cartella: {}.", sorgente.display());
+        bail!(testo!(
+            "Non è una cartella: {}.",
+            "Not a folder: {}.",
+            sorgente.display()
+        ));
     }
 
     let selezione = seleziona_cartelle(cartelle)?;
@@ -555,11 +564,12 @@ fn copia(
         let destinazione = &destinazioni[indice];
         let assoluta = percorso_assoluto(&std::path::absolute(destinazione)?);
         if assoluta.starts_with(&sorgente_assoluta) {
-            bail!(
+            bail!(testo!(
                 "La destinazione «{}» è dentro la cartella di partenza «{}».",
+                "The destination \"{}\" is inside the source folder \"{}\".",
                 destinazione.display(),
                 sorgente.display()
-            );
+            ));
         }
         destinazioni_assolute[indice] = assoluta;
     }
@@ -623,6 +633,10 @@ fn copia(
                     riepilogo
                         .onedrive_non_copiate
                         .push(percorso.to_string_lossy().into_owned());
+                    let etichetta = match lingua() {
+                        Lingua::Italiano => etichetta.to_owned(),
+                        Lingua::Inglese => format!("OneDrive/{}", CARTELLE_NOTE[indice].0),
+                    };
                     if !etichette_onedrive.contains(&etichetta) {
                         etichette_onedrive.push(etichetta);
                     }
@@ -639,8 +653,13 @@ fn copia(
     riepilogo.errori = errori.len();
     for errore in errori {
         eprintln!(
-            "Avviso: impossibile leggere «{}»: {}",
-            errore.percorso, errore.messaggio
+            "{}",
+            testo!(
+                "Avviso: impossibile leggere «{}»: {}",
+                "Warning: cannot read \"{}\": {}",
+                errore.percorso,
+                errore.messaggio
+            )
         );
     }
 
@@ -659,12 +678,8 @@ fn copia(
             }
             let destinazione = &destinazioni[*indice];
             crea_cartella(destinazione)?;
-            let metadata = fs::metadata(destinazione).map_err(|errore| {
-                anyhow::anyhow!(
-                    "Impossibile controllare lo spazio libero in «{}»: {errore}",
-                    destinazione.display()
-                )
-            })?;
+            let metadata =
+                fs::metadata(destinazione).map_err(|errore| errore_spazio(destinazione, errore))?;
             let dispositivo = metadata.dev();
             if let Some((_, _, byte)) = dispositivi.iter_mut().find(|(id, _, _)| *id == dispositivo)
             {
@@ -674,14 +689,15 @@ fn copia(
             }
         }
         for (_, destinazione, byte) in dispositivi {
-            let disponibile = compat::spazio_libero(destinazione)?;
+            let disponibile = spazio_libero(destinazione)?;
             if disponibile < byte {
-                bail!(
+                bail!(testo!(
                     "Spazio insufficiente in «{}»: servono {}, disponibili {}.",
+                    "Insufficient space in \"{}\": {} required, {} available.",
                     destinazione.display(),
                     compat::dimensione_leggibile(byte),
                     compat::dimensione_leggibile(disponibile)
-                );
+                ));
             }
         }
         for (_, piano) in piani {
@@ -692,25 +708,25 @@ fn copia(
     if json {
         println!("{}", serde_json::to_string_pretty(&riepilogo)?);
     } else {
-        if prova {
-            println!("Prova: nessun file viene scritto.");
-        }
-        let etichetta = if prova { "Da copiare" } else { "Copiati" };
-        println!(
-            "{etichetta}: {} file, {}",
-            riepilogo.copiati,
-            compat::dimensione_leggibile(riepilogo.byte)
-        );
-        println!("Già presenti: {}", riepilogo.gia_presenti);
-        println!("Saltati: {}", riepilogo.saltati);
-        println!("Errori: {}", riepilogo.errori);
+        riepilogo.stampa_testo();
         riepilogo.stampa_avvisi_onedrive();
         if !etichette_onedrive.is_empty() {
             println!(
-                "Attenzione: le cartelle di OneDrive non vengono copiate: {}",
-                etichette_onedrive.join(", ")
+                "{}",
+                testo!(
+                    "Attenzione: le cartelle di OneDrive non vengono copiate: {}",
+                    "Warning: OneDrive folders are not copied: {}",
+                    etichette_onedrive.join(", ")
+                )
             );
-            println!("Copiale a mano con Dolphin da {}", onedrive.display());
+            println!(
+                "{}",
+                testo!(
+                    "Copiale a mano con Dolphin da {}",
+                    "Copy them manually with Dolphin from {}",
+                    onedrive.display()
+                )
+            );
         }
     }
     Ok(if riepilogo.errori == 0 {
@@ -721,41 +737,102 @@ fn copia(
 }
 
 impl RiepilogoCopia {
+    fn stampa_testo(&self) {
+        let etichetta = if self.prova {
+            println!(
+                "{}",
+                testo_statico!(
+                    "Prova: nessun file viene scritto.",
+                    "Dry run: no files are written."
+                )
+            );
+            testo_statico!("Da copiare", "To copy")
+        } else {
+            testo_statico!("Copiati", "Copied")
+        };
+        let unita = if lingua() == Lingua::Inglese && self.copiati != 1 {
+            "files"
+        } else {
+            "file"
+        };
+        println!(
+            "{etichetta}: {} {unita}, {}",
+            self.copiati,
+            compat::dimensione_leggibile(self.byte)
+        );
+        println!(
+            "{}",
+            testo!("Già presenti: {}", "Already present: {}", self.gia_presenti)
+        );
+        println!("{}", testo!("Saltati: {}", "Skipped: {}", self.saltati));
+        println!("{}", testo!("Errori: {}", "Errors: {}", self.errori));
+    }
+
     fn stampa_avvisi_onedrive(&self) {
         if let Some(percorsi) = self
             .onedrive_solo_cloud
             .as_deref()
             .filter(|p| !p.is_empty())
         {
-            self.stampa_avviso(percorsi, "è solo nel cloud", "sono solo nel cloud");
-            if percorsi.len() == 1 {
-                println!("Aprilo in Windows oppure scaricalo dal sito di OneDrive.");
+            let (motivo, istruzione) = if percorsi.len() == 1 {
+                (
+                    testo_statico!("è solo nel cloud", "is only in the cloud"),
+                    testo_statico!(
+                        "Aprilo in Windows oppure scaricalo dal sito di OneDrive.",
+                        "Open it in Windows or download it from the OneDrive website."
+                    ),
+                )
             } else {
-                println!("Aprili in Windows oppure scaricali dal sito di OneDrive.");
-            }
+                (
+                    testo_statico!("sono solo nel cloud", "are only in the cloud"),
+                    testo_statico!(
+                        "Aprili in Windows oppure scaricali dal sito di OneDrive.",
+                        "Open them in Windows or download them from the OneDrive website."
+                    ),
+                )
+            };
+            self.stampa_avviso(percorsi, motivo);
+            println!("{istruzione}");
         }
         if let Some(percorsi) = self.onedrive_omonimi.as_deref().filter(|p| !p.is_empty()) {
-            self.stampa_avviso(
-                percorsi,
-                "ha lo stesso nome di un altro file",
-                "hanno lo stesso nome di un altro file",
-            );
+            let motivo = if percorsi.len() == 1 {
+                testo_statico!(
+                    "ha lo stesso nome di un altro file",
+                    "has the same name as another file"
+                )
+            } else {
+                testo_statico!(
+                    "hanno lo stesso nome di un altro file",
+                    "have the same name as another file"
+                )
+            };
+            self.stampa_avviso(percorsi, motivo);
         }
     }
 
-    fn stampa_avviso(&self, percorsi: &[String], singolare: &str, plurale: &str) {
-        let uno = percorsi.len() == 1;
-        let motivo = if uno { singolare } else { plurale };
-        let esito = match (self.prova, uno) {
-            (true, true) => "verrà copiato",
-            (true, false) => "verranno copiati",
-            (false, true) => "è stato copiato",
-            (false, false) => "sono stati copiati",
+    fn stampa_avviso(&self, percorsi: &[String], motivo: &str) {
+        let numero = percorsi.len();
+        let (unita, esito) = match (self.prova, numero == 1) {
+            (true, true) => (
+                "file",
+                testo_statico!("verrà copiato", "will not be copied"),
+            ),
+            (true, false) => (
+                "files",
+                testo_statico!("verranno copiati", "will not be copied"),
+            ),
+            (false, true) => ("file", testo_statico!("è stato copiato", "was not copied")),
+            (false, false) => (
+                "files",
+                testo_statico!("sono stati copiati", "were not copied"),
+            ),
         };
-        println!(
-            "Attenzione: {} file di OneDrive {motivo} e non {esito}:",
-            percorsi.len()
-        );
+        match lingua() {
+            Lingua::Italiano => {
+                println!("Attenzione: {numero} file di OneDrive {motivo} e non {esito}:")
+            }
+            Lingua::Inglese => println!("Warning: {numero} OneDrive {unita} {motivo} and {esito}:"),
+        }
         for percorso in percorsi {
             println!("  {percorso}");
         }
@@ -767,10 +844,12 @@ fn seleziona_cartelle(elenco: Option<&str>) -> Result<Vec<usize>> {
         return Ok((0..NOMI_CARTELLE.len()).collect());
     };
     let non_valida = |valore: &str| {
-        anyhow::anyhow!(
-            "Cartella non valida: «{valore}». Valori ammessi: {}.",
+        anyhow::anyhow!(testo!(
+            "Cartella non valida: «{}». Valori ammessi: {}.",
+            "Invalid folder: \"{}\". Allowed values: {}.",
+            valore,
             NOMI_CARTELLE.join(", ")
-        )
+        ))
     };
     let mut selezione = Vec::new();
     for nome in elenco
@@ -804,7 +883,10 @@ fn destinazioni() -> Result<[PathBuf; 6]> {
     let home = env::var_os("HOME")
         .filter(|home| !home.is_empty())
         .map(PathBuf::from)
-        .context("Variabile HOME non impostata.")?;
+        .context(testo_statico!(
+            "Variabile HOME non impostata.",
+            "HOME variable is not set."
+        ))?;
     Ok(std::array::from_fn(|indice| {
         if let Ok(output) = xdg_user_dir()
             .arg(CHIAVI_XDG[indice])
@@ -820,6 +902,45 @@ fn destinazioni() -> Result<[PathBuf; 6]> {
         }
         home.join(CARTELLE_NOTE[indice].1)
     }))
+}
+
+fn errore_spazio(destinazione: &Path, errore: impl std::fmt::Display) -> anyhow::Error {
+    anyhow::anyhow!(testo!(
+        "Impossibile controllare lo spazio libero in «{}»: {}",
+        "Cannot check free space in \"{}\": {}",
+        destinazione.display(),
+        errore
+    ))
+}
+
+fn spazio_libero(destinazione: &Path) -> Result<u128> {
+    // L'helper di compat restituisce errori già formattati in italiano.
+    if lingua() == Lingua::Italiano {
+        return compat::spazio_libero(destinazione);
+    }
+
+    let output = compat::comando_sostituibile("TUMAS_DF", "df")
+        .args(["--output=avail", "-B1"])
+        .arg(destinazione)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|errore| errore_spazio(destinazione, format!("df is not available: {errore}")))?;
+    if !output.status.success() {
+        return Err(errore_spazio(
+            destinazione,
+            compat::descrivi_uscita(output.status, "df"),
+        ));
+    }
+    let testo = String::from_utf8_lossy(&output.stdout);
+    let valore = testo
+        .lines()
+        .map(str::trim)
+        .rfind(|riga| !riga.is_empty())
+        .unwrap_or_default();
+    valore
+        .parse::<u64>()
+        .map(u128::from)
+        .map_err(|_| errore_spazio(destinazione, format!("invalid df response: \"{valore}\".")))
 }
 
 fn percorso_assoluto(percorso: &Path) -> PathBuf {
@@ -957,7 +1078,7 @@ impl PianoCopia {
         for cartella in self.cartelle {
             if let Err(errore) = crea_cartella(&cartella) {
                 riepilogo.errori += 1;
-                eprintln!("Avviso: {errore}");
+                eprintln!("{}", testo!("Avviso: {}", "Warning: {}", errore));
             }
         }
         for file in self.file {
@@ -967,9 +1088,14 @@ impl PianoCopia {
                 Err(errore) => {
                     riepilogo.errori += 1;
                     eprintln!(
-                        "Avviso: impossibile copiare «{}» in «{}»: {errore}",
-                        file.sorgente.display(),
-                        file.destinazione.display()
+                        "{}",
+                        testo!(
+                            "Avviso: impossibile copiare «{}» in «{}»: {}",
+                            "Warning: cannot copy \"{}\" to \"{}\": {}",
+                            file.sorgente.display(),
+                            file.destinazione.display(),
+                            errore
+                        )
                     );
                 }
             }
@@ -1048,10 +1174,12 @@ fn contenuto_di_soli_zeri(percorso: &Path) -> io::Result<bool> {
 
 fn crea_cartella(destinazione: &Path) -> Result<()> {
     fs::create_dir_all(destinazione).map_err(|errore| {
-        anyhow::anyhow!(
-            "Impossibile creare la cartella «{}»: {errore}",
-            destinazione.display()
-        )
+        anyhow::anyhow!(testo!(
+            "Impossibile creare la cartella «{}»: {}",
+            "Cannot create the folder \"{}\": {}",
+            destinazione.display(),
+            errore
+        ))
     })
 }
 
@@ -1077,7 +1205,10 @@ fn copia_file(sorgente: &Path, destinazione: &Path) -> io::Result<bool> {
         let mut origine = File::open(sorgente)?;
         let metadata = origine.metadata()?;
         if !metadata.is_file() {
-            return Err(io::Error::other("La sorgente non è un file normale."));
+            return Err(io::Error::other(testo_statico!(
+                "La sorgente non è un file normale.",
+                "The source is not a regular file."
+            )));
         }
         io::copy(&mut origine, &mut file)?;
         if let Ok(data) = metadata.modified() {
