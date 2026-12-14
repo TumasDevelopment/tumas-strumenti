@@ -59,7 +59,7 @@ bool StatoSistema::aggiorna(const QString &json)
 
 bool StatoSistema::rifiuta(const QString &dettaglio)
 {
-    errore_ = tr("Risposta di tumas stato non valida: %1").arg(dettaglio);
+    errore_ = tr("Risposta di tumas status non valida: %1").arg(dettaglio);
     emit cambiato();
     return false;
 }
@@ -214,7 +214,7 @@ void CodaInstallazioni::imposta(const QStringList &ids)
 
 QStringList CodaInstallazioni::argomentiCorrenti() const
 {
-    return inCorso() ? QStringList{"install", idCorrente(), "--si"} : QStringList{};
+    return inCorso() ? QStringList{"install", idCorrente(), "--yes"} : QStringList{};
 }
 
 void CodaInstallazioni::segnaEsito(int codiceUscita, const QString &erroriStandard)

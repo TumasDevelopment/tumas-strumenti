@@ -97,15 +97,15 @@ printf '%s\n' "$@" '--fine--' >> "$TUMAS_ARGOMENTI"
     {
         QTest::addColumn<QStringList>("argomenti");
         QTest::addColumn<QByteArray>("attesi");
-        QTest::newRow("install") << QStringList{"install", "org.gnome.Calculator", "--si"}
-            << QByteArray("install\norg.gnome.Calculator\n--si\n--fine--\n");
-        QTest::newRow("remove") << QStringList{"remove", "org.gnome.Calculator", "--si"}
-            << QByteArray("remove\norg.gnome.Calculator\n--si\n--fine--\n");
+        QTest::newRow("install") << QStringList{"install", "org.gnome.Calculator", "--yes"}
+            << QByteArray("install\norg.gnome.Calculator\n--yes\n--fine--\n");
+        QTest::newRow("remove") << QStringList{"remove", "org.gnome.Calculator", "--yes"}
+            << QByteArray("remove\norg.gnome.Calculator\n--yes\n--fine--\n");
         QTest::newRow("search") << QStringList{"search", "editor di testo"}
             << QByteArray("search\neditor di testo\n--fine--\n");
         QTest::newRow("list") << QStringList{"list"} << QByteArray("list\n--fine--\n");
-        QTest::newRow("id-con-separatori") << QStringList{"install", "a b;c", "--si"}
-            << QByteArray("install\na b;c\n--si\n--fine--\n");
+        QTest::newRow("id-con-separatori") << QStringList{"install", "a b;c", "--yes"}
+            << QByteArray("install\na b;c\n--yes\n--fine--\n");
     }
 
     void argomentiSeparati()

@@ -21,11 +21,12 @@ Kirigami.ScrollablePage {
     function esegui(azione, variante) {
         messaggio.text = ""
         operazione = azione
-        if (azione === "elenco") {
-            comando.esegui(["theme", "elenco"], comando.timeoutBreve)
+        if (azione === "list") {
+            comando.esegui(["theme", "list"], comando.timeoutBreve)
+        } else if (azione === "boot") {
+            comando.esegui(["theme", "boot", paletteScelta, variante], comando.timeoutLungo)
         } else {
-            comando.esegui(["theme", azione, paletteScelta, variante],
-                          azione === "avvio" ? comando.timeoutLungo : comando.timeoutBreve)
+            comando.esegui(["theme", "set", paletteScelta, variante], comando.timeoutBreve)
         }
     }
 
@@ -35,7 +36,7 @@ Kirigami.ScrollablePage {
         running: pagina.letturaRichiesta && !pagina.comando.occupato
         onTriggered: {
             pagina.letturaRichiesta = false
-            pagina.esegui("elenco")
+            pagina.esegui("list")
         }
     }
 
@@ -50,7 +51,7 @@ Kirigami.ScrollablePage {
             if (codiceUscita !== 0) {
                 messaggio.text = erroriStandard.trim()
                     || qsTr("Operazione non riuscita (codice %1).").arg(codiceUscita)
-            } else if (azione === "elenco") {
+            } else if (azione === "list") {
                 const selezione = pagina.paletteScelta
                 if (!palette.leggi(uscitaStandard))
                     messaggio.text = palette.errore
@@ -94,12 +95,12 @@ Kirigami.ScrollablePage {
             Controls.Button {
                 text: qsTr("Chiaro")
                 enabled: pagina.puoApplicare
-                onClicked: pagina.esegui("set", "chiaro")
+                onClicked: pagina.esegui("set", "light")
             }
             Controls.Button {
                 text: qsTr("Scuro")
                 enabled: pagina.puoApplicare
-                onClicked: pagina.esegui("set", "scuro")
+                onClicked: pagina.esegui("set", "dark")
             }
             Controls.Button {
                 text: qsTr("Automatico")
@@ -120,12 +121,12 @@ Kirigami.ScrollablePage {
             Controls.Button {
                 text: qsTr("Chiaro")
                 enabled: pagina.puoApplicare
-                onClicked: pagina.esegui("avvio", "chiaro")
+                onClicked: pagina.esegui("boot", "light")
             }
             Controls.Button {
                 text: qsTr("Scuro")
                 enabled: pagina.puoApplicare
-                onClicked: pagina.esegui("avvio", "scuro")
+                onClicked: pagina.esegui("boot", "dark")
             }
         }
     }

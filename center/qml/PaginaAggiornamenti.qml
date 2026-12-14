@@ -27,8 +27,8 @@ Kirigami.ScrollablePage {
             pagina.letturaRichiesta = false
             pagina.datiDisponibili = false
             messaggioStato.text = ""
-            pagina.operazione = "stato"
-            pagina.comando.esegui(["stato", "--json"], pagina.comando.timeoutBreve)
+            pagina.operazione = "status"
+            pagina.comando.esegui(["status", "--json"], pagina.comando.timeoutBreve)
         }
     }
 
@@ -42,7 +42,7 @@ Kirigami.ScrollablePage {
             if (codiceUscita !== 0) {
                 mostraErrore(azione, erroriStandard.trim()
                     || qsTr("Operazione non riuscita (codice %1).").arg(codiceUscita))
-            } else if (azione === "stato") {
+            } else if (azione === "status") {
                 pagina.datiDisponibili = pagina.stato.aggiorna(uscitaStandard)
                 if (!pagina.datiDisponibili)
                     mostraErrore(azione, pagina.stato.errore)
@@ -61,7 +61,7 @@ Kirigami.ScrollablePage {
         }
 
         function mostraErrore(azione, errore) {
-            const destinazione = azione === "stato" ? messaggioStato : messaggio
+            const destinazione = azione === "status" ? messaggioStato : messaggio
             destinazione.type = Kirigami.MessageType.Error
             destinazione.text = errore
         }

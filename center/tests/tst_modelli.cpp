@@ -79,7 +79,7 @@ private slots:
         StatoSistema stato;
         QVERIFY(stato.aggiorna(conAggiornamento));
         QVERIFY(!stato.aggiorna(json));
-        QVERIFY(stato.errore().startsWith("Risposta di tumas stato non valida"));
+        QVERIFY(stato.errore().startsWith("Risposta di tumas status non valida"));
         verificaAvviata(stato);
         QVERIFY(stato.haAggiornamento());
         QCOMPARE(stato.versioneAggiornamento(), QStringLiteral("0.3.4"));
@@ -164,7 +164,7 @@ private slots:
         QCOMPARE(coda.totale(), 3);
         QCOMPARE(coda.indice(), 1);
         QCOMPARE(coda.idCorrente(), QStringLiteral("a"));
-        QCOMPARE(coda.argomentiCorrenti(), (QStringList{"install", "a", "--si"}));
+        QCOMPARE(coda.argomentiCorrenti(), (QStringList{"install", "a", "--yes"}));
         coda.segnaEsito(0, "ignorato");
         QCOMPARE(coda.indice(), 2);
         QCOMPARE(coda.idCorrente(), QStringLiteral("b"));
@@ -188,9 +188,9 @@ private slots:
         QVERIFY(coda.esiti().isEmpty());
         coda.segnaEsito(7, " ");
         QCOMPARE(coda.esiti().first().toMap().value("messaggio").toString(), QStringLiteral("Codice 7."));
-        QCOMPARE(coda.argomentiCorrenti(), (QStringList{"install", "b", "--si"}));
+        QCOMPARE(coda.argomentiCorrenti(), (QStringList{"install", "b", "--yes"}));
         coda.segnaEsito(0, "");
-        QCOMPARE(coda.argomentiCorrenti(), (QStringList{"install", "c", "--si"}));
+        QCOMPARE(coda.argomentiCorrenti(), (QStringList{"install", "c", "--yes"}));
     }
 };
 

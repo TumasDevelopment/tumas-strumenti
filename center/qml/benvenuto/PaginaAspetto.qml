@@ -25,8 +25,8 @@ Kirigami.ScrollablePage {
     function esegui(azione) {
         messaggio.text = ""
         operazione = azione
-        if (azione === "elenco") {
-            comando.esegui(["theme", "elenco"], comando.timeoutBreve)
+        if (azione === "list") {
+            comando.esegui(["theme", "list"], comando.timeoutBreve)
         } else {
             comando.esegui(["theme", "set", paletteScelta, variante], comando.timeoutBreve)
         }
@@ -38,7 +38,7 @@ Kirigami.ScrollablePage {
         running: pagina.letturaRichiesta && !pagina.comando.occupato
         onTriggered: {
             pagina.letturaRichiesta = false
-            pagina.esegui("elenco")
+            pagina.esegui("list")
         }
     }
 
@@ -53,7 +53,7 @@ Kirigami.ScrollablePage {
             if (codiceUscita !== 0) {
                 messaggio.text = erroriStandard.trim()
                     || qsTr("Operazione non riuscita (codice %1).").arg(codiceUscita)
-            } else if (azione === "elenco") {
+            } else if (azione === "list") {
                 const selezione = pagina.paletteScelta
                 if (!elencoPalette.leggi(uscitaStandard))
                     messaggio.text = elencoPalette.errore
@@ -97,15 +97,15 @@ Kirigami.ScrollablePage {
                 text: qsTr("Chiaro")
                 checkable: true
                 autoExclusive: true
-                checked: pagina.variante === "chiaro"
-                onClicked: pagina.variante = "chiaro"
+                checked: pagina.variante === "light"
+                onClicked: pagina.variante = "light"
             }
             Controls.Button {
                 text: qsTr("Scuro")
                 checkable: true
                 autoExclusive: true
-                checked: pagina.variante === "scuro"
-                onClicked: pagina.variante = "scuro"
+                checked: pagina.variante === "dark"
+                onClicked: pagina.variante = "dark"
             }
             Controls.Button {
                 text: qsTr("Automatico")

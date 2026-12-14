@@ -68,13 +68,13 @@ exit 0
         ComandoTumas comando;
         QSignalSpy finito(&comando, &ComandoTumas::finito);
         QSignalSpy occupato(&comando, &ComandoTumas::occupatoCambiato);
-        comando.esegui({"stato", "--json"}, 5000);
+        comando.esegui({"status", "--json"}, 5000);
         QVERIFY(comando.occupato());
         QTRY_COMPARE_WITH_TIMEOUT(finito.size(), 1, 5000);
         QVERIFY(!comando.occupato());
         QCOMPARE(occupato.size(), 2);
         QCOMPARE(finito.first(), (QVariantList{0, testo, QString()}));
-        QCOMPARE(leggiArgomenti(), "stato\n--json\n--fine--\n");
+        QCOMPARE(leggiArgomenti(), "status\n--json\n--fine--\n");
     }
 
     void esito_data()
@@ -96,7 +96,7 @@ exit 0
         qputenv("TUMAS_STDERR", QFile::encodeName(percorso));
         ComandoTumas comando;
         QSignalSpy finito(&comando, &ComandoTumas::finito);
-        comando.esegui({"stato", "--json"});
+        comando.esegui({"status", "--json"});
         QTRY_COMPARE_WITH_TIMEOUT(finito.size(), 1, 5000);
         QCOMPARE(finito.first(), (QVariantList{codice, QString(), errore}));
     }
@@ -118,7 +118,7 @@ exit 0
         qputenv("TUMAS_COMANDO", QFile::encodeName(percorso));
         QSignalSpy finito(&comando, &ComandoTumas::finito);
         QSignalSpy fallito(&comando, &ComandoTumas::fallito);
-        comando.esegui({"stato"});
+        comando.esegui({"status"});
         QTRY_COMPARE_WITH_TIMEOUT(fallito.size(), 1, 5000);
         QCOMPARE(fallito.first().at(0).toString(), QString("Comando non trovato: %1.").arg(percorso));
         QVERIFY(finito.isEmpty());
@@ -131,7 +131,7 @@ exit 0
         ComandoTumas comando;
         QSignalSpy finito(&comando, &ComandoTumas::finito);
         QSignalSpy fallito(&comando, &ComandoTumas::fallito);
-        comando.esegui({"stato"}, 300);
+        comando.esegui({"status"}, 300);
         QTRY_COMPARE_WITH_TIMEOUT(fallito.size(), 1, 3000);
         QCOMPARE(fallito.first().at(0).toString(),
                  QString("Tempo scaduto: il comando non ha finito in tempo."));
@@ -144,19 +144,19 @@ exit 0
         qputenv("TUMAS_ATTESA", "1");
         ComandoTumas comando;
         QSignalSpy finito(&comando, &ComandoTumas::finito);
-        comando.esegui({"stato", "--json"});
-        comando.esegui({"theme", "elenco"});
+        comando.esegui({"status", "--json"});
+        comando.esegui({"theme", "list"});
         QTRY_COMPARE_WITH_TIMEOUT(finito.size(), 1, 5000);
-        QCOMPARE(leggiArgomenti(), "stato\n--json\n--fine--\n");
+        QCOMPARE(leggiArgomenti(), "status\n--json\n--fine--\n");
     }
 
     void argomentiSeparati()
     {
         ComandoTumas comando;
         QSignalSpy finito(&comando, &ComandoTumas::finito);
-        comando.esegui({"theme", "set", "tumas-it", "chiaro", "a b;c"});
+        comando.esegui({"theme", "set", "tumas-it", "light", "a b;c"});
         QTRY_COMPARE_WITH_TIMEOUT(finito.size(), 1, 5000);
-        QCOMPARE(leggiArgomenti(), "theme\nset\ntumas-it\nchiaro\na b;c\n--fine--\n");
+        QCOMPARE(leggiArgomenti(), "theme\nset\ntumas-it\nlight\na b;c\n--fine--\n");
     }
 
     void tempiPredefiniti()

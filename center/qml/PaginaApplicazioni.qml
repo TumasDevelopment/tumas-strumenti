@@ -93,7 +93,7 @@ Kirigami.ScrollablePage {
                 onTriggered: {
                     conferma.close()
                     messaggio.text = ""
-                    pagina.esegui([conferma.azione, conferma.idApplicazione, "--si"],
+                    pagina.esegui([conferma.azione, conferma.idApplicazione, "--yes"],
                                   pagina.comando.timeoutLungo)
                 }
             },

@@ -106,7 +106,7 @@ Kirigami.ApplicationWindow {
 
             messaggio.text = ""
             letturaInCorso = true
-            comando.esegui(["stato", "--json"], comando.timeoutBreve)
+            comando.esegui(["status", "--json"], comando.timeoutBreve)
         }
 
         Component.onCompleted: aggiornaInformazioni()

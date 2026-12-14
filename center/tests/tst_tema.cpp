@@ -117,10 +117,10 @@ exit 0
     {
         QTest::addColumn<QStringList>("argomenti");
         QTest::addColumn<QByteArray>("attesi");
-        QTest::newRow("set") << QStringList{"theme", "set", "tumas-it", "chiaro"}
-            << QByteArray("theme\nset\ntumas-it\nchiaro\n--fine--\n");
-        QTest::newRow("avvio") << QStringList{"theme", "avvio", "solarized", "scuro"}
-            << QByteArray("theme\navvio\nsolarized\nscuro\n--fine--\n");
+        QTest::newRow("set") << QStringList{"theme", "set", "tumas-it", "light"}
+            << QByteArray("theme\nset\ntumas-it\nlight\n--fine--\n");
+        QTest::newRow("boot") << QStringList{"theme", "boot", "solarized", "dark"}
+            << QByteArray("theme\nboot\nsolarized\ndark\n--fine--\n");
         QTest::newRow("palette-con-separatori") << QStringList{"theme", "set", "a b;c", "auto"}
             << QByteArray("theme\nset\na b;c\nauto\n--fine--\n");
     }
