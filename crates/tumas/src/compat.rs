@@ -653,7 +653,7 @@ struct IndiziDischi {
 }
 
 impl IndiziDischi {
-    fn visita(&mut self, blocco: Blocco) {
+    fn visita(&mut self, blocco: Blocco, lingua_dati: Lingua) {
         const GUID_MSR: &str = "e3c9e316-0b5c-4db8-817d-f92df00215ae";
         let ripristino = blocco.ripristino_windows();
         self.windows |= ripristino
@@ -665,12 +665,21 @@ impl IndiziDischi {
             let ntfs = tipo.eq_ignore_ascii_case("ntfs");
             let bitlocker = tipo.eq_ignore_ascii_case("bitlocker");
             if ntfs || bitlocker {
-                let percorso = blocco
-                    .path
-                    .or(blocco.name)
-                    .unwrap_or_else(|| "sconosciuto".into());
+                let percorso = blocco.path.or(blocco.name).unwrap_or_else(|| {
+                    match lingua_dati {
+                        Lingua::Italiano => "sconosciuto",
+                        Lingua::Inglese => "unknown",
+                    }
+                    .into()
+                });
                 let dimensione = blocco.size.map_or_else(
-                    || "sconosciuta".into(),
+                    || {
+                        match lingua_dati {
+                            Lingua::Italiano => "sconosciuta",
+                            Lingua::Inglese => "unknown",
+                        }
+                        .into()
+                    },
                     |byte| dimensione_leggibile(byte.into()),
                 );
                 if ntfs {
@@ -699,13 +708,17 @@ impl IndiziDischi {
 
         if let Some(figli) = blocco.children {
             for figlio in figli {
-                self.visita(figlio);
+                self.visita(figlio, lingua_dati);
             }
         }
     }
 }
 
 pub(crate) fn leggi_dischi() -> Result<Vec<Blocco>, String> {
+    leggi_dischi_in(Lingua::Italiano)
+}
+
+fn leggi_dischi_in(lingua: Lingua) -> Result<Vec<Blocco>, String> {
     let output = lsblk()
         .args([
             "-J",
@@ -715,19 +728,24 @@ pub(crate) fn leggi_dischi() -> Result<Vec<Blocco>, String> {
         ])
         .stdin(Stdio::null())
         .output()
-        .map_err(|errore| format!("lsblk non è disponibile: {errore}"))?;
+        .map_err(|errore| match lingua {
+            Lingua::Italiano => format!("lsblk non è disponibile: {errore}"),
+            Lingua::Inglese => format!("lsblk is not available: {errore}"),
+        })?;
     if !output.status.success() {
-        return Err(descrivi_uscita_in(output.status, "lsblk", Lingua::Italiano));
+        return Err(descrivi_uscita_in(output.status, "lsblk", lingua));
     }
-    let dischi: Dischi = serde_json::from_slice(&output.stdout)
-        .map_err(|errore| format!("Output di lsblk non valido: {errore}"))?;
+    let dischi: Dischi = serde_json::from_slice(&output.stdout).map_err(|errore| match lingua {
+        Lingua::Italiano => format!("Output di lsblk non valido: {errore}"),
+        Lingua::Inglese => format!("Invalid lsblk output: {errore}"),
+    })?;
     Ok(dischi.blockdevices)
 }
 
-fn rileva_dischi() -> Result<IndiziDischi, String> {
+fn rileva_dischi(lingua_dati: Lingua) -> Result<IndiziDischi, String> {
     let mut indizi = IndiziDischi::default();
-    for blocco in leggi_dischi()? {
-        indizi.visita(blocco);
+    for blocco in leggi_dischi_in(lingua())? {
+        indizi.visita(blocco, lingua_dati);
     }
     Ok(indizi)
 }
@@ -737,13 +755,15 @@ fn rileva_orologio() -> Result<bool, String> {
         .args(["show", "-p", "LocalRTC", "--value"])
         .stdin(Stdio::null())
         .output()
-        .map_err(|errore| format!("timedatectl non è disponibile: {errore}"))?;
+        .map_err(|errore| {
+            testo!(
+                "timedatectl non è disponibile: {errore}",
+                "timedatectl is not available: {errore}",
+                errore = errore,
+            )
+        })?;
     if !output.status.success() {
-        return Err(descrivi_uscita_in(
-            output.status,
-            "timedatectl",
-            Lingua::Italiano,
-        ));
+        return Err(descrivi_uscita(output.status, "timedatectl"));
     }
     let valore = String::from_utf8_lossy(&output.stdout);
     let valore = valore.trim();
@@ -752,7 +772,11 @@ fn rileva_orologio() -> Result<bool, String> {
     } else if valore.eq_ignore_ascii_case("no") {
         Ok(false)
     } else {
-        Err(format!("Risposta di timedatectl non valida: «{valore}»."))
+        Err(testo!(
+            "Risposta di timedatectl non valida: «{valore}».",
+            "Invalid timedatectl response: \"{valore}\".",
+            valore = valore,
+        ))
     }
 }
 
@@ -773,7 +797,8 @@ pub(crate) fn dimensione_leggibile(byte: u128) -> String {
 }
 
 fn mostra_dualboot(json: bool) -> Result<()> {
-    let dischi = rileva_dischi();
+    let lingua_dati = if json { Lingua::Italiano } else { lingua() };
+    let dischi = rileva_dischi(lingua_dati);
     let orologio = rileva_orologio();
     let (mut riepilogo, errore_dischi) = match dischi {
         Ok(indizi) => (
@@ -789,51 +814,79 @@ fn mostra_dualboot(json: bool) -> Result<()> {
     };
     riepilogo.orologio_locale = orologio.as_ref().ok().copied();
     if json {
-        let output = serde_json::to_string_pretty(&riepilogo)
-            .context("Impossibile generare il riepilogo JSON")?;
+        let output = serde_json::to_string_pretty(&riepilogo).with_context(|| {
+            testo_statico!(
+                "Impossibile generare il riepilogo JSON",
+                "Cannot generate the JSON summary",
+            )
+        })?;
         println!("{output}");
     } else {
         stampa_dualboot(&riepilogo);
     }
     if let Some(errore) = errore_dischi {
-        eprintln!("Avviso: impossibile leggere i dischi: {errore}");
+        eprintln!(
+            "{}",
+            testo!(
+                "Avviso: impossibile leggere i dischi: {errore}",
+                "Warning: cannot read the disks: {errore}",
+                errore = errore,
+            )
+        );
     }
     if let Err(errore) = orologio {
-        eprintln!("Avviso: impossibile leggere l'orologio: {errore}");
+        eprintln!(
+            "{}",
+            testo!(
+                "Avviso: impossibile leggere l'orologio: {errore}",
+                "Warning: cannot read the clock: {errore}",
+                errore = errore,
+            )
+        );
     }
     Ok(())
 }
 
 fn stampa_dualboot(riepilogo: &RiepilogoDualboot) {
     let windows = match riepilogo.windows {
-        Some(true) => "rilevato",
-        Some(false) => "non rilevato",
-        None => "sconosciuto",
+        Some(true) => testo_statico!("Windows: rilevato", "Windows: detected"),
+        Some(false) => testo_statico!("Windows: non rilevato", "Windows: not detected"),
+        None => testo_statico!("Windows: sconosciuto", "Windows: unknown"),
     };
-    println!("Windows: {windows}");
+    println!("{windows}");
     let ntfs = riepilogo.ntfs.as_deref();
     match ntfs {
-        None => println!("NTFS: sconosciuto"),
-        Some([]) => println!("NTFS: nessuna"),
+        None => println!("{}", testo_statico!("NTFS: sconosciuto", "NTFS: unknown")),
+        Some([]) => println!("{}", testo_statico!("NTFS: nessuna", "NTFS: none")),
         Some(partizioni) => {
             println!("NTFS:");
             for partizione in partizioni {
-                let etichetta = partizione.etichetta.as_deref().unwrap_or("senza etichetta");
+                let etichetta = partizione
+                    .etichetta
+                    .as_deref()
+                    .unwrap_or(testo_statico!("senza etichetta", "no label"));
                 let percorso = &partizione.percorso;
                 let dimensione = &partizione.dimensione;
-                match &partizione.montaggio {
+                let montaggio = match &partizione.montaggio {
                     Some(punto) => {
-                        println!("  {percorso}  «{etichetta}»  {dimensione}  montata in {punto}")
+                        testo!("montata in {punto}", "mounted at {punto}", punto = punto)
                     }
-                    None => println!("  {percorso}  «{etichetta}»  {dimensione}  non montata"),
-                }
+                    None => testo!("non montata", "not mounted"),
+                };
+                println!("  {percorso}  «{etichetta}»  {dimensione}  {montaggio}");
             }
         }
     }
     let bitlocker = riepilogo.bitlocker.as_deref();
     match bitlocker {
-        None => println!("BitLocker: sconosciuto"),
-        Some([]) => println!("BitLocker: nessuna"),
+        None => println!(
+            "{}",
+            testo_statico!("BitLocker: sconosciuto", "BitLocker: unknown")
+        ),
+        Some([]) => println!(
+            "{}",
+            testo_statico!("BitLocker: nessuna", "BitLocker: none")
+        ),
         Some(partizioni) => {
             println!("BitLocker:");
             for partizione in partizioni {
@@ -842,24 +895,36 @@ fn stampa_dualboot(riepilogo: &RiepilogoDualboot) {
         }
     }
     let orologio = match riepilogo.orologio_locale {
-        Some(true) => "ora locale",
-        Some(false) => "UTC",
-        None => "sconosciuto",
+        Some(true) => testo_statico!("Orologio: ora locale", "Clock: local time"),
+        Some(false) => testo_statico!("Orologio: UTC", "Clock: UTC"),
+        None => testo_statico!("Orologio: sconosciuto", "Clock: unknown"),
     };
-    println!("Orologio: {orologio}");
+    println!("{orologio}");
     if bitlocker.is_some_and(|partizioni| !partizioni.is_empty()) {
         println!(
-            "Nota: le partizioni BitLocker si sbloccano in Dolphin con la password o la chiave di ripristino."
+            "{}",
+            testo_statico!(
+                "Nota: le partizioni BitLocker si sbloccano in Dolphin con la password o la chiave di ripristino.",
+                "Note: BitLocker partitions are unlocked in Dolphin with the password or recovery key.",
+            )
         );
     }
     if riepilogo.windows == Some(true) && riepilogo.orologio_locale == Some(false) {
         println!(
-            "Suggerimento: Windows usa l'ora locale; Tumas OS può usare la stessa convenzione con «timedatectl set-local-rtc 1»."
+            "{}",
+            testo_statico!(
+                "Suggerimento: Windows usa l'ora locale; Tumas OS può usare la stessa convenzione con «timedatectl set-local-rtc 1».",
+                "Hint: Windows uses local time; Tumas OS can use the same convention with \"timedatectl set-local-rtc 1\".",
+            )
         );
     }
     if ntfs.is_some_and(|partizioni| !partizioni.is_empty()) {
         println!(
-            "Suggerimento: disattiva l'Avvio rapido di Windows per usare le partizioni NTFS senza rischi."
+            "{}",
+            testo_statico!(
+                "Suggerimento: disattiva l'Avvio rapido di Windows per usare le partizioni NTFS senza rischi.",
+                "Hint: disable Windows Fast Startup to use NTFS partitions safely.",
+            )
         );
     }
 }

@@ -1035,6 +1035,124 @@ fn mostra_dualboot_in_testo_e_json() {
 }
 
 #[test]
+fn mostra_dualboot_completo_in_inglese() {
+    let prova = Prova::nuova("dualboot-completo-en");
+    prova.scrivi_dischi(
+        r#"{"blockdevices":[
+            {"path":"/dev/sda1","fstype":"ntfs","label":"Windows",
+             "size":161061273600,"mountpoints":[null,"/run/media/prova/Windows"]},
+            {"fstype":"ntfs"},
+            {"path":"/dev/sda3","fstype":"BitLocker","size":268435456000}
+        ]}"#,
+    );
+    for (rtc, orologio, consiglio) in [
+        ("yes", "local time", ""),
+        (
+            "no",
+            "UTC",
+            "Hint: Windows uses local time; Tumas OS can use the same convention with \"timedatectl set-local-rtc 1\".\n",
+        ),
+    ] {
+        verifica_successo(
+            prova.esegui_dualboot(
+                false,
+                &[("TUMAS_LINGUA", "en"), ("TUMAS_TIMEDATECTL_VALORE", rtc)],
+            ),
+            &format!(
+                "Windows: detected\nNTFS:\n  /dev/sda1  «Windows»  150,0 GiB  mounted at /run/media/prova/Windows\n\
+                 \x20 unknown  «no label»  unknown  not mounted\n\
+                 BitLocker:\n  /dev/sda3  250,0 GiB\nClock: {orologio}\n\
+                 Note: BitLocker partitions are unlocked in Dolphin with the password or recovery key.\n\
+                 {consiglio}Hint: disable Windows Fast Startup to use NTFS partitions safely.\n"
+            ),
+        );
+    }
+
+    let italiano = prova.esegui_dualboot(true, &[]);
+    let inglese = prova.esegui_dualboot(true, &[("TUMAS_LINGUA", "en")]);
+    assert_eq!(inglese.stdout, italiano.stdout);
+    assert!(inglese.stderr.is_empty(), "{inglese:?}");
+}
+
+#[test]
+fn mostra_dualboot_senza_indizi_in_inglese() {
+    let prova = Prova::nuova("dualboot-nessun-indizio-en");
+    prova.scrivi_dischi(r#"{"blockdevices":[{"fstype":"ext4"}]}"#);
+    verifica_successo(
+        prova.esegui_dualboot(false, &[("TUMAS_LINGUA", "en")]),
+        "Windows: not detected\nNTFS: none\nBitLocker: none\nClock: local time\n",
+    );
+}
+
+#[test]
+fn segnala_fallimenti_dualboot_in_inglese() {
+    let prova = Prova::nuova("dualboot-comandi-falliti-en");
+    let variabili = [
+        ("TUMAS_LINGUA", "en"),
+        ("TUMAS_LSBLK_USCITA", "1"),
+        ("TUMAS_TIMEDATECTL_USCITA", "2"),
+    ];
+    let avvisi = b"Warning: cannot read the disks: lsblk exited with code 1.\n\
+                   Warning: cannot read the clock: timedatectl exited with code 2.\n";
+    let output = prova.esegui_dualboot(false, &variabili);
+    assert_eq!(
+        output.stdout,
+        b"Windows: unknown\nNTFS: unknown\nBitLocker: unknown\nClock: unknown\n"
+    );
+    assert_eq!(output.stderr, avvisi);
+    let output = prova.esegui_dualboot(true, &variabili);
+    assert_eq!(output.stderr, avvisi);
+}
+
+#[test]
+fn segnala_risposte_dualboot_non_valide_in_inglese() {
+    let prova = Prova::nuova("dualboot-risposte-errate-en");
+    prova.scrivi_dischi("non json");
+    let output = prova.esegui_dualboot(
+        false,
+        &[
+            ("TUMAS_LINGUA", "en"),
+            ("TUMAS_TIMEDATECTL_VALORE", "forse"),
+        ],
+    );
+    let avvisi = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        avvisi.starts_with("Warning: cannot read the disks: Invalid lsblk output: "),
+        "{avvisi}"
+    );
+    assert!(
+        avvisi.ends_with(
+            "\nWarning: cannot read the clock: Invalid timedatectl response: \"forse\".\n"
+        ),
+        "{avvisi}"
+    );
+}
+
+#[test]
+fn segnala_comandi_dualboot_assenti_in_inglese() {
+    let prova = Prova::nuova("dualboot-comandi-assenti-en");
+    let assente = prova.0.join("assente");
+    let output = prova
+        .comando(&["dualboot"])
+        .env("TUMAS_LINGUA", "en")
+        .env("TUMAS_LSBLK", &assente)
+        .env("TUMAS_TIMEDATECTL", &assente)
+        .output()
+        .unwrap();
+    prova.verifica_chiamate_dualboot(false, false);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let avvisi = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        avvisi.starts_with("Warning: cannot read the disks: lsblk is not available: "),
+        "{avvisi}"
+    );
+    assert!(
+        avvisi.contains("\nWarning: cannot read the clock: timedatectl is not available: "),
+        "{avvisi}"
+    );
+}
+
+#[test]
 fn elenca_solo_la_partizione_ntfs_dati() {
     let prova = Prova::nuova("dualboot-dati-e-ripristino");
     prova.scrivi_dischi(
