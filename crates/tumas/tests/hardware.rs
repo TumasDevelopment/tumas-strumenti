@@ -89,10 +89,15 @@ impl Prova {
     }
 
     fn esegui(&self, argomenti: &[&str]) -> (String, String) {
+        self.esegui_in("it", argomenti)
+    }
+
+    fn esegui_in(&self, lingua: &str, argomenti: &[&str]) -> (String, String) {
         let mut comando = Command::new(env!("CARGO_BIN_EXE_tumas"));
         comando
             .arg("hardware")
             .args(argomenti)
+            .env("TUMAS_LINGUA", lingua)
             .env("TUMAS_RADICE", self.0.join("radice"));
         for (programma, variabile) in PROGRAMMI {
             comando.env(variabile, self.0.join(programma));
@@ -117,9 +122,8 @@ impl Drop for Prova {
     }
 }
 
-#[test]
-fn mostra_il_riepilogo_di_un_pc_reale() {
-    let prova = Prova::nuova("pc-reale");
+fn prova_pc_reale(nome: &str) -> Prova {
+    let prova = Prova::nuova(nome);
     prova.dati_tipici();
     prova.risposta("mokutil", "SecureBoot disabled\n", 0);
     prova.risposta(
@@ -135,6 +139,12 @@ fn mostra_il_riepilogo_di_un_pc_reale() {
         .join("\n\n"),
         0,
     );
+    prova
+}
+
+#[test]
+fn mostra_il_riepilogo_di_un_pc_reale() {
+    let prova = prova_pc_reale("pc-reale");
     let (testo, errori) = prova.esegui(&[]);
     assert_eq!(
         testo,
@@ -147,7 +157,7 @@ RAM: 15,5 GiB
 Avvio: BIOS
 Secure Boot: spento
 TPM: assente
-Macchina virtuale: nessuna
+Macchina virtuale: none
 Dispositivi:
   Scheda grafica  NVIDIA Corporation GA106 [GeForce RTX 3060] [10de:2504]  driver: nouveau
   Wi-Fi  Intel Corporation Wi-Fi 6 AX201 [8086:a0f0]  driver: nessuno
@@ -295,8 +305,8 @@ fn distingue_kvm_da_un_pc_reale() {
         ("microsoft", 0, "microsoft"),
         ("oracle", 0, "oracle"),
         ("apple", 0, "apple"),
-        ("none", 0, "nessuna"),
-        ("none", 1, "nessuna"),
+        ("none", 0, "none"),
+        ("none", 1, "none"),
         ("QEMU", 0, "QEMU"),
         ("qemu-altro", 0, "qemu-altro"),
     ] {
@@ -485,4 +495,176 @@ fn ignora_bridge_e_controller_usb() {
     assert!(testo.ends_with("Dispositivi: nessuno\n"));
     assert!(errori.is_empty(), "{errori}");
     assert_eq!(prova.json().0["dispositivi"], json!([]));
+}
+
+#[test]
+fn mostra_il_riepilogo_di_un_pc_reale_in_inglese() {
+    let prova = prova_pc_reale("pc-reale-en");
+    let (testo, errori) = prova.esegui_in("en", &[]);
+    assert_eq!(
+        testo,
+        "System: Tumas OS 0.5.0
+Version: 0.5.0.20261210
+Kernel: 6.17.8-300.fc43.x86_64
+Processor: Intel(R) Core(TM) i5-1235U
+Logical processors: 8
+RAM: 15,5 GiB
+Boot: BIOS
+Secure Boot: disabled
+TPM: absent
+Virtual machine: none
+Devices:
+  Graphics card  NVIDIA Corporation GA106 [GeForce RTX 3060] [10de:2504]  driver: nouveau
+  Wi-Fi  Intel Corporation Wi-Fi 6 AX201 [8086:a0f0]  driver: none
+  Audio  Intel Corporation Audio [8086:a0c8]  driver: snd_hda_intel
+  Disk  Intel Corporation SATA [8086:a0d3]  driver: ahci
+  Wired network  Intel Corporation Ethernet [8086:15f3]  driver: igc
+Warnings:
+  - Wi-Fi without a driver: Intel Corporation Wi-Fi 6 AX201 [8086:a0f0].
+  - NVIDIA card with the nouveau driver: it works with the free driver, the NVIDIA variant is not available yet.
+  - Secure Boot is disabled.
+  - The boot is not UEFI.
+"
+    );
+    assert!(errori.is_empty(), "{errori}");
+}
+
+#[test]
+fn localizza_gli_avvisi_raid_e_qemu_e_preserva_la_struttura_json() {
+    let prova = Prova::nuova("json-en");
+    prova.dati_tipici();
+    prova.avvio_uefi_con_tpm();
+    prova.risposta("systemd-detect-virt", "qemu\n", 0);
+    prova.risposta(
+        "lspci",
+        "Class:\tVGA compatible controller [0300]\n\nClass:\tRAID bus controller [0104]\nVendor:\tIntel Corporation [8086]\nDevice:\tVMD [467f]\nDriver:\tvmd",
+        0,
+    );
+
+    let avvisi = [
+        "Graphics card without a driver: unknown [unknown].",
+        "Disk controller in RAID mode: if Windows uses Intel RST or VMD the installer may not see the disk.",
+        "Virtual machine emulated without hardware acceleration: the system is slow. Enable acceleration (KVM, WHPX or Hypervisor.framework) or, if the processor is different, use a virtio video card with OpenGL (VirGL).",
+    ];
+    let (testo, errori) = prova.esegui_in("en", &[]);
+    assert!(testo.contains("Boot: UEFI\nSecure Boot: enabled\nTPM: present\n"));
+    assert!(testo.contains("Virtual machine: qemu\n"));
+    assert!(testo.contains("  Graphics card  unknown [unknown]  driver: none\n"));
+    assert_eq!(
+        testo.split_once("Warnings:\n").unwrap().1,
+        format!("  - {}\n", avvisi.join("\n  - "))
+    );
+    assert!(errori.is_empty(), "{errori}");
+
+    let (testo, errori) = prova.esegui_in("en", &["--json"]);
+    assert_eq!(
+        serde_json::from_str::<Value>(&testo).unwrap(),
+        json!({
+            "sistema": "Tumas OS 0.5.0",
+            "versione": "0.5.0.20261210",
+            "kernel": "6.17.8-300.fc43.x86_64",
+            "processore": "Intel(R) Core(TM) i5-1235U",
+            "processori_logici": 8,
+            "ram_byte": 16_676_691_968u64,
+            "uefi": true,
+            "secure_boot": "attivo",
+            "tpm": true,
+            "virtuale": "qemu",
+            "dispositivi": [
+                {"tipo": "Scheda grafica", "nome": "sconosciuto", "pci": "sconosciuto", "driver": "nessuno"},
+                {"tipo": "Disco", "nome": "Intel Corporation VMD", "pci": "8086:467f", "driver": "vmd"}
+            ],
+            "avvisi": avvisi
+        })
+    );
+    assert!(errori.is_empty(), "{errori}");
+}
+
+#[test]
+fn indica_i_dati_mancanti_e_gli_errori_in_inglese() {
+    let prova = Prova::nuova("dati-mancanti-en");
+    prova.rimuovi_programma("lspci");
+    prova.risposta("mokutil", "Unexpected response\n", 0);
+    prova.risposta("systemd-detect-virt", "", 2);
+
+    let (testo, errori) = prova.esegui_in("en", &[]);
+    assert_eq!(
+        testo,
+        "System: unknown
+Version: unknown
+Kernel: unknown
+Processor: unknown
+Logical processors: unknown
+RAM: unknown
+Boot: BIOS
+Secure Boot: unknown
+TPM: absent
+Virtual machine: unknown
+Devices: unknown
+Warnings:
+  - The boot is not UEFI.
+"
+    );
+    let prefissi = [
+        "Warning: cannot read /etc/os-release:",
+        "Warning: cannot read the kernel:",
+        "Warning: cannot read the processor:",
+        "Warning: cannot read RAM:",
+        "Warning: cannot read the devices: lspci is not available:",
+        "Warning: unrecognized mokutil response: \"Unexpected response\".",
+        "Warning: cannot detect the virtual machine: systemd-detect-virt exited with code 2.",
+    ];
+    assert_eq!(errori.lines().count(), prefissi.len(), "{errori}");
+    for (riga, prefisso) in errori.lines().zip(prefissi) {
+        assert!(riga.starts_with(prefisso), "{riga}");
+    }
+    let (_, errori_json) = prova.esegui_in("en", &["--json"]);
+    assert_eq!(errori_json, errori);
+
+    for (meminfo, atteso) in [
+        ("MemFree: 42 kB\n", "MemTotal entry is missing"),
+        ("MemTotal: abc kB\n", "invalid MemTotal value: \"abc\"."),
+    ] {
+        prova.scrivi("proc/meminfo", meminfo);
+        let (_, errori) = prova.esegui_in("en", &[]);
+        assert_eq!(
+            errori.lines().nth(3).unwrap(),
+            format!("Warning: cannot read RAM: {atteso}")
+        );
+    }
+}
+
+#[test]
+fn segnala_in_inglese_gli_altri_errori_dei_programmi_di_rilevamento() {
+    let prova = Prova::nuova("programmi-en");
+    prova.dati_tipici();
+    prova.avvio_uefi_con_tpm();
+    let (testo, errori) = prova.esegui_in("en", &[]);
+    assert!(testo.ends_with("Devices: none\n"));
+    assert!(errori.is_empty(), "{errori}");
+
+    prova.rimuovi_programma("systemd-detect-virt");
+    prova.risposta("lspci", "", 2);
+    prova.risposta("mokutil", "", 3);
+    let (_, errori) = prova.esegui_in("en", &[]);
+    let righe: Vec<_> = errori.lines().collect();
+    assert_eq!(righe.len(), 3, "{errori}");
+    assert_eq!(
+        righe[0],
+        "Warning: cannot read the devices: lspci exited with code 2."
+    );
+    assert_eq!(
+        righe[1],
+        "Warning: cannot read Secure Boot: mokutil exited with code 3."
+    );
+    assert!(righe[2].starts_with("Warning: systemd-detect-virt is not available:"));
+
+    prova.rimuovi_programma("mokutil");
+    let (_, errori) = prova.esegui_in("en", &[]);
+    assert!(
+        errori
+            .lines()
+            .any(|riga| riga.starts_with("Warning: mokutil is not available:")),
+        "{errori}"
+    );
 }

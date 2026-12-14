@@ -3,11 +3,12 @@ use std::{
     process::{ExitCode, Stdio},
 };
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde::Serialize;
 
 use crate::{
     compat::{comando_sostituibile, descrivi_uscita, dimensione_leggibile, leggi_ram, percorso},
+    lingua::{Lingua, lingua, testo, testo_statico},
     togli_virgolette,
 };
 
@@ -37,18 +38,41 @@ struct Dispositivo {
     classe: String,
 }
 
+impl Dispositivo {
+    fn tipo_testo(&self) -> &'static str {
+        match self.tipo {
+            "Scheda grafica" => testo_statico!("Scheda grafica", "Graphics card"),
+            "Rete cablata" => testo_statico!("Rete cablata", "Wired network"),
+            "Disco" => testo_statico!("Disco", "Disk"),
+            tipo => tipo,
+        }
+    }
+}
+
+fn dato_dispositivo_testo(valore: &str) -> &str {
+    match valore {
+        "sconosciuto" => testo_statico!("sconosciuto", "unknown"),
+        valore => valore,
+    }
+}
+
 pub(crate) fn mostra(json: bool) -> Result<ExitCode> {
     let mut errori = Vec::new();
     let (sistema, versione) = dato(leggi_sistema(), &mut errori).unwrap_or_default();
     let kernel = dato(
-        fs::read_to_string(percorso("/proc/sys/kernel/osrelease"))
-            .map_err(|errore| format!("impossibile leggere il kernel: {errore}")),
+        fs::read_to_string(percorso("/proc/sys/kernel/osrelease")).map_err(|errore| {
+            testo!(
+                "impossibile leggere il kernel: {errore}",
+                "cannot read the kernel: {errore}",
+                errore = errore
+            )
+        }),
         &mut errori,
     )
     .and_then(|testo| stringa_non_vuota(testo.trim()));
     let (processore, processori_logici) = dato(leggi_processore(), &mut errori)
         .map_or((None, None), |(modello, numero)| (modello, Some(numero)));
-    let ram_byte = dato(leggi_ram(), &mut errori);
+    let ram_byte = dato(leggi_ram().map_err(errore_ram_testo), &mut errori);
     let uefi = percorso("/sys/firmware/efi").exists();
     let tpm = percorso("/sys/class/tpm/tpm0").exists();
     let dispositivi = dato(leggi_dispositivi(), &mut errori);
@@ -76,12 +100,19 @@ pub(crate) fn mostra(json: bool) -> Result<ExitCode> {
     };
 
     if json {
-        println!("{}", serde_json::to_string_pretty(&riepilogo)?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&riepilogo).context(testo_statico!(
+                "Impossibile generare il riepilogo JSON",
+                "Cannot generate the JSON summary"
+            ))?
+        );
     } else {
         riepilogo.stampa();
     }
     for errore in errori {
-        eprintln!("Avviso: {errore}");
+        let prefisso = testo_statico!("Avviso", "Warning");
+        eprintln!("{prefisso}: {errore}");
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -96,13 +127,39 @@ fn dato<T>(esito: Result<T, String>, errori: &mut Vec<String>) -> Option<T> {
     }
 }
 
+fn errore_ram_testo(errore: String) -> String {
+    if lingua() == Lingua::Italiano {
+        return errore;
+    }
+
+    // Il lettore condiviso espone solo i messaggi italiani a questo modulo.
+    let Some(dettaglio) = errore.strip_prefix("impossibile leggere la RAM: ") else {
+        return errore;
+    };
+    if dettaglio == "voce MemTotal assente" {
+        return "cannot read RAM: MemTotal entry is missing".into();
+    }
+    if let Some(valore) = dettaglio
+        .strip_prefix("valore di MemTotal non valido: «")
+        .and_then(|valore| valore.strip_suffix("»."))
+    {
+        return format!("cannot read RAM: invalid MemTotal value: \"{valore}\".");
+    }
+    format!("cannot read RAM: {dettaglio}")
+}
+
 fn stringa_non_vuota(valore: &str) -> Option<String> {
     (!valore.is_empty()).then(|| valore.to_owned())
 }
 
 fn leggi_sistema() -> Result<(Option<String>, Option<String>), String> {
-    let testo = fs::read_to_string(percorso("/etc/os-release"))
-        .map_err(|errore| format!("impossibile leggere /etc/os-release: {errore}"))?;
+    let testo = fs::read_to_string(percorso("/etc/os-release")).map_err(|errore| {
+        testo!(
+            "impossibile leggere /etc/os-release: {errore}",
+            "cannot read /etc/os-release: {errore}",
+            errore = errore
+        )
+    })?;
     let (mut sistema, mut image_version, mut version_id) = (None, None, None);
     for (chiave, valore) in testo.lines().filter_map(|riga| riga.split_once('=')) {
         let campo = match chiave.trim() {
@@ -117,8 +174,13 @@ fn leggi_sistema() -> Result<(Option<String>, Option<String>), String> {
 }
 
 fn leggi_processore() -> Result<(Option<String>, u64), String> {
-    let testo = fs::read_to_string(percorso("/proc/cpuinfo"))
-        .map_err(|errore| format!("impossibile leggere il processore: {errore}"))?;
+    let testo = fs::read_to_string(percorso("/proc/cpuinfo")).map_err(|errore| {
+        testo!(
+            "impossibile leggere il processore: {errore}",
+            "cannot read the processor: {errore}",
+            errore = errore
+        )
+    })?;
     let mut modello = None;
     let mut numero = 0;
     for (chiave, valore) in testo.lines().filter_map(|riga| riga.split_once(':')) {
@@ -137,21 +199,29 @@ fn leggi_secure_boot() -> Result<&'static str, String> {
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .output()
-        .map_err(|errore| format!("mokutil non è disponibile: {errore}"))?;
+        .map_err(|errore| {
+            testo!(
+                "mokutil non è disponibile: {errore}",
+                "mokutil is not available: {errore}",
+                errore = errore
+            )
+        })?;
     let testo = String::from_utf8_lossy(&output.stdout);
     if testo.contains("SecureBoot enabled") {
         Ok("attivo")
     } else if testo.contains("SecureBoot disabled") {
         Ok("spento")
     } else if !output.status.success() {
-        Err(format!(
-            "impossibile leggere Secure Boot: {}",
-            descrivi_uscita(output.status, "mokutil")
+        Err(testo!(
+            "impossibile leggere Secure Boot: {uscita}",
+            "cannot read Secure Boot: {uscita}",
+            uscita = descrivi_uscita(output.status, "mokutil")
         ))
     } else {
-        Err(format!(
-            "risposta di mokutil non riconosciuta: «{}».",
-            testo.trim()
+        Err(testo!(
+            "risposta di mokutil non riconosciuta: «{risposta}».",
+            "unrecognized mokutil response: \"{risposta}\".",
+            risposta = testo.trim()
         ))
     }
 }
@@ -160,15 +230,22 @@ fn leggi_macchina_virtuale() -> Result<String, String> {
     let output = comando_sostituibile("TUMAS_SYSTEMD_DETECT_VIRT", "systemd-detect-virt")
         .stdin(Stdio::null())
         .output()
-        .map_err(|errore| format!("systemd-detect-virt non è disponibile: {errore}"))?;
+        .map_err(|errore| {
+            testo!(
+                "systemd-detect-virt non è disponibile: {errore}",
+                "systemd-detect-virt is not available: {errore}",
+                errore = errore
+            )
+        })?;
     let testo = String::from_utf8_lossy(&output.stdout);
     let testo = testo.trim();
     if testo == "none" || (output.status.success() && !testo.is_empty()) {
         Ok(testo.to_owned())
     } else {
-        Err(format!(
-            "impossibile rilevare la macchina virtuale: {}",
-            descrivi_uscita(output.status, "systemd-detect-virt")
+        Err(testo!(
+            "impossibile rilevare la macchina virtuale: {uscita}",
+            "cannot detect the virtual machine: {uscita}",
+            uscita = descrivi_uscita(output.status, "systemd-detect-virt")
         ))
     }
 }
@@ -179,12 +256,17 @@ fn leggi_dispositivi() -> Result<Vec<Dispositivo>, String> {
         .stdin(Stdio::null())
         .output()
         .map_err(|errore| {
-            format!("impossibile leggere i dispositivi: lspci non è disponibile: {errore}")
+            testo!(
+                "impossibile leggere i dispositivi: lspci non è disponibile: {errore}",
+                "cannot read the devices: lspci is not available: {errore}",
+                errore = errore
+            )
         })?;
     if !output.status.success() {
-        return Err(format!(
-            "impossibile leggere i dispositivi: {}",
-            descrivi_uscita(output.status, "lspci")
+        return Err(testo!(
+            "impossibile leggere i dispositivi: {uscita}",
+            "cannot read the devices: {uscita}",
+            uscita = descrivi_uscita(output.status, "lspci")
         ));
     }
     Ok(analizza_dispositivi(&String::from_utf8_lossy(
@@ -268,91 +350,121 @@ fn raccogli_avvisi(
     let mut avvisi = Vec::new();
     for dispositivo in dispositivi {
         if dispositivo.tipo != "Disco" && dispositivo.driver == "nessuno" {
-            avvisi.push(format!(
-                "{} senza driver: {} [{}].",
-                dispositivo.tipo, dispositivo.nome, dispositivo.pci
+            avvisi.push(testo!(
+                "{tipo} senza driver: {nome} [{pci}].",
+                "{tipo} without a driver: {nome} [{pci}].",
+                tipo = dispositivo.tipo_testo(),
+                nome = dato_dispositivo_testo(&dispositivo.nome),
+                pci = dato_dispositivo_testo(&dispositivo.pci)
             ));
         }
     }
     if dispositivi.iter().any(|dispositivo| {
         dispositivo.pci.starts_with("10de:") && dispositivo.driver.eq_ignore_ascii_case("nouveau")
     }) {
-        avvisi.push(
-            "Scheda NVIDIA con driver nouveau: funziona con il driver libero, la variante NVIDIA non è ancora disponibile.".into(),
-        );
+        avvisi.push(testo!(
+            "Scheda NVIDIA con driver nouveau: funziona con il driver libero, la variante NVIDIA non è ancora disponibile.",
+            "NVIDIA card with the nouveau driver: it works with the free driver, the NVIDIA variant is not available yet."
+        ));
     }
     if dispositivi
         .iter()
         .any(|dispositivo| dispositivo.classe == "0104")
     {
-        avvisi.push(
-            "Controller dei dischi in modalità RAID: se Windows usa Intel RST o VMD l'installatore potrebbe non vedere il disco.".into(),
-        );
+        avvisi.push(testo!(
+            "Controller dei dischi in modalità RAID: se Windows usa Intel RST o VMD l'installatore potrebbe non vedere il disco.",
+            "Disk controller in RAID mode: if Windows uses Intel RST or VMD the installer may not see the disk."
+        ));
     }
     if secure_boot == "spento" {
-        avvisi.push("Secure Boot è spento.".into());
+        avvisi.push(testo!("Secure Boot è spento.", "Secure Boot is disabled."));
     }
     if !uefi {
-        avvisi.push("L'avvio non è UEFI.".into());
+        avvisi.push(testo!("L'avvio non è UEFI.", "The boot is not UEFI."));
     }
     if virtuale == Some("qemu") {
-        avvisi.push(
-            "Macchina virtuale emulata senza accelerazione hardware: il sistema è lento. Attiva l'accelerazione (KVM, WHPX o Hypervisor.framework) o, se il processore è diverso, usa una scheda video virtio con OpenGL (VirGL).".into(),
-        );
+        avvisi.push(testo!(
+            "Macchina virtuale emulata senza accelerazione hardware: il sistema è lento. Attiva l'accelerazione (KVM, WHPX o Hypervisor.framework) o, se il processore è diverso, usa una scheda video virtio con OpenGL (VirGL).",
+            "Virtual machine emulated without hardware acceleration: the system is slow. Enable acceleration (KVM, WHPX or Hypervisor.framework) or, if the processor is different, use a virtio video card with OpenGL (VirGL)."
+        ));
     }
     avvisi
 }
 
 impl Riepilogo {
     fn stampa(&self) {
+        let sconosciuto = testo_statico!("sconosciuto", "unknown");
+        let sconosciuta = testo_statico!("sconosciuta", "unknown");
         println!(
-            "Sistema: {}",
-            self.sistema.as_deref().unwrap_or("sconosciuto")
+            "{}: {}",
+            testo_statico!("Sistema", "System"),
+            self.sistema.as_deref().unwrap_or(sconosciuto)
         );
         println!(
-            "Versione: {}",
-            self.versione.as_deref().unwrap_or("sconosciuta")
+            "{}: {}",
+            testo_statico!("Versione", "Version"),
+            self.versione.as_deref().unwrap_or(sconosciuta)
         );
+        println!("Kernel: {}", self.kernel.as_deref().unwrap_or(sconosciuto));
         println!(
-            "Kernel: {}",
-            self.kernel.as_deref().unwrap_or("sconosciuto")
+            "{}: {}",
+            testo_statico!("Processore", "Processor"),
+            self.processore.as_deref().unwrap_or(sconosciuto)
         );
-        println!(
-            "Processore: {}",
-            self.processore.as_deref().unwrap_or("sconosciuto")
-        );
+        let processori = testo_statico!("Processori logici", "Logical processors");
         match self.processori_logici {
-            Some(numero) => println!("Processori logici: {numero}"),
-            None => println!("Processori logici: sconosciuti"),
+            Some(numero) => println!("{processori}: {numero}"),
+            None => println!("{processori}: {}", testo_statico!("sconosciuti", "unknown")),
         }
         match self.ram_byte {
             Some(byte) => println!("RAM: {}", dimensione_leggibile(u128::from(byte))),
-            None => println!("RAM: sconosciuta"),
+            None => println!("RAM: {sconosciuta}"),
         }
-        println!("Avvio: {}", if self.uefi { "UEFI" } else { "BIOS" });
-        println!("Secure Boot: {}", self.secure_boot);
-        println!("TPM: {}", if self.tpm { "presente" } else { "assente" });
-        let virtuale = match self.virtuale.as_deref() {
-            Some("none") => "nessuna",
-            Some(valore) => valore,
-            None => "sconosciuto",
+        println!(
+            "{}: {}",
+            testo_statico!("Avvio", "Boot"),
+            if self.uefi { "UEFI" } else { "BIOS" }
+        );
+        let secure_boot = match self.secure_boot {
+            "attivo" => testo_statico!("attivo", "enabled"),
+            "spento" => testo_statico!("spento", "disabled"),
+            _ => sconosciuto,
         };
-        println!("Macchina virtuale: {virtuale}");
+        println!("Secure Boot: {secure_boot}");
+        let tpm = if self.tpm {
+            testo_statico!("presente", "present")
+        } else {
+            testo_statico!("assente", "absent")
+        };
+        println!("TPM: {tpm}");
+        println!(
+            "{}: {}",
+            testo_statico!("Macchina virtuale", "Virtual machine"),
+            self.virtuale.as_deref().unwrap_or(sconosciuto)
+        );
+        let dispositivi = testo_statico!("Dispositivi", "Devices");
+        let nessuno = testo_statico!("nessuno", "none");
         match self.dispositivi.as_deref() {
-            None => println!("Dispositivi: sconosciuto"),
-            Some([]) => println!("Dispositivi: nessuno"),
-            Some(dispositivi) => {
-                println!("Dispositivi:");
-                for dispositivo in dispositivi {
+            None => println!("{dispositivi}: {sconosciuto}"),
+            Some([]) => println!("{dispositivi}: {nessuno}"),
+            Some(elenco) => {
+                println!("{dispositivi}:");
+                for dispositivo in elenco {
+                    let driver = match dispositivo.driver.as_str() {
+                        "nessuno" => nessuno,
+                        valore => dato_dispositivo_testo(valore),
+                    };
                     println!(
-                        "  {}  {} [{}]  driver: {}",
-                        dispositivo.tipo, dispositivo.nome, dispositivo.pci, dispositivo.driver
+                        "  {}  {} [{}]  driver: {driver}",
+                        dispositivo.tipo_testo(),
+                        dato_dispositivo_testo(&dispositivo.nome),
+                        dato_dispositivo_testo(&dispositivo.pci)
                     );
                 }
             }
         }
         if !self.avvisi.is_empty() {
-            println!("Avvisi:");
+            println!("{}:", testo_statico!("Avvisi", "Warnings"));
             for avviso in &self.avvisi {
                 println!("  - {avviso}");
             }
