@@ -4,7 +4,9 @@ use anyhow::{Context, Result, bail};
 use clap::Subcommand;
 
 use crate::{
-    MODELLO_AIUTO, stampa_esito,
+    MODELLO_AIUTO,
+    lingua::{testo, testo_statico},
+    stampa_esito,
     tumasd::{ClientDbus, ClientTumasd, esegui_operazione},
 };
 
@@ -28,7 +30,7 @@ pub(crate) enum Comando {
     )]
     /// Imposta la palette e la variante
     Set {
-        // Gli argomenti mancanti sono gestiti da esegui per mostrare l'uso in italiano.
+        // Gli argomenti mancanti sono gestiti da esegui per mostrare l'uso nella lingua scelta.
         #[arg(hide = true)]
         palette: Option<String>,
         #[arg(hide = true)]
@@ -54,7 +56,11 @@ impl Comando {
         match self {
             Self::Elenco => {
                 for palette in PALETTE {
-                    println!("{}: chiara e scura", palette.nome);
+                    println!(
+                        "{}: {}",
+                        palette.nome,
+                        testo_statico!("chiara e scura", "light and dark")
+                    );
                 }
                 Ok(())
             }
@@ -62,7 +68,7 @@ impl Comando {
                 palette: Some(palette),
                 variante: Some(variante),
             } => imposta(&palette, &variante),
-            Self::Set { .. } => bail!("Uso: {USO_SET}"),
+            Self::Set { .. } => bail!(testo!("Uso: {}", "Usage: {}", USO_SET)),
             Self::Avvio {
                 palette: Some(palette),
                 variante: Some(variante),
@@ -71,7 +77,7 @@ impl Comando {
                 &palette,
                 &variante,
             )),
-            Self::Avvio { .. } => bail!("Uso: {USO_AVVIO}"),
+            Self::Avvio { .. } => bail!(testo!("Uso: {}", "Usage: {}", USO_AVVIO)),
         }
     }
 }
@@ -82,16 +88,31 @@ pub(crate) fn esegui_tema_avvio(
     variante: &str,
 ) -> Result<&'static str> {
     if !PALETTE.iter().any(|voce| voce.nome == palette) {
-        bail!("Palette sconosciuta: {palette}\nUso: {USO_AVVIO}");
+        bail!(testo!(
+            "Palette sconosciuta: {palette}\nUso: {uso}",
+            "Unknown palette: {palette}\nUsage: {uso}",
+            palette = palette,
+            uso = USO_AVVIO
+        ));
     }
-    if !matches!(variante, "chiaro" | "scuro") {
-        bail!("Variante sconosciuta: {variante}\nUso: {USO_AVVIO}");
-    }
+    let variante_dbus = match variante {
+        "light" => "chiaro",
+        "dark" => "scuro",
+        _ => bail!(testo!(
+            "Variante sconosciuta: {variante}\nUso: {uso}",
+            "Unknown variant: {variante}\nUsage: {uso}",
+            variante = variante,
+            uso = USO_AVVIO
+        )),
+    };
     esegui_operazione(
         client,
         "tema di avvio",
-        |client| client.imposta_tema_avvio(palette, variante),
-        "Tema di avvio impostato. Sarà attivo dal prossimo riavvio.",
+        |client| client.imposta_tema_avvio(palette, variante_dbus),
+        testo_statico!(
+            "Tema di avvio impostato. Sarà attivo dal prossimo riavvio.",
+            "Boot theme set. It will take effect after the next reboot."
+        ),
     )
 }
 
@@ -133,9 +154,21 @@ fn imposta(nome: &str, variante: &str) -> Result<()> {
     let palette = PALETTE
         .iter()
         .find(|palette| palette.nome == nome)
-        .with_context(|| format!("Palette sconosciuta: {nome}\nUso: {USO_SET}"))?;
-    if !matches!(variante, "chiaro" | "scuro" | "auto") {
-        bail!("Variante sconosciuta: {variante}\nUso: {USO_SET}");
+        .with_context(|| {
+            testo!(
+                "Palette sconosciuta: {nome}\nUso: {uso}",
+                "Unknown palette: {nome}\nUsage: {uso}",
+                nome = nome,
+                uso = USO_SET
+            )
+        })?;
+    if !matches!(variante, "light" | "dark" | "auto") {
+        bail!(testo!(
+            "Variante sconosciuta: {variante}\nUso: {uso}",
+            "Unknown variant: {variante}\nUsage: {uso}",
+            variante = variante,
+            uso = USO_SET
+        ));
     }
 
     let apply = env::var_os("TUMAS_PLASMA_APPLY_LOOKANDFEEL")
@@ -148,7 +181,7 @@ fn imposta(nome: &str, variante: &str) -> Result<()> {
         scrivi_kdeglobals(&kwrite, "AutomaticLookAndFeel", "true")?;
         ora_locale().is_some_and(|ora| (7..19).contains(&ora))
     } else {
-        variante == "chiaro"
+        variante == "light"
     };
     let (tema, immagini) = if chiaro {
         (palette.chiaro, "images")
@@ -204,11 +237,26 @@ fn scrivi_kdeglobals(comando: &OsStr, chiave: &str, valore: &str) -> Result<()> 
 fn esegui_comando(comando: &mut Command) -> Result<()> {
     let risultato = comando.output();
     let nome = comando.get_program().to_string_lossy();
-    let output =
-        risultato.map_err(|errore| anyhow::anyhow!("Impossibile eseguire {nome}: {errore}"))?;
+    let output = risultato.map_err(|errore| {
+        anyhow::anyhow!(testo!(
+            "Impossibile eseguire {nome}: {errore}",
+            "Cannot run {nome}: {errore}",
+            nome = nome,
+            errore = errore
+        ))
+    })?;
     match output.status.code() {
         Some(0) => Ok(()),
-        Some(codice) => bail!("Il comando {nome} è fallito con codice {codice}."),
-        None => bail!("Il comando {nome} è stato interrotto."),
+        Some(codice) => bail!(testo!(
+            "Il comando {nome} è fallito con codice {codice}.",
+            "Command {nome} failed with code {codice}.",
+            nome = nome,
+            codice = codice
+        )),
+        None => bail!(testo!(
+            "Il comando {nome} è stato interrotto.",
+            "Command {nome} was interrupted.",
+            nome = nome
+        )),
     }
 }

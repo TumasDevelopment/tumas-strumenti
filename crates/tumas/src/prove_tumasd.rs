@@ -128,7 +128,7 @@ fn conferma_aggiornamento_e_rollback_in_inglese() {
 fn imposta_tutte_le_palette_e_varianti_di_avvio() {
     let _lingua = LinguaDiProva::imposta(Lingua::Italiano);
     for palette in ["tumas-it", "solarized", "tumas-net", "tumas-org"] {
-        for variante in ["chiaro", "scuro"] {
+        for (variante, variante_dbus) in [("light", "chiaro"), ("dark", "scuro")] {
             let mut client = ClientFinto {
                 ultimo_id: 2,
                 ..Default::default()
@@ -141,7 +141,7 @@ fn imposta_tutte_le_palette_e_varianti_di_avvio() {
                 client.chiamate,
                 [
                     "iscrivi",
-                    &format!("imposta_tema_avvio:{palette}:{variante}"),
+                    &format!("imposta_tema_avvio:{palette}:{variante_dbus}"),
                     "attendi:3:tema di avvio"
                 ]
             );
@@ -150,12 +150,32 @@ fn imposta_tutte_le_palette_e_varianti_di_avvio() {
 }
 
 #[test]
+fn conferma_il_tema_di_avvio_in_inglese() {
+    let _lingua = LinguaDiProva::imposta(Lingua::Inglese);
+    let mut client = ClientFinto::default();
+    assert_eq!(
+        esegui_tema_avvio(&mut client, "tumas-it", "dark").unwrap(),
+        "Boot theme set. It will take effect after the next reboot."
+    );
+    assert_eq!(
+        client.chiamate,
+        [
+            "iscrivi",
+            "imposta_tema_avvio:tumas-it:scuro",
+            "attendi:1:tema di avvio"
+        ]
+    );
+}
+
+#[test]
 fn rifiuta_argomenti_di_avvio_non_validi_prima_di_iscriversi() {
     let _lingua = LinguaDiProva::imposta(Lingua::Italiano);
     for (palette, variante, messaggio) in [
-        ("sconosciuta", "scuro", "Palette sconosciuta: sconosciuta"),
+        ("sconosciuta", "dark", "Palette sconosciuta: sconosciuta"),
         ("tumas-it", "giallo", "Variante sconosciuta: giallo"),
         ("tumas-it", "auto", "Variante sconosciuta: auto"),
+        ("tumas-it", "chiaro", "Variante sconosciuta: chiaro"),
+        ("tumas-it", "scuro", "Variante sconosciuta: scuro"),
     ] {
         let mut client = ClientFinto::default();
         let errore = esegui_tema_avvio(&mut client, palette, variante).unwrap_err();

@@ -30,12 +30,17 @@ impl Prova {
     }
 
     fn esegui(&self, argomenti: &[&str], ora: Option<&str>) -> Output {
+        self.esegui_in_lingua(argomenti, ora, "it")
+    }
+
+    fn esegui_in_lingua(&self, argomenti: &[&str], ora: Option<&str>, lingua: &str) -> Output {
         let registro = self.0.join("registro");
         fs::write(&registro, "").unwrap();
         let mut comando = Command::new(env!("CARGO_BIN_EXE_tumas"));
         comando
             .arg("theme")
             .args(argomenti)
+            .env("TUMAS_LINGUA", lingua)
             .env("TUMAS_PLASMA_APPLY_LOOKANDFEEL", self.0.join("apply"))
             .env("TUMAS_KWRITECONFIG6", self.0.join("kwrite"))
             .env("TUMAS_REGISTRO", registro)
@@ -76,7 +81,7 @@ const PALETTE: [(&str, &str, &str, &str); 4] = [
 ];
 
 const KDE: &str = "kwrite --file kdeglobals --group KDE --key";
-const USO: &str = "Uso: tumas theme set PALETTE {chiaro,scuro,auto}\n";
+const USO: &str = "Uso: tumas theme set PALETTE {light,dark,auto}\n";
 
 fn sfondo(cartella: &str, immagini: &str) -> String {
     ["Image", "PreviewImage"]
@@ -106,8 +111,18 @@ fn verifica_errore(output: Output) -> String {
 fn elenca_le_palette() {
     let prova = Prova::nuova("elenco");
     verifica_successo(
-        prova.esegui(&["elenco"], None),
+        prova.esegui(&["list"], None),
         "tumas-it: chiara e scura\nsolarized: chiara e scura\ntumas-net: chiara e scura\ntumas-org: chiara e scura\n",
+    );
+    assert!(prova.chiamate().is_empty());
+}
+
+#[test]
+fn elenca_le_palette_in_inglese() {
+    let prova = Prova::nuova("elenco-inglese");
+    verifica_successo(
+        prova.esegui_in_lingua(&["list"], None, "en"),
+        "tumas-it: light and dark\nsolarized: light and dark\ntumas-net: light and dark\ntumas-org: light and dark\n",
     );
     assert!(prova.chiamate().is_empty());
 }
@@ -116,10 +131,9 @@ fn elenca_le_palette() {
 fn imposta_varianti_manuali() {
     let prova = Prova::nuova("manuale");
     for (nome, chiaro, scuro, cartella) in PALETTE {
-        for (variante, tema, immagini) in [
-            ("chiaro", chiaro, "images"),
-            ("scuro", scuro, "images_dark"),
-        ] {
+        for (variante, tema, immagini) in
+            [("light", chiaro, "images"), ("dark", scuro, "images_dark")]
+        {
             verifica_successo(prova.esegui(&["set", nome, variante], None), "");
             assert_eq!(
                 prova.chiamate(),
@@ -230,16 +244,64 @@ fn rifiuta_argomenti_non_validi_senza_chiamate() {
 }
 
 #[test]
+fn rifiuta_le_varianti_italiane() {
+    let prova = Prova::nuova("varianti-italiane");
+    for (comando, uso) in [
+        ("set", USO),
+        ("boot", "Uso: tumas theme boot PALETTE {light,dark}\n"),
+    ] {
+        for variante in ["chiaro", "scuro"] {
+            assert_eq!(
+                verifica_errore(prova.esegui(&[comando, "tumas-it", variante], None)),
+                format!("Variante sconosciuta: {variante}\n{uso}")
+            );
+            assert!(prova.chiamate().is_empty());
+        }
+    }
+}
+
+#[test]
+fn segnala_argomenti_non_validi_in_inglese() {
+    let prova = Prova::nuova("argomenti-inglese");
+    for (comando, uso) in [
+        ("set", "Usage: tumas theme set PALETTE {light,dark,auto}\n"),
+        ("boot", "Usage: tumas theme boot PALETTE {light,dark}\n"),
+    ] {
+        for (argomenti, errore) in [
+            (
+                &[comando, "unknown", "light"][..],
+                "Unknown palette: unknown\n",
+            ),
+            (
+                &[comando, "tumas-it", "yellow"][..],
+                "Unknown variant: yellow\n",
+            ),
+            (&[comando, "tumas-it"][..], ""),
+            (&[comando][..], ""),
+        ] {
+            assert_eq!(
+                verifica_errore(prova.esegui_in_lingua(argomenti, None, "en")),
+                format!("{errore}{uso}")
+            );
+            assert!(prova.chiamate().is_empty());
+        }
+    }
+}
+
+#[test]
 fn segnala_comando_inesistente() {
     let prova = Prova::nuova("inesistente");
     let percorso = prova.0.join("apply");
     fs::remove_file(&percorso).unwrap();
-    let errore = verifica_errore(prova.esegui(&["set", "tumas-it", "chiaro"], None));
-    assert!(
-        errore.starts_with(&format!("Impossibile eseguire {}: ", percorso.display())),
-        "{errore}"
-    );
-    assert!(prova.chiamate().is_empty());
+    for (lingua, prefisso) in [("it", "Impossibile eseguire"), ("en", "Cannot run")] {
+        let errore =
+            verifica_errore(prova.esegui_in_lingua(&["set", "tumas-it", "light"], None, lingua));
+        assert!(
+            errore.starts_with(&format!("{prefisso} {}: ", percorso.display())),
+            "{errore}"
+        );
+        assert!(prova.chiamate().is_empty());
+    }
 }
 
 #[test]
@@ -249,25 +311,39 @@ fn si_ferma_al_primo_comando_fallito() {
         "kwrite",
         "printf 'kwrite %s\\n' \"$*\" >> \"$TUMAS_REGISTRO\"\nexit 42",
     );
-    let errore = verifica_errore(prova.esegui(&["set", "tumas-it", "scuro"], None));
     let percorso = prova.0.join("kwrite");
     let nome = percorso.display();
-    assert_eq!(
-        errore,
-        format!("Il comando {nome} è fallito con codice 42.\n")
-    );
-    assert_eq!(
-        prova.chiamate(),
-        format!("apply -a org.tumas.tumasit.desktop\n{KDE} AutomaticLookAndFeel false\n")
-    );
+    for (lingua, atteso) in [
+        (
+            "it",
+            format!("Il comando {nome} è fallito con codice 42.\n"),
+        ),
+        ("en", format!("Command {nome} failed with code 42.\n")),
+    ] {
+        assert_eq!(
+            verifica_errore(prova.esegui_in_lingua(&["set", "tumas-it", "dark"], None, lingua)),
+            atteso
+        );
+        assert_eq!(
+            prova.chiamate(),
+            format!("apply -a org.tumas.tumasit.desktop\n{KDE} AutomaticLookAndFeel false\n")
+        );
+    }
 }
 
 #[test]
 fn segnala_comando_interrotto() {
     let prova = Prova::nuova("interrotto");
     prova.script("apply", "kill -TERM $$");
-    let errore = verifica_errore(prova.esegui(&["set", "tumas-it", "chiaro"], None));
     let percorso = prova.0.join("apply");
     let nome = percorso.display();
-    assert_eq!(errore, format!("Il comando {nome} è stato interrotto.\n"));
+    for (lingua, atteso) in [
+        ("it", format!("Il comando {nome} è stato interrotto.\n")),
+        ("en", format!("Command {nome} was interrupted.\n")),
+    ] {
+        assert_eq!(
+            verifica_errore(prova.esegui_in_lingua(&["set", "tumas-it", "light"], None, lingua)),
+            atteso
+        );
+    }
 }
