@@ -2,7 +2,7 @@
 
 Strumenti di sistema di Tumas OS (Fase 3 del piano, `tumas-docs/PIANO.md`):
 
-- **`tumas`**: il comando da terminale (`versione`, `stato`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`, `migra`);
+- **`tumas`**: il comando da terminale (`version`, `status`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`, `migrate`, `hardware`);
 - **`tumasd`**: il servizio di sistema su D-Bus, con le autorizzazioni di polkit (dal giro 0.3.2).
 
 Linguaggio: Rust (toolchain di Fedora, 1.100). Le librerie usate sono fissate in `Cargo.lock`;
@@ -11,15 +11,45 @@ ogni libreria nuova va approvata prima di essere aggiunta.
 I binari vengono compilati nell'immagine di Tumas OS (`tumas-image`), in una fase di
 costruzione separata del Containerfile.
 
+## Lingua
+
+I nomi dei comandi e delle opzioni, le varianti del tema e i valori di
+`--folders` sono in inglese in entrambe le lingue. I vecchi nomi italiani
+sono stati rimossi senza alias.
+
+Per scegliere la lingua dei messaggi e dell'aiuto, imposta `TUMAS_LINGUA=it`
+oppure `TUMAS_LINGUA=en`. `tumas` controlla, in ordine, `TUMAS_LINGUA`,
+`LC_ALL`, `LC_MESSAGES` e `LANG`. Usa il primo valore che inizia per `it` o
+`en`, senza distinguere maiuscole e minuscole. Se nessun valore corrisponde,
+usa l'inglese. Il secondo esempio presuppone che le variabili con precedenza
+maggiore siano assenti o abbiano un prefisso diverso da `it` e `en`.
+
+```sh
+TUMAS_LINGUA=it tumas status
+LANG=it_IT.UTF-8 tumas --help
+```
+
+Le chiavi e i valori strutturali del JSON restano identici nelle due lingue.
+I campi di testo libero possono seguire la lingua selezionata, come i
+messaggi dell'array `avvisi` di `tumas hardware --json`. La tabella di
+`tumas list` mantiene l'intestazione `ID\tNome\tVersione\tOrigine`
+(`\t` indica una tabulazione) e il segnaposto `sconosciuta`. I numeri nei
+riepiloghi leggibili usano la virgola decimale in entrambe le lingue.
+
+I messaggi restituiti da `tumasd` e le interfacce di Tumas Center e Tumas
+Benvenuto restano in italiano. Le app possono mostrare anche l'output di
+`tumas`, che segue la lingua scelta per il comando. Le etichette dei
+riepiloghi e gli esempi di messaggi più sotto sono riportati in italiano.
+
 ## Comandi disponibili
 
 ```sh
-tumas versione
+tumas version
 tumas --version
 tumas -V
 ```
 
-`tumas versione` legge `/etc/os-release` e stampa `Nome: ...` da `PRETTY_NAME`
+`tumas version` legge `/etc/os-release` e stampa `Nome: ...` da `PRETTY_NAME`
 e `Versione: ...` da `IMAGE_VERSION`, con `VERSION_ID` come ripiego se
 `IMAGE_VERSION` manca.
 Per i test, `TUMAS_OS_RELEASE` può indicare un file alternativo.
@@ -29,8 +59,8 @@ e la versione del pacchetto Cargo, per esempio `tumas 0.3.2`, ed escono con
 codice 0.
 
 ```sh
-tumas stato
-tumas stato --json
+tumas status
+tumas status --json
 ```
 
 In sola lettura, esegue `rpm-ostree status --json` e mostra l'immagine avviata,
@@ -40,13 +70,13 @@ versione precedente. L'opzione `--json` stampa lo stesso riepilogo in formato JS
 Per i test, `TUMAS_RPM_OSTREE` può indicare un eseguibile alternativo.
 
 ```sh
-tumas theme elenco
-tumas theme set PALETTE chiaro
-tumas theme set PALETTE scuro
+tumas theme list
+tumas theme set PALETTE light
+tumas theme set PALETTE dark
 tumas theme set PALETTE auto
 ```
 
-`elenco` mostra le palette `tumas-it`, `solarized`, `tumas-net` e `tumas-org`.
+`theme list` mostra le palette `tumas-it`, `solarized`, `tumas-net` e `tumas-org`.
 Sostituisci `PALETTE` con uno di questi nomi. `set` cambia il tema globale di
 Plasma e lo sfondo del blocco schermo. Quando si esegue `set` con `auto`, viene
 applicata la variante chiara dalle 07:00 incluse alle 19:00 escluse, secondo
@@ -60,36 +90,34 @@ tumas rollback
 `update` prepara l'aggiornamento di Tumas OS per il prossimo avvio.
 `rollback` prepara il ritorno alla versione precedente per il prossimo avvio.
 
-```sh
-tumas theme avvio PALETTE chiaro|scuro
+```text
+tumas theme boot PALETTE light|dark
 ```
 
-`theme avvio` imposta il tema di avvio e lo sfondo della schermata di accesso.
-Scegli una palette tra quelle mostrate da `theme elenco` e una delle due
-varianti, `chiaro` o `scuro`.
+`theme boot` imposta il tema di avvio e lo sfondo della schermata di accesso.
+Scegli una palette tra quelle mostrate da `theme list` e una delle due
+varianti, `light` o `dark`.
 
-`update`, `rollback` e `theme avvio` chiamano `tumasd` sul bus D-Bus di sistema.
+`update`, `rollback` e `theme boot` chiamano `tumasd` sul bus D-Bus di sistema.
 Polkit chiede l'autorizzazione di amministratore. `theme set` resta senza
 privilegi e funziona senza passare da `tumasd`.
 
 ### Applicazioni Flatpak
 
-```sh
-tumas install ID
-tumas install --si ID
-tumas remove ID
-tumas remove --si ID
+```text
+tumas install ID [--yes]
+tumas remove ID [--yes]
 tumas list
-tumas search TESTO
+tumas search TEXT
 ```
 
 `install` installa l'applicazione `ID` dal remoto Flathub di sistema (`flathub`).
 `remove` rimuove l'applicazione di sistema. Per entrambi i comandi Flatpak
-chiede conferma quando si procede con l'operazione. Con `--si` salta la conferma.
+chiede conferma quando si procede con l'operazione. Con `--yes` salta la conferma.
 
 `list` elenca le applicazioni installate in una tabella con le colonne
 `ID`, `Nome`, `Versione` e `Origine`, separate da tabulazioni. Se manca la
-versione, mostra `sconosciuta`. `search` passa `TESTO` a `flatpak search` e ne
+versione, mostra `sconosciuta`. `search` passa `TEXT` a `flatpak search` e ne
 stampa i risultati. La ricerca usa i remoti configurati, tra cui Flathub
 nell'immagine Tumas OS.
 
@@ -97,7 +125,7 @@ nell'immagine Tumas OS.
 separate da punti. Ogni parte inizia con una lettera ASCII o un trattino
 basso e può contenere solo lettere e cifre ASCII, trattini bassi e trattini.
 `tumas` rifiuta un identificativo non valido prima di chiamare Flatpak.
-`TESTO` deve contenere da 1 a 100 caratteri e non può cominciare con un
+`TEXT` deve contenere da 1 a 100 caratteri e non può cominciare con un
 trattino. Anche il testo viene controllato prima di chiamare Flatpak.
 
 Flatpak gestisce i permessi tramite polkit. Gli utenti del gruppo `wheel`
@@ -111,7 +139,7 @@ installazione sono alternative.
 
 ```sh
 tumas install org.gnome.Calculator
-tumas install --si org.gnome.Calculator
+tumas install org.gnome.Calculator --yes
 tumas list
 tumas search calcolatrice
 tumas remove org.gnome.Calculator
@@ -124,14 +152,11 @@ ignorata.
 ### Programmi Windows
 
 ```text
-tumas compat run FILE [ARGOMENTI...]
-tumas compat stato
-tumas compat stato --json
-tumas compat lista
-tumas compat lista TESTO
-tumas compat lista --json
-tumas compat dualboot
-tumas compat dualboot --json
+tumas compat run FILE [ARGUMENTS...]
+tumas compat status [--json]
+tumas compat list [TEXT] [--json]
+tumas compat dualboot [--json]
+tumas compat vm [--json]
 ```
 
 `run` accetta file esistenti con estensione `.exe` o `.msi`, anche in
@@ -143,19 +168,24 @@ Gli argomenti aggiuntivi sono ammessi solo per i file `.exe` eseguiti con Wine.
 Al primo avvio Bottles mostra la propria guida e il programma richiesto
 può non partire. Completa la guida e ripeti `tumas compat run FILE`.
 
-`stato` mostra la versione di Wine di sistema e indica se Bottles, Steam
+`status` mostra la versione di Wine di sistema e indica se Bottles, Steam
 (`com.valvesoftware.Steam`) e Heroic (`com.heroicgameslauncher.hgl`) sono
 installati in Flatpak. Mostra anche `NTSYNC: attivo` o `NTSYNC: non attivo`,
 `DXVK: installato` o `DXVK: non installato` e `GameMode: attivo` o
 `GameMode: non attivo`. `--json` stampa lo stesso riepilogo con le chiavi
 booleane `ntsync`, `dxvk` e `gamemode` per questi tre controlli.
 
-`lista` mostra tutte le voci se ometti `TESTO`. Con `TESTO` cerca nel nome
+`compat list` mostra tutte le voci se ometti `TEXT`. Con `TEXT` cerca nel nome
 senza distinguere maiuscole e minuscole. Per ogni voce mostra nome, stato,
 via, nota se presente e un collegamento alla ricerca su ProtonDB. Con
 `--json` stampa un array con i campi `nome`, `stato`, `via`, `nota` e
 `protondb`. `nota` vale `null` se manca o è vuota. Il comando legge il file
 locale e funziona senza rete.
+
+I nomi e le note di `programmi.toml` sono riportati nella lingua del file.
+Nel riepilogo testuale si traducono le etichette e i valori enumerati, per
+esempio `funziona` diventa `works`, `parziale` diventa `partial`,
+`non funziona` diventa `does not work` e `nessuna` diventa `none`.
 
 Il file è `crates/tumas/dati/compat/programmi.toml` nel repository e
 `/usr/share/tumas/compat/programmi.toml` nell'immagine. La lista iniziale
@@ -284,16 +314,12 @@ ignorate.
 ### Migrazione da Windows
 
 ```text
-tumas migra trova
-tumas migra trova --json
-tumas migra copia --da CARTELLA_PROFILO
-tumas migra copia --da CARTELLA_PROFILO --onedrive
-tumas migra copia --da CARTELLA_PROFILO --cartelle documenti,immagini
-tumas migra copia --da CARTELLA_PROFILO --prova
-tumas migra copia --da CARTELLA_PROFILO --json
+tumas migrate find [--json]
+tumas migrate copy --from PROFILE [--onedrive] [--folders LIST] [--dry-run] [--json]
+tumas migrate copy --from PROFILE --folders documents,pictures --dry-run
 ```
 
-`trova` opera in sola lettura, come utente normale, senza montare partizioni
+`find` opera in sola lettura, come utente normale, senza montare partizioni
 né usare la rete. Elenca i profili utente delle partizioni NTFS montate ed
 esclude `Default`, `Default User`, `All Users`, `Public` e `defaultuser0`.
 Per ogni profilo cerca `Desktop`, `Documents`, `Pictures`, `Music`, `Videos`
@@ -305,29 +331,29 @@ il percorso, il numero di file e la dimensione, senza seguire collegamenti
 simbolici. Il JSON esprime la dimensione in byte. Gli errori di lettura sono
 contati e riportati.
 
-Per le partizioni NTFS non montate, `trova` suggerisce di aprirle in Dolphin o
+Per le partizioni NTFS non montate, `find` suggerisce di aprirle in Dolphin o
 di usare `udisksctl mount -b PERCORSO -o ro`. Per le partizioni BitLocker
 suggerisce di sbloccarle in Dolphin con la password o la chiave di ripristino.
 Le partizioni di ripristino di Windows, con `PARTTYPE`
 `DE94BBA4-06D1-4D40-A16A-BFD50179D6AC` (maiuscole e minuscole equivalenti),
 sono escluse dagli elenchi NTFS e BitLocker sia da montate sia da non montate.
 
-In `copia`, `--da` indica una cartella di profilo esistente (`.../Users/NOME`).
-`--cartelle` seleziona le cartelle da copiare con un elenco separato da virgole.
-Senza `--cartelle` il comando copia tutte le sei cartelle previste che trova
+In `copy`, `--from` indica una cartella di profilo esistente (`.../Users/NOME`).
+`--folders` seleziona le cartelle da copiare con un elenco separato da virgole.
+Senza `--folders` il comando copia tutte le sei cartelle previste che trova
 nel profilo. Le destinazioni si leggono con `xdg-user-dir`, con ripiego nelle
 cartelle sotto `HOME` indicate nella tabella.
 
-| Nome per `--cartelle` | Cartella nel profilo | Chiave XDG | Ripiego in `HOME` |
+| Nome per `--folders` | Cartella nel profilo | Chiave XDG | Ripiego in `HOME` |
 | --- | --- | --- | --- |
-| `scrivania` | `Desktop` | `DESKTOP` | `Scrivania` |
-| `documenti` | `Documents` | `DOCUMENTS` | `Documenti` |
-| `immagini` | `Pictures` | `PICTURES` | `Immagini` |
-| `musica` | `Music` | `MUSIC` | `Musica` |
-| `video` | `Videos` | `VIDEOS` | `Video` |
-| `scaricati` | `Downloads` | `DOWNLOAD` | `Scaricati` |
+| `desktop` | `Desktop` | `DESKTOP` | `Scrivania` |
+| `documents` | `Documents` | `DOCUMENTS` | `Documenti` |
+| `pictures` | `Pictures` | `PICTURES` | `Immagini` |
+| `music` | `Music` | `MUSIC` | `Musica` |
+| `videos` | `Videos` | `VIDEOS` | `Video` |
+| `downloads` | `Downloads` | `DOWNLOAD` | `Scaricati` |
 
-`copia` rifiuta una destinazione dentro la sorgente. Unisce le cartelle,
+`copy` rifiuta una destinazione dentro la sorgente. Unisce le cartelle,
 copia solo file normali e cartelle e salta collegamenti simbolici, file
 speciali, `desktop.ini` e `thumbs.db` (senza distinzione tra maiuscole e
 minuscole). Conserva la data di modifica dei file copiati e salta i file già
@@ -340,10 +366,10 @@ e la rinomina può causare una sovrascrittura.
 Prima di copiare i file, controlla lo spazio libero con
 `df --output=avail -B1` e si ferma se lo spazio non basta. Gli errori sui
 singoli file sono contati, la copia prosegue con gli altri file e il comando
-esce con codice 1 in caso di errori. `--prova` non scrive nulla e riepiloga
+esce con codice 1 in caso di errori. `--dry-run` non scrive nulla e riepiloga
 quanti file e byte verrebbero copiati.
 
-Il JSON di `trova` contiene le seguenti chiavi.
+Il JSON di `find` contiene le seguenti chiavi.
 
 - `profili`, con `nome`, `radice` e `cartelle`. Ogni cartella contiene `nome`,
   `percorso`, `file` e `byte`.
@@ -351,11 +377,11 @@ Il JSON di `trova` contiene le seguenti chiavi.
 - `bitlocker`, con `percorso` per ciascuna partizione.
 - `errori`, con `percorso` e `messaggio` per ciascun errore di lettura.
 
-Con `--json`, `copia` riporta `copiati`, `gia_presenti`, `saltati`, `errori`,
+Con `--json`, `copy` riporta `copiati`, `gia_presenti`, `saltati`, `errori`,
 `byte`, `prova` e `onedrive_non_copiate`. In simulazione `copiati` e `byte`
 indicano i file e i byte da copiare. `onedrive_non_copiate` è la lista dei
-percorsi completi delle cartelle OneDrive segnalate a partire da `--da`.
-I percorsi sono assoluti se lo è `--da`. La lista è vuota se non ci sono
+percorsi completi delle cartelle OneDrive segnalate a partire da `--from`.
+I percorsi sono assoluti se lo è `--from`. La lista è vuota se non ci sono
 cartelle da segnalare.
 Solo con `--onedrive`, `onedrive_non_copiate` vale sempre `[]` e il JSON include
 `onedrive_solo_cloud` e `onedrive_omonimi`, anche se vuote, con i percorsi
@@ -365,12 +391,12 @@ ordinati dei file di origine così come appaiono nel testo.
 alternativi per `lsblk`, `xdg-user-dir` e `df`. Valgono solo nelle build con
 `debug_assertions` attivo, come quelle di `cargo test`. L'immagine le ignora.
 
-`copia` esclude le impostazioni di Windows e i programmi installati.
+`copy` esclude le impostazioni di Windows e i programmi installati.
 Senza `--onedrive` copia solo le sei cartelle elencate nella tabella. Se nel profilo c'è una
 cartella `OneDrive` reale (non un collegamento simbolico) che contiene almeno
-una cartella reale tra i sei nomi cercati da `trova`, il riepilogo testuale
+una cartella reale tra i sei nomi cercati da `find`, il riepilogo testuale
 termina con un avviso anche con
-`--prova`. Ecco il messaggio per `Desktop` e `Documents`.
+`--dry-run`. Ecco il messaggio per `Desktop` e `Documents`.
 
 ```text
 Attenzione: le cartelle di OneDrive non vengono copiate: OneDrive/Scrivania, OneDrive/Documenti
@@ -378,17 +404,17 @@ Copiale a mano con Dolphin da PERCORSO
 ```
 
 `PERCORSO` è il percorso della cartella `OneDrive` nel profilo. Con
-`--cartelle` l'avviso riguarda solo le cartelle scelte tra `scrivania`,
-`documenti` e `immagini`. L'avviso è assente se scegli solo `musica`,
-`video` o `scaricati`, anche in combinazione tra loro.
+`--folders` l'avviso riguarda solo le cartelle scelte tra `desktop`,
+`documents` e `pictures`. L'avviso è assente se scegli solo `music`,
+`videos` o `downloads`, anche in combinazione tra loro.
 
 L'avviso mostra ogni etichetta una sola volta, anche quando esistono entrambi
 i nomi. `onedrive_non_copiate` contiene tutti i percorsi trovati, in ordine per
 scrivania, documenti e immagini, con il nome inglese prima di quello italiano.
 
-Con `--onedrive`, `copia` copia prima le cartelle locali selezionate e poi
+Con `--onedrive`, `copy` copia prima le cartelle locali selezionate e poi
 Scrivania, Documenti e Immagini di OneDrive nelle stesse destinazioni XDG.
-Rispetta `--cartelle`, unisce i nomi inglesi e italiani anche se manca la
+Rispetta `--folders`, unisce i nomi inglesi e italiani anche se manca la
 cartella locale e rimuove l'avviso sulle cartelle da copiare a mano.
 
 Un file OneDrive non vuoto che occupa zero blocchi e contiene solo zeri è
@@ -407,8 +433,7 @@ comportamento con un vero disco di Windows va provato su un PC reale.
 ### Diagnosi del PC
 
 ```text
-tumas hardware
-tumas hardware --json
+tumas hardware [--json]
 ```
 
 Il comando opera in sola lettura, come utente normale, senza usare la rete né

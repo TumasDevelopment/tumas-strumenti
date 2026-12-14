@@ -2,18 +2,124 @@
 
 Esegui le prove in una VM Tumas OS, evitando la macchina di costruzione. Usa
 una sessione Plasma con un utente normale e il binario `tumas` nel `PATH`.
-Durante le prove di `versione`, `stato`, `theme elenco` e `theme set` non
+Durante le prove di `version`, `status`, `theme list` e `theme set` non
 devono comparire richieste di `sudo` o polkit. `update`, `rollback` e
-`theme avvio` richiedono invece l'autorizzazione di amministratore tramite
+`theme boot` richiedono invece l'autorizzazione di amministratore tramite
 polkit. `install` e `remove` usano la regola polkit di Flatpak e chiamano
 Flatpak direttamente, senza passare da `tumasd` o usare `sudo` o `pkexec`.
 Gli utenti del gruppo `wheel` in una sessione locale e attiva operano senza
 password. Agli altri è richiesta la password di amministratore.
 
+I messaggi attesi nelle altre sezioni sono riportati in italiano. Esegui
+quelle prove da una shell con `export TUMAS_LINGUA=it` e avvia dalla stessa
+shell le app grafiche quando vuoi verificare i messaggi del comando che
+mostrano.
+
+## Lingua
+
+1. Senza impostazioni di lingua, controlla l'aiuto generale e quello di
+   `theme`, usato qui come esempio di sottocomando. Devono comparire
+   `Usage:`, `Commands:` e `Options:`. Ripeti in italiano e verifica
+   `Uso:`, `Comandi:` e `Opzioni:`. In entrambi i casi controlla che i nomi
+   dei comandi e delle opzioni rimangano in inglese. Controlla anche
+   `tumas migrate copy --help` nelle due lingue per i valori di `--folders`
+   e le opzioni `--from`, `--onedrive`, `--dry-run` e `--json`.
+
+   ```sh
+   env -u TUMAS_LINGUA -u LC_ALL -u LC_MESSAGES -u LANG tumas --help
+   env -u TUMAS_LINGUA -u LC_ALL -u LC_MESSAGES -u LANG tumas theme --help
+   TUMAS_LINGUA=it tumas --help
+   TUMAS_LINGUA=it tumas theme --help
+   ```
+
+2. Controlla le etichette dei riepiloghi e i messaggi di questi comandi in
+   inglese. Ripeti ciascuna riga con `TUMAS_LINGUA=it` e verifica l'italiano.
+   Confronta per esempio `Booted image` con `Immagine avviata` e
+   `light and dark` con `chiara e scura`. Verifica anche che le dimensioni
+   leggibili mantengano la virgola decimale.
+
+   ```sh
+   TUMAS_LINGUA=en tumas status
+   TUMAS_LINGUA=en tumas theme list
+   TUMAS_LINGUA=en tumas compat status
+   TUMAS_LINGUA=en tumas hardware
+   ```
+
+   Con `tumas compat list`, verifica che le etichette e i valori enumerati
+   seguano la lingua scelta e che nomi e note rimangano quelli del file
+   `programmi.toml`.
+
+3. Esegui questi comandi e verifica che la prima e la quinta riga mostrino
+   l'aiuto in inglese e che la seconda, la terza e la quarta lo mostrino in
+   italiano.
+
+   ```sh
+   env -u TUMAS_LINGUA -u LC_MESSAGES -u LANG LC_ALL=en_US.UTF-8 tumas --help
+   env -u TUMAS_LINGUA -u LC_ALL -u LC_MESSAGES LANG=it_IT.UTF-8 tumas --help
+   env -u TUMAS_LINGUA -u LC_ALL LC_MESSAGES=it_IT.UTF-8 LANG=en_US.UTF-8 tumas --help
+   env -u TUMAS_LINGUA LC_ALL=C.UTF-8 LC_MESSAGES=it_IT.UTF-8 LANG=en_US.UTF-8 tumas --help
+   TUMAS_LINGUA=en LC_ALL=it_IT.UTF-8 tumas --help
+   ```
+
+   Ripeti la prova senza variabili del punto 1. Poi imposta solo `LANG`
+   prima a `C.UTF-8` e poi a `fr_FR.UTF-8`. In tutti e tre i casi l'aiuto
+   deve essere in inglese.
+
+4. Con gli stessi dati di partenza e `jq` disponibile, confronta lo standard output in
+   italiano e in inglese. I due risultati devono coincidere per `tumas list`
+   e per i comandi che producono JSON, tranne il contenuto di `avvisi` in
+   `tumas hardware --json`.
+
+   ```sh
+   (
+     set -e
+     cartella=$(mktemp -d)
+     trap 'rm -rf -- "$cartella"' EXIT
+
+     confronta() {
+       italiano=$(TUMAS_LINGUA=it tumas "$@")
+       inglese=$(TUMAS_LINGUA=en tumas "$@")
+       printf '%s\n' "$italiano" > "$cartella/it"
+       printf '%s\n' "$inglese" > "$cartella/en"
+       diff -u "$cartella/it" "$cartella/en"
+     }
+
+     confronta list
+     confronta status --json
+     confronta compat status --json
+     confronta compat list --json
+     confronta compat dualboot --json
+     confronta compat vm --json
+     confronta migrate find --json
+
+     for lingua in it en; do
+       TUMAS_LINGUA=$lingua tumas hardware --json > "$cartella/hardware-$lingua.json"
+       jq -S 'del(.avvisi)' "$cartella/hardware-$lingua.json" > "$cartella/$lingua"
+       jq -r '.avvisi[]' "$cartella/hardware-$lingua.json"
+     done
+     diff -u "$cartella/it" "$cartella/en"
+   )
+   ```
+
+   In presenza di un avviso hardware, confronta il testo italiano e quello
+   inglese stampati da `jq`. Per `list` controlla
+   anche l'intestazione `ID\tNome\tVersione\tOrigine` con tabulazioni e,
+   se un'app è priva di versione, il segnaposto `sconosciuta`. Con il
+   profilo di prova della sezione [Migrazione da Windows](#migrazione-da-windows)
+   ripeti il confronto per `tumas migrate copy --from "$profilo" --dry-run --json`.
+
+5. Avvia `tumas-center` e `tumas-benvenuto --sempre` con `TUMAS_LINGUA=en`
+   nella VM. Ripeti le prove di Sistema, Aspetto, tema di avvio e
+   installazione e rimozione delle app descritte nelle sezioni dedicate.
+   Verifica che le interfacce restino in italiano e che funzionino le
+   operazioni basate su `status`, `theme list`, `theme set`, `theme boot`
+   e `--yes`. Verifica che gli esiti restituiti da `tumasd` per il tema di
+   avvio restino in italiano.
+
 ## Versione del sistema
 
 ```sh
-tumas versione
+tumas version
 tumas --version
 tumas -V
 grep -E '^(PRETTY_NAME|IMAGE_VERSION|VERSION_ID)=' /etc/os-release
@@ -31,20 +137,21 @@ codice 0 e lasci vuoto lo standard error.
 ```sh
 rpm-ostree status
 rpm-ostree status --json
-tumas stato
-tumas stato --json
+tumas status
+tumas status --json
 ```
 
 Confronta l'immagine avviata, la versione, l'aggiornamento preparato e la
 disponibilità del ritorno alla versione precedente con lo stato di
-`rpm-ostree`. Confronta il digest breve con i primi 12 caratteri del `checksum`
-dell'immagine avviata nel JSON di `rpm-ostree`.
+`rpm-ostree`. Nel JSON di `rpm-ostree` confronta il digest breve con i
+primi 12 caratteri di `container-image-reference-digest` dopo `sha256:`,
+oppure con i primi 12 caratteri del `checksum` se il digest manca.
 
 Controlla con un parser JSON che il riepilogo sia valido. Se `jq` è disponibile,
 puoi usare il comando seguente.
 
 ```sh
-tumas stato --json | jq -e 'type == "object" and has("avviata") and has("aggiornamento") and has("rollback")'
+tumas status --json | jq -e 'type == "object" and has("avviata") and has("aggiornamento") and has("rollback")'
 ```
 
 Il controllo deve stampare `true`. I valori di `avviata`, `aggiornamento` e
@@ -54,7 +161,7 @@ aggiornamento preparato, `aggiornamento` deve essere `null`.
 ## Palette e varianti
 
 ```sh
-tumas theme elenco
+tumas theme list
 ```
 
 Verifica che compaiano `tumas-it`, `solarized`, `tumas-net` e `tumas-org`.
@@ -64,14 +171,14 @@ Impostazioni di sistema di Plasma, poi blocca la sessione e controlla che lo
 sfondo corrisponda alla palette e alla variante applicate.
 
 ```sh
-tumas theme set tumas-it chiaro
-tumas theme set tumas-it scuro
-tumas theme set solarized chiaro
-tumas theme set solarized scuro
-tumas theme set tumas-net chiaro
-tumas theme set tumas-net scuro
-tumas theme set tumas-org chiaro
-tumas theme set tumas-org scuro
+tumas theme set tumas-it light
+tumas theme set tumas-it dark
+tumas theme set solarized light
+tumas theme set solarized dark
+tumas theme set tumas-net light
+tumas theme set tumas-net dark
+tumas theme set tumas-org light
+tumas theme set tumas-org dark
 ```
 
 Ripeti gli stessi controlli con `auto` per ogni palette. `TUMAS_ORA` permette
@@ -93,14 +200,14 @@ TUMAS_ORA=19 tumas theme set tumas-org auto
 
 Usa una VM Tumas OS 0.3.2, dalla sessione Plasma attiva di un utente normale.
 Parti con un aggiornamento disponibile ma ancora da preparare. Annota la
-versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`.
+versione di partenza con `tumas version` e controlla lo stato con `tumas status`.
 
 1. Avvia l'aggiornamento e annulla la richiesta di password di polkit.
 
    ```sh
    tumas update
    echo "$?"
-   tumas stato
+   tumas status
    ```
 
    Il codice di uscita deve essere diverso da zero e il messaggio deve
@@ -111,7 +218,7 @@ versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`
 
    ```sh
    tumas update
-   tumas stato
+   tumas status
    ```
 
    Il comando deve dire che l'aggiornamento sarà attivo dal prossimo riavvio.
@@ -122,7 +229,7 @@ versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`
    che il comando confermi il successo.
 
    ```sh
-   tumas theme avvio solarized scuro
+   tumas theme boot solarized dark
    ```
 
 4. Entro pochi minuti, dalla stessa sessione attiva, imposta Tumas IT scuro.
@@ -132,7 +239,7 @@ versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`
    dell'agente polkit e della sessione.
 
    ```sh
-   tumas theme avvio tumas-it scuro
+   tumas theme boot tumas-it dark
    ```
 
 5. Riavvia la VM. Controlla il tema di avvio Tumas IT scuro e lo sfondo
@@ -140,7 +247,7 @@ versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`
    sia in uso la nuova versione.
 
    ```sh
-   tumas versione
+   tumas version
    ```
 
 6. Prepara il ritorno alla versione precedente. Polkit deve chiedere la
@@ -154,11 +261,11 @@ versione di partenza con `tumas versione` e controlla lo stato con `tumas stato`
    Dopo il riavvio confronta il risultato con la versione di partenza.
 
    ```sh
-   tumas versione
+   tumas version
    ```
 
 7. Esegui il comando provvisorio e verifica che abbia lo stesso effetto di
-   `tumas theme avvio tumas-it scuro`. Dopo il riavvio controlla il tema di
+   `tumas theme boot tumas-it dark`. Dopo il riavvio controlla il tema di
    avvio e lo sfondo della schermata di accesso.
 
    ```sh
@@ -230,7 +337,7 @@ tumas rollback
 sudo journalctl -u tumasd
 sudo ausearch -m AVC,SELINUX_ERR -ts recent
 ls -ld /etc/plasmalogin.conf.d
-tumas theme avvio tumas-it scuro
+tumas theme boot tumas-it dark
 sudo journalctl -u tumasd
 sudo ausearch -m AVC,SELINUX_ERR -ts recent
 ```
@@ -247,11 +354,11 @@ Usa un percorso che sai essere assente nella VM. Esegui i tre comandi
 separatamente e controlla il codice di uscita dopo ciascuno.
 
 ```sh
-tumas theme set sconosciuta chiaro
+tumas theme set sconosciuta light
 echo "$?"
 tumas theme set tumas-it sconosciuta
 echo "$?"
-TUMAS_RPM_OSTREE=/percorso/inesistente/rpm-ostree tumas stato
+TUMAS_RPM_OSTREE=/percorso/inesistente/rpm-ostree tumas status
 echo "$?"
 ```
 
@@ -261,12 +368,12 @@ sconosciuta, una variante sconosciuta e l'assenza di `rpm-ostree` al percorso
 indicato. Dopo i due errori di `theme set`, verifica che tema e sfondo del blocco
 schermo siano quelli applicati durante l'ultima prova riuscita.
 
-Prova anche gli argomenti non validi di `theme avvio`.
+Prova anche gli argomenti non validi di `theme boot`.
 
 ```sh
-tumas theme avvio sconosciuta chiaro
+tumas theme boot sconosciuta light
 echo "$?"
-tumas theme avvio tumas-it auto
+tumas theme boot tumas-it auto
 echo "$?"
 ```
 
@@ -280,11 +387,11 @@ chiedere la password.
 
 ```sh
 tumas install ID
-tumas install --si ID
+tumas install --yes ID
 tumas remove ID
-tumas remove --si ID
+tumas remove --yes ID
 tumas list
-tumas search TESTO
+tumas search TEXT
 ```
 
 Usa una VM Tumas OS 0.3.3 con Flatpak 1.18 e il remoto di sistema `flathub`.
@@ -304,14 +411,14 @@ Per le prove sui permessi usa una sessione locale e attiva.
    tumas list
    ```
 
-2. **Opzione `--si`.** Ripeti installazione e rimozione nella stessa sessione.
+2. **Opzione `--yes`.** Ripeti installazione e rimozione nella stessa sessione.
    Flatpak non deve chiedere conferma. Annota se compare una richiesta di
    password e controlla l'elenco dopo ogni operazione.
 
    ```sh
-   tumas install --si org.gnome.Calculator
+   tumas install --yes org.gnome.Calculator
    tumas list
-   tumas remove --si org.gnome.Calculator
+   tumas remove --yes org.gnome.Calculator
    tumas list
    ```
 
@@ -390,7 +497,7 @@ Esegui le prove in una VM Tumas OS con Wine 11 di Fedora e senza Bottles
 installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
 `programma.exe` e `pacchetto.msi`.
 
-1. Esegui `tumas compat stato` e `tumas compat stato --json`. Verifica la
+1. Esegui `tumas compat status` e `tumas compat status --json`. Verifica la
    versione di Wine, `Bottles: non installato` e lo stato di Steam e Heroic.
    Nel JSON controlla che `bottles` valga `false` e che gli altri campi
    corrispondano al riepilogo testuale.
@@ -399,7 +506,7 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    la riga deve riportare lo stato positivo e la chiave JSON deve valere
    `true`. Se fallisce, verifica lo stato negativo e il valore `false`.
 
-   | Controllo | Riga di `stato` | Chiave JSON |
+   | Controllo | Riga di `status` | Chiave JSON |
    | --- | --- | --- |
    | `test -e /dev/ntsync` | `NTSYNC: attivo` / `NTSYNC: non attivo` | `ntsync` |
    | `test -e /usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll` | `DXVK: installato` / `DXVK: non installato` | `dxvk` |
@@ -413,7 +520,7 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    Verifica che il programma parta con Wine e che l'installatore si apra con
    `msiexec`. Entrambi i comandi mostrano il suggerimento per installare Bottles.
 3. Esegui `tumas install com.usebottles.bottles`. Controlla che
-   `tumas compat stato` mostri `Bottles: installato`. Esegui
+   `tumas compat status` mostri `Bottles: installato`. Esegui
    `tumas compat run programma.exe`. Al primo avvio Bottles mostra la propria
    guida e il programma richiesto può non partire. Completa la guida e ripeti
    i due comandi `tumas compat run` del punto 2. Verifica che aprano i file con
@@ -425,8 +532,8 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
 5. Esegui `tumas compat run documento.txt` e `tumas compat run mancante.exe`.
    Verifica che escano con un codice diverso da zero e che mostrino,
    rispettivamente, `Estensione non valida` e `File non trovato`.
-6. Esegui `tumas compat lista`, `tumas compat lista office` e
-   `tumas compat lista --json`. L'elenco iniziale deve contenere solo Adobe
+6. Esegui `tumas compat list`, `tumas compat list office` e
+   `tumas compat list --json`. L'elenco iniziale deve contenere solo Adobe
    Creative Cloud, Microsoft Office recente, giochi con anti-cheat a livello
    di kernel, driver per Windows e alcuni sistemi anticopia. Il filtro
    `office` deve mostrare solo Microsoft Office recente. Verifica nome, stato,
@@ -441,7 +548,7 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    `[[programmi]]` a `crates/tumas/dati/compat/programmi.toml` nel repository
    con `nome`, `stato`, `via` e una `nota` facoltativa. Apri una pull request.
 8. Prova facoltativa nella VM. Sposta temporaneamente il file con `sudo`
-   e verifica che `tumas compat lista` fallisca con `File dei programmi non
+   e verifica che `tumas compat list` fallisca con `File dei programmi non
    trovato`. Il blocco ripristina il file all'uscita, anche se la prova
    fallisce. Infine verifica che la lista sia di nuovo disponibile.
 
@@ -456,11 +563,11 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
      sudo rmdir -- "$backup"' EXIT
      trap 'exit 1' HUP INT TERM
      sudo mv -- "$file" "$backup/programmi.toml"
-     if uscita=$(tumas compat lista 2>&1); then
+     if uscita=$(tumas compat list 2>&1); then
        exit 1
      fi
      printf '%s\n' "$uscita" | grep -F 'File dei programmi non trovato'
-   ) && tumas compat lista
+   ) && tumas compat list
    ```
 
 9. Usa un PC o una VM con Windows sullo stesso disco. Esegui
@@ -582,8 +689,8 @@ OneDrive, un collegamento simbolico, `desktop.ini` e `thumbs.db`. Nei comandi
 di copia, imposta `profilo` al percorso assoluto `.../Users/NOME` trovato al
 punto 1.
 
-1. Monta la partizione NTFS in sola lettura. Esegui `tumas migra trova` e
-   `tumas migra trova --json` come utente normale e verifica che non vengano
+1. Monta la partizione NTFS in sola lettura. Esegui `tumas migrate find` e
+   `tumas migrate find --json` come utente normale e verifica che non vengano
    richieste password. Verifica i profili, l'esclusione di `Default`,
    `Default User`, `All Users`, `Public` e `defaultuser0` e il rilevamento di
    `OneDrive/Desktop` e `OneDrive/Scrivania`, `OneDrive/Documents` e
@@ -602,7 +709,7 @@ punto 1.
    ```
 
 2. Con una partizione NTFS non montata e una partizione BitLocker, confronta
-   `lsblk -o PATH,FSTYPE,MOUNTPOINTS` prima e dopo `tumas migra trova` e
+   `lsblk -o PATH,FSTYPE,MOUNTPOINTS` prima e dopo `tumas migrate find` e
    verifica che i montaggi rimangano uguali. Controlla che il consiglio per
    NTFS proponga Dolphin o `udisksctl mount -b PERCORSO -o ro` con il
    percorso reale della partizione. Per BitLocker verifica il consiglio di
@@ -611,7 +718,7 @@ punto 1.
    `DE94BBA4-06D1-4D40-A16A-BFD50179D6AC` sia assente dagli elenchi NTFS e
    BitLocker e che i suoi profili non compaiano anche se è montata.
 
-3. Esegui `tumas migra copia --da "$profilo" --prova`. Confronta gli elenchi
+3. Esegui `tumas migrate copy --from "$profilo" --dry-run`. Confronta gli elenchi
    ordinati prodotti da `find` sulle destinazioni XDG prima e dopo e verifica
    che non compaiano file o cartelle. Confronta i conteggi della simulazione
    con i file normali nelle cartelle di origine, escludendo i file saltati.
@@ -619,19 +726,19 @@ punto 1.
 4. Nella destinazione XDG `DOCUMENTS`, crea un file con lo stesso nome di un
    file in `Documents` e con contenuto diverso. Registra il contenuto e la
    data di modifica del file di destinazione. Esegui
-   `tumas migra copia --da "$profilo"` e verifica che il file già presente
+   `tumas migrate copy --from "$profilo"` e verifica che il file già presente
    abbia mantenuto contenuto e data. Confronta la data di modifica dei file
    copiati e degli originali con `stat -c '%y'`. Verifica che il collegamento
    simbolico, `desktop.ini` e `thumbs.db` siano assenti dalla destinazione.
 
-5. Ripeti `tumas migra copia --da "$profilo"`. Verifica `Copiati: 0` e che
+5. Ripeti `tumas migrate copy --from "$profilo"`. Verifica `Copiati: 0` e che
    `Già presenti` conti tutti i file copiabili. Confronta elenchi, contenuti e
    date di modifica prima e dopo la seconda copia.
 
 6. Usa di nuovo destinazioni XDG vuote ed esegui
-   `tumas migra copia --da "$profilo" --cartelle documenti`. Verifica che
+   `tumas migrate copy --from "$profilo" --folders documents`. Verifica che
    venga copiata solo `Documents`. Verifica che il comando restituisca un
-   errore con `--cartelle inesistente` o con `--da` che indica una cartella
+   errore con `--folders inesistente` o con `--from` che indica una cartella
    inesistente. Per provare il rifiuto di una destinazione dentro la
    sorgente, esegui i comandi seguenti e verifica che il messaggio indichi
    che la destinazione è dentro la cartella di partenza.
@@ -639,7 +746,7 @@ punto 1.
    ```sh
    config_vuota=$(mktemp -d)
    HOME="$profilo" XDG_CONFIG_HOME="$config_vuota" \
-     tumas migra copia --da "$profilo" --cartelle documenti --prova
+     tumas migrate copy --from "$profilo" --folders documents --dry-run
    rmdir "$config_vuota"
    ```
 
@@ -647,7 +754,7 @@ punto 1.
    cartella reale tra `Desktop` e `Scrivania`, `Documents` e `Documenti`,
    `Pictures` e `Immagini`. Inserisci file
    con nomi univoci per poterli cercare nella destinazione. Esegui
-   `tumas migra copia --da "$profilo"` con e senza `--prova`. In entrambi i
+   `tumas migrate copy --from "$profilo"` con e senza `--dry-run`. In entrambi i
    casi verifica che il riepilogo termini con queste due righe, qui per
    `Desktop` e `Documents`.
 
@@ -658,27 +765,27 @@ punto 1.
 
    Verifica che `PERCORSO` sia il percorso di `OneDrive` nel profilo e
    che nessun file di OneDrive finisca nelle destinazioni XDG. Seleziona
-   con `--cartelle` una sola delle cartelle presenti in OneDrive e verifica
+   con `--folders` una sola delle cartelle presenti in OneDrive e verifica
    che l'avviso elenchi solo quella. Ripeti con i soli nomi italiani e poi
    con entrambi i nomi di ogni coppia. Verifica che l'avviso mostri ogni
    etichetta una sola volta e che, con `--json`, `onedrive_non_copiate`
    contenga tutti i percorsi completi selezionati nell'ordine indicato.
-   Con `--cartelle musica` verifica che l'avviso sia assente e la lista sia
+   Con `--folders music` verifica che l'avviso sia assente e la lista sia
    `[]`. Infine ripeti senza filtro con `OneDrive`
    assente e con `OneDrive` come collegamento simbolico nel profilo di
    prova. In entrambi i casi le due righe devono essere assenti e la lista
    JSON deve essere vuota. Senza `--onedrive` verifica che il JSON abbia sette chiavi e che
    `onedrive_solo_cloud` e `onedrive_omonimi` siano assenti.
 
-8. Riparti da destinazioni XDG vuote. Esegui `tumas migra copia --da "$profilo"
+8. Riparti da destinazioni XDG vuote. Esegui `tumas migrate copy --from "$profilo"
    --onedrive`. Verifica che i file del punto 7 arrivino nelle destinazioni
    XDG anche se manca la cartella locale e che l'avviso precedente sia assente.
 
-   - Su destinazioni vuote prova `--cartelle documenti` e verifica che copi
+   - Su destinazioni vuote prova `--folders documents` e verifica che copi
      solo Documenti, anche da entrambi i nomi OneDrive. Con
-     `--cartelle musica,video,scaricati` verifica la sola copia locale.
+     `--folders music,videos,downloads` verifica la sola copia locale.
    - Da Windows, rendi un file di OneDrive disponibile solo online usando
-     «Libera spazio». Esegui prima `--onedrive --prova --json` e poi
+     «Libera spazio». Esegui prima `--onedrive --dry-run --json` e poi
      `--onedrive --json`. Verifica che la simulazione lasci intatte le
      destinazioni e che i JSON differiscano solo per `prova`. Il segnaposto
      deve comparire in `onedrive_solo_cloud` ed essere escluso da copia, byte
@@ -792,7 +899,7 @@ sessione Plasma attiva.
    versione precedente con il comando seguente.
 
    ```sh
-   tumas stato --json
+   tumas status --json
    ```
 
    Premi «Aggiorna informazioni» e verifica che la pagina rilegga lo
@@ -801,12 +908,13 @@ sessione Plasma attiva.
 
 3. **Cambio di palette.** In Aspetto scegli una palette. Premi «Chiaro»,
    «Scuro» e «Automatico», uno alla volta. Verifica che il tema di Plasma
-   cambi subito senza richiesta di password. Confronta con questi comandi,
+   cambi subito senza richiesta di password. Confronta le palette con
+   `tumas theme list` e il cambio di tema con questi comandi,
    sostituendo `PALETTE` con il nome selezionato.
 
    ```sh
-   tumas theme set PALETTE chiaro
-   tumas theme set PALETTE scuro
+   tumas theme set PALETTE light
+   tumas theme set PALETTE dark
    tumas theme set PALETTE auto
    ```
 
@@ -814,6 +922,8 @@ sessione Plasma attiva.
    Alla richiesta della password di amministratore, annulla e verifica che
    compaia un errore. Ripeti inserendo la password. Verifica il messaggio
    di esito e, dopo il riavvio, controlla il tema della schermata di accesso.
+   Le due scelte corrispondono a `tumas theme boot PALETTE light` e
+   `tumas theme boot PALETTE dark`.
 
 5. **Aggiornamento e ritorno.** Parti con un aggiornamento disponibile.
    Premi «Aggiorna il sistema», conferma con «Aggiorna» e inserisci la
@@ -821,7 +931,7 @@ sessione Plasma attiva.
    riavvio e che il comando seguente mostri l'aggiornamento pronto.
 
    ```sh
-   tumas stato
+   tumas status
    ```
 
    Dopo il riavvio torna in Aggiornamenti. Quando è disponibile una
@@ -836,7 +946,8 @@ sessione Plasma attiva.
    Copia l'identificativo nel campo «ID dell'applicazione», premi
    «Installa» e conferma con «Installa». Controlla che l'app compaia
    nell'elenco. Premi «Rimuovi» sulla sua riga, conferma con «Rimuovi» e
-   verifica che la riga scompaia. Annota quando polkit chiede la password.
+   verifica che la riga scompaia. Dopo la conferma grafica, `--yes` evita
+   un'altra conferma di Flatpak. Annota quando polkit chiede la password.
 
 7. **Senza rete.** Scollega la rete della VM. Prova a cercare e a
    installare un'app che Flatpak debba ancora scaricare. Verifica che
@@ -877,14 +988,15 @@ Esegui le prove in una VM Tumas OS con Tumas Benvenuto e Tumas Center installati
    anche «Salta» e verifica che passi alle app consigliate.
 
    ```sh
-   tumas theme set PALETTE chiaro
-   tumas theme set PALETTE scuro
+   tumas theme set PALETTE light
+   tumas theme set PALETTE dark
    tumas theme set PALETTE auto
    ```
 
 4. **Installazione di due app.** Scegli due app consigliate e premi «Installa
    le app scelte». Verifica l'avanzamento una app alla volta e l'esito di
-   ciascuna. Annota quando polkit chiede la password. Controlla che entrambe
+   ciascuna. Il comando usa `--yes` per saltare la conferma di Flatpak.
+   Annota quando polkit chiede la password. Controlla che entrambe
    le app compaiano nell'elenco.
 
    ```sh
