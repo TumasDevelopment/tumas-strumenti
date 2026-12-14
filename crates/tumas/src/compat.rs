@@ -12,7 +12,11 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::Subcommand;
 use serde::{Deserialize, Serialize};
 
-use crate::{MODELLO_AIUTO, app::flatpak};
+use crate::{
+    MODELLO_AIUTO,
+    app::flatpak,
+    lingua::{Lingua, lingua, testo, testo_statico},
+};
 
 const BOTTLES: &str = "com.usebottles.bottles";
 const STEAM: &str = "com.valvesoftware.Steam";
@@ -21,8 +25,6 @@ const NTSYNC: &str = "/dev/ntsync";
 const DXVK: &str = "/usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll";
 const GAMEMODE: &str = "/usr/bin/gamemoded";
 const USO_RUN: &str = "tumas compat run FILE [ARGUMENTS...]";
-const ERRORE_ARGOMENTI: &str =
-    "Gli argomenti aggiuntivi sono ammessi solo per i file .exe eseguiti con Wine.";
 
 pub(crate) fn argomenti_cli() -> Vec<OsString> {
     let mut argomenti: Vec<_> = env::args_os().collect();
@@ -106,7 +108,9 @@ impl Comando {
     pub(crate) fn esegui(self) -> Result<ExitCode> {
         match self {
             Self::Run { file, argomenti } => avvia(
-                &file.with_context(|| format!("Uso: {USO_RUN}"))?,
+                &file.with_context(|| {
+                    testo!("Uso: {USO_RUN}", "Usage: {USO_RUN}", USO_RUN = USO_RUN)
+                })?,
                 &argomenti,
             ),
             Self::Stato { json } => {
@@ -167,7 +171,11 @@ pub(crate) fn spazio_libero(destinazione: &Path) -> Result<u128> {
         .output()
         .map_err(|errore| errore_spazio(&format!("df non è disponibile: {errore}")))?;
     if !output.status.success() {
-        return Err(errore_spazio(&descrivi_uscita(output.status, "df")));
+        return Err(errore_spazio(&descrivi_uscita_in(
+            output.status,
+            "df",
+            Lingua::Italiano,
+        )));
     }
     let testo = String::from_utf8_lossy(&output.stdout);
     let valore = testo
@@ -197,29 +205,60 @@ fn avvia(file: &str, argomenti: &[String]) -> Result<ExitCode> {
     let msi = match Path::new(file).extension() {
         Some(estensione) if estensione.eq_ignore_ascii_case("exe") => false,
         Some(estensione) if estensione.eq_ignore_ascii_case("msi") => true,
-        _ => bail!("Estensione non valida: {file}. Sono ammessi solo i file .exe e .msi."),
+        _ => bail!(testo!(
+            "Estensione non valida: {file}. Sono ammessi solo i file .exe e .msi.",
+            "Invalid extension: {file}. Only .exe and .msi files are allowed.",
+            file = file
+        )),
     };
     let metadati = fs::metadata(file).map_err(|errore| {
         if errore.kind() == io::ErrorKind::NotFound {
-            anyhow!("File non trovato: {file}.")
+            anyhow!(testo!(
+                "File non trovato: {file}.",
+                "File not found: {file}.",
+                file = file
+            ))
         } else {
-            anyhow!("Impossibile leggere il file «{file}»: {errore}")
+            anyhow!(testo!(
+                "Impossibile leggere il file «{file}»: {errore}",
+                r#"Cannot read the file "{file}": {errore}"#,
+                file = file,
+                errore = errore
+            ))
         }
     })?;
-    ensure!(metadati.is_file(), "Non è un file: {file}.");
-    ensure!(!msi || argomenti.is_empty(), "{ERRORE_ARGOMENTI}");
+    ensure!(
+        metadati.is_file(),
+        testo!("Non è un file: {file}.", "Not a file: {file}.", file = file)
+    );
+    let errore_argomenti = testo_statico!(
+        "Gli argomenti aggiuntivi sono ammessi solo per i file .exe eseguiti con Wine.",
+        "Additional arguments are only allowed for .exe files run with Wine."
+    );
+    ensure!(!msi || argomenti.is_empty(), errore_argomenti);
 
     if installato(BOTTLES) {
-        ensure!(argomenti.is_empty(), "{ERRORE_ARGOMENTI}");
+        ensure!(argomenti.is_empty(), errore_argomenti);
         let stato = flatpak()
             .args(["run", BOTTLES, file])
             .status()
-            .map_err(|errore| anyhow!("Impossibile eseguire flatpak: {errore}"))?;
+            .map_err(|errore| {
+                anyhow!(testo!(
+                    "Impossibile eseguire flatpak: {errore}",
+                    "Cannot run flatpak: {errore}",
+                    errore = errore
+                ))
+            })?;
         return Ok(esito_esecuzione(stato, "flatpak"));
     }
 
     println!(
-        "Suggerimento: per gestire i programmi Windows si può installare Bottles con «tumas install {BOTTLES}»."
+        "{}",
+        testo!(
+            "Suggerimento: per gestire i programmi Windows si può installare Bottles con «tumas install {BOTTLES}».",
+            r#"Hint: to manage Windows programs you can install Bottles with "tumas install {BOTTLES}"."#,
+            BOTTLES = BOTTLES
+        )
     );
     let mut comando = wine();
     if msi {
@@ -229,46 +268,70 @@ fn avvia(file: &str, argomenti: &[String]) -> Result<ExitCode> {
     }
     let stato = comando.status().map_err(|errore| {
         if errore.kind() == io::ErrorKind::NotFound {
-            anyhow!("Bottles non è installato e Wine non è disponibile.")
+            anyhow!(testo_statico!(
+                "Bottles non è installato e Wine non è disponibile.",
+                "Bottles is not installed and Wine is not available."
+            ))
         } else {
-            anyhow!("Impossibile eseguire Wine: {errore}")
+            anyhow!(errore_wine(errore))
         }
     })?;
     Ok(esito_esecuzione(stato, "wine"))
 }
 
 pub(crate) fn descrivi_uscita(stato: ExitStatus, programma: &str) -> String {
-    match stato.code() {
-        Some(codice) => format!("{programma} è uscito con codice {codice}."),
-        None => format!("{programma} è stato interrotto."),
+    descrivi_uscita_in(stato, programma, lingua())
+}
+
+fn descrivi_uscita_in(stato: ExitStatus, programma: &str, lingua: Lingua) -> String {
+    match (lingua, stato.code()) {
+        (Lingua::Italiano, Some(codice)) => format!("{programma} è uscito con codice {codice}."),
+        (Lingua::Italiano, None) => format!("{programma} è stato interrotto."),
+        (Lingua::Inglese, Some(codice)) => format!("{programma} exited with code {codice}."),
+        (Lingua::Inglese, None) => format!("{programma} was interrupted."),
     }
 }
 
 fn esito_esecuzione(stato: ExitStatus, programma: &str) -> ExitCode {
     if !stato.success() {
         eprintln!(
-            "Esecuzione non riuscita: {}",
-            descrivi_uscita(stato, programma)
+            "{}",
+            testo!(
+                "Esecuzione non riuscita: {dettaglio}",
+                "Execution failed: {dettaglio}",
+                dettaglio = descrivi_uscita(stato, programma)
+            )
         );
     }
     ExitCode::from(u8::try_from(stato.code().unwrap_or(1)).unwrap_or(1))
 }
 
-fn versione_wine() -> Result<Option<String>> {
+fn errore_wine(errore: io::Error) -> String {
+    testo!(
+        "Impossibile eseguire Wine: {errore}",
+        "Cannot run Wine: {errore}",
+        errore = errore
+    )
+}
+
+fn versione_wine(versione_sconosciuta: &str) -> Result<Option<String>> {
     let output = match wine().arg("--version").output() {
         Ok(output) => output,
         Err(errore) if errore.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(errore) => bail!("Impossibile eseguire Wine: {errore}"),
+        Err(errore) => bail!(errore_wine(errore)),
     };
     ensure!(
         output.status.success(),
-        "Impossibile leggere la versione di Wine: {}",
-        descrivi_uscita(output.status, "wine")
+        testo!(
+            "Impossibile leggere la versione di Wine: {dettaglio}",
+            "Cannot read the Wine version: {dettaglio}",
+            dettaglio = descrivi_uscita(output.status, "wine")
+        )
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
     let versione = stdout.trim_end();
     Ok(Some(if versione.is_empty() {
-        "sconosciuta".into()
+        versione_sconosciuta.into()
     } else {
         versione.into()
     }))
@@ -303,8 +366,13 @@ struct Riepilogo {
 }
 
 fn mostra_stato(json: bool) -> Result<()> {
+    let versione_sconosciuta = if json {
+        "sconosciuta"
+    } else {
+        testo_statico!("sconosciuta", "unknown")
+    };
     let riepilogo = Riepilogo {
-        wine: versione_wine()?,
+        wine: versione_wine(versione_sconosciuta)?,
         bottles: installato(BOTTLES),
         steam: installato(STEAM),
         heroic: installato(HEROIC),
@@ -313,23 +381,35 @@ fn mostra_stato(json: bool) -> Result<()> {
         gamemode: percorso(GAMEMODE).exists(),
     };
     if json {
-        let output = serde_json::to_string_pretty(&riepilogo)
-            .context("Impossibile generare il riepilogo JSON")?;
+        let output = serde_json::to_string_pretty(&riepilogo).with_context(|| {
+            testo_statico!(
+                "Impossibile generare il riepilogo JSON",
+                "Cannot generate the JSON summary"
+            )
+        })?;
         println!("{output}");
     } else {
-        println!(
-            "Wine di sistema: {}",
-            riepilogo.wine.as_deref().unwrap_or("non installato")
-        );
+        let etichetta_wine = testo_statico!("Wine di sistema", "System Wine");
+        let versione = riepilogo
+            .wine
+            .as_deref()
+            .unwrap_or_else(|| testo_statico!("non installato", "not installed"));
+        println!("{etichetta_wine}: {versione}");
+        let installato = testo_statico!("installato", "installed");
+        let attivo = testo_statico!("attivo", "active");
         for (nome, presente, stato) in [
-            ("Bottles", riepilogo.bottles, "installato"),
-            ("Steam", riepilogo.steam, "installato"),
-            ("Heroic", riepilogo.heroic, "installato"),
-            ("NTSYNC", riepilogo.ntsync, "attivo"),
-            ("DXVK", riepilogo.dxvk, "installato"),
-            ("GameMode", riepilogo.gamemode, "attivo"),
+            ("Bottles", riepilogo.bottles, installato),
+            ("Steam", riepilogo.steam, installato),
+            ("Heroic", riepilogo.heroic, installato),
+            ("NTSYNC", riepilogo.ntsync, attivo),
+            ("DXVK", riepilogo.dxvk, installato),
+            ("GameMode", riepilogo.gamemode, attivo),
         ] {
-            let negazione = if presente { "" } else { "non " };
+            let negazione = if presente {
+                ""
+            } else {
+                testo_statico!("non ", "not ")
+            };
             println!("{nome}: {negazione}{stato}");
         }
     }
@@ -353,24 +433,33 @@ struct Programma {
 
 impl Programma {
     fn valida(&self) -> Result<()> {
-        ensure!(!self.nome.trim().is_empty(), "nome vuoto.");
+        ensure!(
+            !self.nome.trim().is_empty(),
+            testo_statico!("nome vuoto.", "empty name.")
+        );
         ensure!(
             matches!(
                 self.stato.as_str(),
                 "funziona" | "parziale" | "non funziona"
             ),
-            "stato sconosciuto «{}» per «{}».",
-            self.stato,
-            self.nome
+            testo!(
+                "stato sconosciuto «{stato}» per «{nome}».",
+                r#"unknown status "{stato}" for "{nome}"."#,
+                stato = self.stato,
+                nome = self.nome
+            )
         );
         ensure!(
             matches!(
                 self.via.as_str(),
                 "bottles" | "steam" | "heroic" | "wine" | "nessuna"
             ),
-            "via sconosciuta «{}» per «{}».",
-            self.via,
-            self.nome
+            testo!(
+                "via sconosciuta «{via}» per «{nome}».",
+                r#"unknown method "{via}" for "{nome}"."#,
+                via = self.via,
+                nome = self.nome
+            )
         );
         Ok(())
     }
@@ -388,17 +477,31 @@ fn mostra_lista(testo: Option<&str>, json: bool) -> Result<()> {
     let percorso_file = file.display();
     let contenuto = fs::read_to_string(&file).map_err(|errore| {
         if errore.kind() == io::ErrorKind::NotFound {
-            anyhow!("File dei programmi non trovato: {percorso_file}.")
+            anyhow!(testo!(
+                "File dei programmi non trovato: {percorso_file}.",
+                "Programs file not found: {percorso_file}.",
+                percorso_file = percorso_file
+            ))
         } else {
-            anyhow!("Impossibile leggere il file dei programmi «{percorso_file}»: {errore}")
+            anyhow!(testo!(
+                "Impossibile leggere il file dei programmi «{percorso_file}»: {errore}",
+                r#"Cannot read the programs file "{percorso_file}": {errore}"#,
+                percorso_file = percorso_file,
+                errore = errore
+            ))
         }
     })?;
-    let elenco: Elenco = toml::from_str(&contenuto)
-        .map_err(|errore| anyhow!("File dei programmi non valido: {percorso_file}: {errore}"))?;
+    let errore_file = |errore: &dyn std::fmt::Display| {
+        anyhow!(testo!(
+            "File dei programmi non valido: {percorso_file}: {errore}",
+            "Invalid programs file: {percorso_file}: {errore}",
+            percorso_file = percorso_file,
+            errore = errore
+        ))
+    };
+    let elenco: Elenco = toml::from_str(&contenuto).map_err(|errore| errore_file(&errore))?;
     for programma in &elenco.programmi {
-        programma.valida().map_err(|errore| {
-            anyhow!("File dei programmi non valido: {percorso_file}: {errore}")
-        })?;
+        programma.valida().map_err(|errore| errore_file(&errore))?;
     }
 
     let filtro = testo.unwrap_or_default().to_lowercase();
@@ -420,10 +523,16 @@ fn mostra_lista(testo: Option<&str>, json: bool) -> Result<()> {
         .collect();
 
     if json {
-        let output =
-            serde_json::to_string_pretty(&voci).context("Impossibile generare l'elenco JSON")?;
+        let output = serde_json::to_string_pretty(&voci).with_context(|| {
+            testo_statico!(
+                "Impossibile generare l'elenco JSON",
+                "Cannot generate the JSON list"
+            )
+        })?;
         println!("{output}");
     } else {
+        let etichetta_stato = testo_statico!("Stato", "Status");
+        let etichetta_nota = testo_statico!("Nota", "Note");
         for (indice, voce) in voci.into_iter().enumerate() {
             if indice > 0 {
                 println!();
@@ -434,9 +543,28 @@ fn mostra_lista(testo: Option<&str>, json: bool) -> Result<()> {
                 via,
                 nota,
             } = voce.programma;
-            println!("{nome}\n  Stato: {stato}\n  Via: {via}");
+            let (stato, via) = if lingua() == Lingua::Inglese {
+                let stato = match stato.as_str() {
+                    "funziona" => "works",
+                    "parziale" => "partial",
+                    "non funziona" => "does not work",
+                    altro => altro,
+                };
+                let via = match via.as_str() {
+                    "nessuna" => "none",
+                    "bottles" => "Bottles",
+                    "steam" => "Steam",
+                    "heroic" => "Heroic",
+                    "wine" => "Wine",
+                    altro => altro,
+                };
+                (stato, via)
+            } else {
+                (stato.as_str(), via.as_str())
+            };
+            println!("{nome}\n  {etichetta_stato}: {stato}\n  Via: {via}");
             if let Some(nota) = nota {
-                println!("  Nota: {nota}");
+                println!("  {etichetta_nota}: {nota}");
             }
             println!("  ProtonDB: {}", voce.protondb);
         }
@@ -589,7 +717,7 @@ pub(crate) fn leggi_dischi() -> Result<Vec<Blocco>, String> {
         .output()
         .map_err(|errore| format!("lsblk non è disponibile: {errore}"))?;
     if !output.status.success() {
-        return Err(descrivi_uscita(output.status, "lsblk"));
+        return Err(descrivi_uscita_in(output.status, "lsblk", Lingua::Italiano));
     }
     let dischi: Dischi = serde_json::from_slice(&output.stdout)
         .map_err(|errore| format!("Output di lsblk non valido: {errore}"))?;
@@ -611,7 +739,11 @@ fn rileva_orologio() -> Result<bool, String> {
         .output()
         .map_err(|errore| format!("timedatectl non è disponibile: {errore}"))?;
     if !output.status.success() {
-        return Err(descrivi_uscita(output.status, "timedatectl"));
+        return Err(descrivi_uscita_in(
+            output.status,
+            "timedatectl",
+            Lingua::Italiano,
+        ));
     }
     let valore = String::from_utf8_lossy(&output.stdout);
     let valore = valore.trim();

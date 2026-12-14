@@ -182,6 +182,7 @@ impl Prova {
             .current_dir(&self.0)
             .arg("compat")
             .args(argomenti)
+            .env("TUMAS_LINGUA", "it")
             .env("TUMAS_FLATPAK", self.0.join("flatpak"))
             .env("TUMAS_WINE", self.0.join("wine"))
             .env("TUMAS_LSBLK", self.0.join("lsblk"))
@@ -372,10 +373,57 @@ alcuni sistemi anticopia
   Nota: dipende dal sistema
   ProtonDB: https://www.protondb.com/search?q=alcuni%20sistemi%20anticopia
 ";
-    for argomenti in [&["lista"][..], &["lista", ""][..]] {
+    for argomenti in [&["list"][..], &["list", ""][..]] {
         verifica_successo(prova.esegui(argomenti), atteso);
         prova.verifica_chiamate(&[], &[]);
     }
+}
+
+#[test]
+fn mostra_lista_in_inglese_con_i_dati_originali() {
+    let prova = Prova::nuova("lista-inglese");
+    let mut programmi = String::new();
+    let mut atteso = Vec::new();
+    for (nome, stato, via, stato_inglese, via_inglese) in [
+        ("Uno", "non funziona", "nessuna", "does not work", "none"),
+        ("Due", "funziona", "bottles", "works", "Bottles"),
+        ("Tre", "parziale", "steam", "partial", "Steam"),
+        ("Quattro", "funziona", "heroic", "works", "Heroic"),
+        ("Cinque", "parziale", "wine", "partial", "Wine"),
+    ] {
+        programmi.push_str(&format!(
+            "[[programmi]]\nnome = '{nome}'\nstato = '{stato}'\nvia = '{via}'\nnota = 'Nota originale'\n"
+        ));
+        atteso.push(format!(
+            "{nome}\n  Status: {stato_inglese}\n  Via: {via_inglese}\n  Note: Nota originale\n  ProtonDB: https://www.protondb.com/search?q={nome}\n"
+        ));
+    }
+    prova.scrivi_programmi(&programmi);
+    let output = prova
+        .comando(&["list"])
+        .env("TUMAS_LINGUA", "en")
+        .output()
+        .unwrap();
+    verifica_successo(output, &atteso.join("\n"));
+    prova.verifica_chiamate(&[], &[]);
+}
+
+#[test]
+fn segnala_in_inglese_il_file_dei_programmi_mancante() {
+    let prova = Prova::nuova("lista-file-mancante-inglese");
+    let output = prova
+        .comando(&["list"])
+        .env("TUMAS_LINGUA", "en")
+        .output()
+        .unwrap();
+    verifica_errore(
+        &output,
+        "",
+        &format!(
+            "Programs file not found: {}.\n",
+            prova.file_programmi().display()
+        ),
+    );
 }
 
 #[test]
@@ -384,7 +432,7 @@ fn filtra_lista_per_nome() {
     prova.copia_programmi();
     for filtro in ["office", "OFFICE"] {
         verifica_successo(
-            prova.esegui(&["lista", filtro]),
+            prova.esegui(&["list", filtro]),
             "\
 Microsoft Office recente
   Stato: non funziona
@@ -394,8 +442,8 @@ Microsoft Office recente
 ",
         );
     }
-    verifica_successo(prova.esegui(&["lista", "assente"]), "");
-    verifica_successo(prova.esegui(&["lista", "assente", "--json"]), "[]\n");
+    verifica_successo(prova.esegui(&["list", "assente"]), "");
+    verifica_successo(prova.esegui(&["list", "assente", "--json"]), "[]\n");
 }
 
 #[test]
@@ -403,7 +451,7 @@ fn mostra_lista_in_json() {
     let prova = Prova::nuova("lista-json");
     prova.copia_programmi();
     verifica_successo(
-        prova.esegui(&["lista", "--json"]),
+        prova.esegui(&["list", "--json"]),
         r#"[
   {
     "nome": "Adobe Creative Cloud",
@@ -450,7 +498,7 @@ fn mostra_lista_in_json() {
 fn filtra_lista_in_json_con_opzione_prima_o_dopo() {
     let prova = Prova::nuova("lista-filtro-json");
     prova.copia_programmi();
-    for argomenti in [["lista", "office", "--json"], ["lista", "--json", "office"]] {
+    for argomenti in [["list", "office", "--json"], ["list", "--json", "office"]] {
         verifica_successo(
             prova.esegui(&argomenti),
             r#"[
@@ -475,11 +523,11 @@ fn codifica_il_nome_per_protondb_e_omette_le_note_vuote() {
             "[[programmi]]\nnome = 'Prova & Città'\nstato = 'funziona'\nvia = 'wine'\nnota = '{nota}'\n"
         ));
         verifica_successo(
-            prova.esegui(&["lista", "CITTÀ"]),
+            prova.esegui(&["list", "CITTÀ"]),
             "Prova & Città\n  Stato: funziona\n  Via: wine\n  ProtonDB: https://www.protondb.com/search?q=Prova%20%26%20Citt%C3%A0\n",
         );
         verifica_successo(
-            prova.esegui(&["lista", "--json"]),
+            prova.esegui(&["list", "--json"]),
             r#"[
   {
     "nome": "Prova & Città",
@@ -498,7 +546,7 @@ fn codifica_il_nome_per_protondb_e_omette_le_note_vuote() {
 fn segnala_file_dei_programmi_mancante() {
     let prova = Prova::nuova("lista-file-mancante");
     verifica_errore(
-        &prova.esegui(&["lista"]),
+        &prova.esegui(&["list"]),
         "",
         &format!(
             "File dei programmi non trovato: {}.\n",
@@ -511,7 +559,7 @@ fn segnala_file_dei_programmi_mancante() {
 fn segnala_file_dei_programmi_illeggibile() {
     let prova = Prova::nuova("lista-file-illeggibile");
     fs::create_dir_all(prova.file_programmi()).unwrap();
-    let output = prova.esegui(&["lista"]);
+    let output = prova.esegui(&["list"]);
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
     let errore = String::from_utf8(output.stderr).unwrap();
@@ -525,7 +573,7 @@ fn segnala_file_dei_programmi_illeggibile() {
 fn segnala_toml_non_valido() {
     let prova = Prova::nuova("lista-toml-non-valido");
     prova.scrivi_programmi("[[programmi]");
-    let output = prova.esegui(&["lista"]);
+    let output = prova.esegui(&["list"]);
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
     let errore = String::from_utf8(output.stderr).unwrap();
@@ -557,7 +605,7 @@ fn segnala_voci_non_valide_anche_se_escluse_dal_filtro() {
             "[[programmi]]\nnome = '{nome}'\nstato = '{stato}'\nvia = '{via}'\n"
         ));
         verifica_errore(
-            &prova.esegui(&["lista", "assente"]),
+            &prova.esegui(&["list", "assente"]),
             "",
             &format!(
                 "File dei programmi non valido: {}: {errore}\n",
@@ -571,8 +619,8 @@ fn segnala_voci_non_valide_anche_se_escluse_dal_filtro() {
 fn mostra_lista_vuota() {
     let prova = Prova::nuova("lista-vuota");
     prova.scrivi_programmi("programmi = []\n");
-    verifica_successo(prova.esegui(&["lista"]), "");
-    verifica_successo(prova.esegui(&["lista", "--json"]), "[]\n");
+    verifica_successo(prova.esegui(&["list"]), "");
+    verifica_successo(prova.esegui(&["list", "--json"]), "[]\n");
 }
 
 #[test]
@@ -675,6 +723,22 @@ fn rifiuta_file_non_validi_prima_di_chiamare_programmi() {
 }
 
 #[test]
+fn segnala_in_inglese_estensione_non_valida() {
+    let prova = Prova::nuova("estensione-non-valida-inglese");
+    let output = prova
+        .comando(&["run", "documento.txt"])
+        .env("TUMAS_LINGUA", "en")
+        .output()
+        .unwrap();
+    verifica_errore(
+        &output,
+        "",
+        "Invalid extension: documento.txt. Only .exe and .msi files are allowed.\n",
+    );
+    prova.verifica_chiamate(&[], &[]);
+}
+
+#[test]
 fn accetta_estensione_maiuscola_e_percorso_con_spazi() {
     let prova = Prova::nuova("maiuscole-spazi");
     fs::write(prova.0.join("PROGRAMMA.EXE"), "").unwrap();
@@ -758,12 +822,12 @@ fn mostra_stato_in_testo_e_json() {
     let prova = Prova::nuova("stato");
     for (argomenti, atteso) in [
         (
-            &["stato"][..],
+            &["status"][..],
             "Wine di sistema: wine-11.0\nBottles: installato\nSteam: installato\nHeroic: non installato\n\
              NTSYNC: non attivo\nDXVK: non installato\nGameMode: non attivo\n",
         ),
         (
-            &["stato", "--json"][..],
+            &["status", "--json"][..],
             "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": true,\n  \"steam\": true,\n  \"heroic\": false,\n  \
              \"ntsync\": false,\n  \"dxvk\": false,\n  \"gamemode\": false\n}\n",
         ),
@@ -781,16 +845,36 @@ fn mostra_stato_in_testo_e_json() {
 }
 
 #[test]
+fn mostra_stato_in_inglese() {
+    let prova = Prova::nuova("stato-inglese");
+    fs::create_dir(prova.0.join("dev")).unwrap();
+    fs::write(prova.0.join("dev/ntsync"), "").unwrap();
+    let output = prova
+        .comando(&["status"])
+        .env("TUMAS_LINGUA", "en")
+        .env("TUMAS_FLATPAK_UTENTE", BOTTLES)
+        .env("TUMAS_FLATPAK_SISTEMA", STEAM)
+        .output()
+        .unwrap();
+    verifica_successo(
+        output,
+        "System Wine: wine-11.0\nBottles: installed\nSteam: installed\nHeroic: not installed\n\
+         NTSYNC: active\nDXVK: not installed\nGameMode: not active\n",
+    );
+    prova.verifica_chiamate(INFO_STATO, &[&["--version"]]);
+}
+
+#[test]
 fn mostra_stato_senza_wine() {
     let prova = Prova::nuova("stato-senza-wine");
     for (argomenti, atteso) in [
         (
-            &["stato"][..],
+            &["status"][..],
             "Wine di sistema: non installato\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
              NTSYNC: non attivo\nDXVK: non installato\nGameMode: non attivo\n",
         ),
         (
-            &["stato", "--json"][..],
+            &["status", "--json"][..],
             "{\n  \"wine\": null,\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
              \"ntsync\": false,\n  \"dxvk\": false,\n  \"gamemode\": false\n}\n",
         ),
@@ -810,12 +894,12 @@ fn mostra_stato_senza_flatpak() {
     let prova = Prova::nuova("stato-senza-flatpak");
     for (argomenti, atteso) in [
         (
-            &["stato"][..],
+            &["status"][..],
             "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
              NTSYNC: non attivo\nDXVK: non installato\nGameMode: non attivo\n",
         ),
         (
-            &["stato", "--json"][..],
+            &["status", "--json"][..],
             "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
              \"ntsync\": false,\n  \"dxvk\": false,\n  \"gamemode\": false\n}\n",
         ),
@@ -844,12 +928,12 @@ fn mostra_stato_con_ntsync_dxvk_e_gamemode() {
     }
 
     verifica_successo(
-        prova.esegui(&["stato"]),
+        prova.esegui(&["status"]),
         "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
          NTSYNC: attivo\nDXVK: installato\nGameMode: attivo\n",
     );
     verifica_successo(
-        prova.esegui(&["stato", "--json"]),
+        prova.esegui(&["status", "--json"]),
         "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
          \"ntsync\": true,\n  \"dxvk\": true,\n  \"gamemode\": true\n}\n",
     );
@@ -862,7 +946,7 @@ fn mostra_stato_con_solo_ntsync() {
     fs::write(prova.0.join("dev/ntsync"), "").unwrap();
 
     verifica_successo(
-        prova.esegui(&["stato"]),
+        prova.esegui(&["status"]),
         "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
          NTSYNC: attivo\nDXVK: non installato\nGameMode: non attivo\n",
     );
@@ -872,7 +956,7 @@ fn mostra_stato_con_solo_ntsync() {
 fn segnala_errore_della_versione_di_wine() {
     let prova = Prova::nuova("stato-errore-wine");
     let output = prova
-        .comando(&["stato"])
+        .comando(&["status"])
         .env("TUMAS_WINE_VERSION_USCITA", "1")
         .output()
         .unwrap();
@@ -890,7 +974,7 @@ fn mostra_uso_senza_file() {
     verifica_errore(
         &prova.esegui(&["run"]),
         "",
-        "Uso: tumas compat run FILE [ARGOMENTI...]\n",
+        "Uso: tumas compat run FILE [ARGUMENTS...]\n",
     );
     prova.verifica_chiamate(&[], &[]);
 }
