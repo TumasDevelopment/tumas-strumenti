@@ -3,6 +3,8 @@ use std::{env, io, process::Command};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::lingua::{testo, testo_statico};
+
 #[derive(Deserialize)]
 struct StatoRpmOstree {
     deployments: Vec<Deployment>,
@@ -62,25 +64,35 @@ pub(super) fn mostra(json: bool) -> Result<()> {
         .output()
         .map_err(|errore| {
             let messaggio = if errore.kind() == io::ErrorKind::NotFound {
-                "rpm-ostree non trovato"
+                testo_statico!("rpm-ostree non trovato", "rpm-ostree not found")
             } else {
-                "impossibile eseguire rpm-ostree"
+                testo_statico!("impossibile eseguire rpm-ostree", "cannot run rpm-ostree")
             };
             anyhow::anyhow!("{messaggio}: {errore}")
         })?;
     if !output.status.success() {
-        bail!(
+        bail!(testo!(
             "rpm-ostree status è fallito: {}",
+            "rpm-ostree status failed: {}",
             String::from_utf8_lossy(&output.stderr).trim_end()
-        );
+        ));
     }
 
-    let StatoRpmOstree { deployments } = serde_json::from_slice(&output.stdout)
-        .map_err(|errore| anyhow::anyhow!("output di rpm-ostree non valido: {errore}"))?;
+    let StatoRpmOstree { deployments } =
+        serde_json::from_slice(&output.stdout).map_err(|errore| {
+            anyhow::anyhow!(testo!(
+                "output di rpm-ostree non valido: {errore}",
+                "invalid rpm-ostree output: {errore}",
+                errore = errore
+            ))
+        })?;
     let avviata = deployments
         .iter()
         .find(|deployment| deployment.booted)
-        .context("rpm-ostree non riporta l'immagine avviata.")?;
+        .context(testo_statico!(
+            "rpm-ostree non riporta l'immagine avviata.",
+            "rpm-ostree does not report the booted image."
+        ))?;
     let riepilogo = Riepilogo {
         avviata: ImmagineAvviata {
             immagine: avviata.immagine.as_deref().unwrap_or(&avviata.osname),
@@ -100,8 +112,10 @@ pub(super) fn mostra(json: bool) -> Result<()> {
     };
 
     if json {
-        let output = serde_json::to_string_pretty(&riepilogo)
-            .context("impossibile generare il riepilogo JSON")?;
+        let output = serde_json::to_string_pretty(&riepilogo).context(testo_statico!(
+            "impossibile generare il riepilogo JSON",
+            "cannot generate the JSON summary"
+        ))?;
         println!("{output}");
     } else {
         let ImmagineAvviata {
@@ -109,20 +123,38 @@ pub(super) fn mostra(json: bool) -> Result<()> {
             versione,
             digest,
         } = riepilogo.avviata;
-        println!("Immagine avviata: {immagine}");
-        println!("Versione: {versione}");
+        let etichetta = testo_statico!("Immagine avviata", "Booted image");
+        println!("{etichetta}: {immagine}");
+        let etichetta = testo_statico!("Versione", "Version");
+        println!("{etichetta}: {}", versione_testo(versione));
         println!("Digest: {digest}");
         let aggiornamento = riepilogo
             .aggiornamento
-            .map(|dati| format!("{} ({})", dati.versione, dati.digest))
-            .unwrap_or_else(|| "nessuno".to_owned());
-        println!("Aggiornamento pronto per il prossimo avvio: {aggiornamento}");
+            .map(|dati| format!("{} ({})", versione_testo(dati.versione), dati.digest))
+            .unwrap_or_else(|| testo!("nessuno", "none"));
+        let etichetta = testo_statico!(
+            "Aggiornamento pronto per il prossimo avvio",
+            "Update ready for the next boot"
+        );
+        println!("{etichetta}: {aggiornamento}");
         let rollback = if riepilogo.rollback {
-            "disponibile"
+            testo_statico!("disponibile", "available")
         } else {
-            "non disponibile"
+            testo_statico!("non disponibile", "not available")
         };
-        println!("Ritorno alla versione precedente: {rollback}");
+        let etichetta = testo_statico!(
+            "Ritorno alla versione precedente",
+            "Rollback to the previous version"
+        );
+        println!("{etichetta}: {rollback}");
     }
     Ok(())
+}
+
+fn versione_testo(versione: &str) -> &str {
+    if versione == "sconosciuta" {
+        testo_statico!("sconosciuta", "unknown")
+    } else {
+        versione
+    }
 }

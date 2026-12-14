@@ -1,5 +1,23 @@
 use super::*;
-use crate::theme::esegui_tema_avvio;
+use crate::{
+    lingua::{Lingua, forza_lingua},
+    theme::esegui_tema_avvio,
+};
+
+struct LinguaDiProva;
+
+impl LinguaDiProva {
+    fn imposta(lingua: Lingua) -> Self {
+        forza_lingua(Some(lingua));
+        Self
+    }
+}
+
+impl Drop for LinguaDiProva {
+    fn drop(&mut self) {
+        forza_lingua(None);
+    }
+}
 
 #[derive(Default)]
 struct ClientFinto {
@@ -59,6 +77,7 @@ fn esito(id: u64, operazione: &str, riuscita: bool, messaggio: &str) -> EsitoOpe
 
 #[test]
 fn aggiorna_e_attende_il_segnale() {
+    let _lingua = LinguaDiProva::imposta(Lingua::Italiano);
     let mut client = ClientFinto::default();
     assert_eq!(
         esegui_aggiorna(&mut client).unwrap(),
@@ -72,6 +91,7 @@ fn aggiorna_e_attende_il_segnale() {
 
 #[test]
 fn torna_indietro_e_attende_il_segnale() {
+    let _lingua = LinguaDiProva::imposta(Lingua::Italiano);
     let mut client = ClientFinto {
         ultimo_id: 1,
         ..Default::default()
@@ -91,7 +111,22 @@ fn torna_indietro_e_attende_il_segnale() {
 }
 
 #[test]
+fn conferma_aggiornamento_e_rollback_in_inglese() {
+    let _lingua = LinguaDiProva::imposta(Lingua::Inglese);
+    let mut client = ClientFinto::default();
+    assert_eq!(
+        esegui_aggiorna(&mut client).unwrap(),
+        "Update prepared. It will take effect after the next reboot."
+    );
+    assert_eq!(
+        esegui_torna_indietro(&mut client).unwrap(),
+        "Rollback to the previous version prepared. It will take effect after the next reboot."
+    );
+}
+
+#[test]
 fn imposta_tutte_le_palette_e_varianti_di_avvio() {
+    let _lingua = LinguaDiProva::imposta(Lingua::Italiano);
     for palette in ["tumas-it", "solarized", "tumas-net", "tumas-org"] {
         for variante in ["chiaro", "scuro"] {
             let mut client = ClientFinto {
@@ -116,6 +151,7 @@ fn imposta_tutte_le_palette_e_varianti_di_avvio() {
 
 #[test]
 fn rifiuta_argomenti_di_avvio_non_validi_prima_di_iscriversi() {
+    let _lingua = LinguaDiProva::imposta(Lingua::Italiano);
     for (palette, variante, messaggio) in [
         ("sconosciuta", "scuro", "Palette sconosciuta: sconosciuta"),
         ("tumas-it", "giallo", "Variante sconosciuta: giallo"),
@@ -133,30 +169,36 @@ fn rifiuta_argomenti_di_avvio_non_validi_prima_di_iscriversi() {
 
 #[test]
 fn traduce_gli_errori_del_metodo_senza_attendere_il_segnale() {
-    for (nome, atteso) in [
+    for (nome, italiano, inglese) in [
         (
             "net.tumas.Tumasd1.Error.NonAutorizzato",
             "Autorizzazione negata: dettaglio",
+            "Authorization denied: dettaglio",
         ),
         (
             "net.tumas.Tumasd1.Error.OperazioneInCorso",
             "Operazione già in corso: dettaglio",
+            "Operation already in progress: dettaglio",
         ),
         (
             "net.tumas.Tumasd1.Error.ArgomentiNonValidi",
             "Argomenti non validi: dettaglio",
+            "Invalid arguments: dettaglio",
         ),
         (
             "net.tumas.Tumasd1.Error.OperazioneFallita",
             "Errore di tumasd: dettaglio",
+            "tumasd error: dettaglio",
         ),
         (
             "org.freedesktop.DBus.Error.ServiceUnknown",
             "Impossibile contattare tumasd. Verifica che il servizio sia installato e attivo.",
+            "Cannot contact tumasd. Check that the service is installed and running.",
         ),
         (
             "org.freedesktop.DBus.Error.NoReply",
             "Tempo scaduto in attesa di tumasd. Riprova.",
+            "Timed out waiting for tumasd. Try again.",
         ),
     ] {
         let chiamata = zbus::Message::method_call(OGGETTO, "Aggiorna")
@@ -167,20 +209,30 @@ fn traduce_gli_errori_del_metodo_senza_attendere_il_segnale() {
             .unwrap()
             .build(&"dettaglio")
             .unwrap();
-        let mut client = ClientFinto {
-            errore_metodo: Some(risposta.into()),
-            ..Default::default()
-        };
-        assert_eq!(
-            esegui_aggiorna(&mut client).unwrap_err().to_string(),
-            atteso
-        );
-        assert_eq!(client.chiamate, ["iscrivi", "aggiorna"]);
+        for (lingua, atteso) in [(Lingua::Italiano, italiano), (Lingua::Inglese, inglese)] {
+            let _lingua = LinguaDiProva::imposta(lingua);
+            let mut client = ClientFinto {
+                errore_metodo: Some(risposta.clone().into()),
+                ..Default::default()
+            };
+            assert_eq!(
+                esegui_aggiorna(&mut client).unwrap_err().to_string(),
+                atteso
+            );
+            assert_eq!(client.chiamate, ["iscrivi", "aggiorna"]);
+        }
     }
 }
 
 #[test]
 fn restituisce_il_messaggio_di_un_segnale_fallito() {
+    for lingua in [Lingua::Italiano, Lingua::Inglese] {
+        let _lingua = LinguaDiProva::imposta(lingua);
+        verifica_messaggio_del_segnale_fallito();
+    }
+}
+
+fn verifica_messaggio_del_segnale_fallito() {
     let messaggio =
         "Aggiornamento non riuscito. Dettagli nel registro di sistema: journalctl -u tumasd.";
     let mut client = ClientFinto {
@@ -199,8 +251,9 @@ fn restituisce_il_messaggio_di_un_segnale_fallito() {
 
 #[test]
 fn segnala_il_timeout_in_attesa_del_segnale() {
+    let _lingua = LinguaDiProva::imposta(Lingua::Italiano);
     let mut client = ClientFinto {
-        esito: Some(Err(anyhow!(TEMPO_SCADUTO))),
+        esito: Some(Err(anyhow!(tempo_scaduto()))),
         ..Default::default()
     };
     assert_eq!(

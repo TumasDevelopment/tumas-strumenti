@@ -8,13 +8,33 @@ use zbus::{
     zvariant::DynamicType,
 };
 
+use crate::lingua::{testo, testo_statico};
+
 const NOME: &str = "net.tumas.Tumasd1";
 const OGGETTO: &str = "/net/tumas/Tumasd1";
 const TEMPO_MASSIMO: Duration = Duration::from_secs(600);
 const TEMPO_ATTESA_SEGNALE: Duration = Duration::from_secs(45 * 60);
-const TEMPO_SCADUTO: &str = "Tempo scaduto in attesa di tumasd. Riprova.";
-const NON_RAGGIUNGIBILE: &str =
-    "Impossibile contattare tumasd. Verifica che il servizio sia installato e attivo.";
+
+fn tempo_scaduto() -> &'static str {
+    testo_statico!(
+        "Tempo scaduto in attesa di tumasd. Riprova.",
+        "Timed out waiting for tumasd. Try again."
+    )
+}
+
+fn non_raggiungibile() -> &'static str {
+    testo_statico!(
+        "Impossibile contattare tumasd. Verifica che il servizio sia installato e attivo.",
+        "Cannot contact tumasd. Check that the service is installed and running."
+    )
+}
+
+fn iscrizione_mancante() -> &'static str {
+    testo_statico!(
+        "Errore di tumasd: iscrizione al segnale mancante",
+        "tumasd error: missing signal subscription"
+    )
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct EsitoOperazione {
@@ -50,7 +70,10 @@ pub(crate) fn esegui_aggiorna(client: &mut impl ClientTumasd) -> Result<&'static
         client,
         "aggiornamento",
         ClientTumasd::aggiorna,
-        "Aggiornamento preparato. Sarà attivo dal prossimo riavvio.",
+        testo_statico!(
+            "Aggiornamento preparato. Sarà attivo dal prossimo riavvio.",
+            "Update prepared. It will take effect after the next reboot."
+        ),
     )
 }
 
@@ -59,7 +82,10 @@ pub(crate) fn esegui_torna_indietro(client: &mut impl ClientTumasd) -> Result<&'
         client,
         "ritorno alla versione precedente",
         ClientTumasd::torna_indietro,
-        "Ritorno alla versione precedente preparato. Sarà attivo dal prossimo riavvio.",
+        testo_statico!(
+            "Ritorno alla versione precedente preparato. Sarà attivo dal prossimo riavvio.",
+            "Rollback to the previous version prepared. It will take effect after the next reboot."
+        ),
     )
 }
 
@@ -85,10 +111,7 @@ pub(crate) struct ClientDbus {
 
 impl ClientDbus {
     fn chiama(&self, metodo: &str, argomenti: &(impl Serialize + DynamicType)) -> Result<u64> {
-        let (proxy, _) = self
-            .iscrizione
-            .as_ref()
-            .context("Errore di tumasd: iscrizione al segnale mancante")?;
+        let (proxy, _) = self.iscrizione.as_ref().with_context(iscrizione_mancante)?;
         proxy.call(metodo, argomenti).map_err(traduci_errore)
     }
 }
@@ -122,28 +145,30 @@ impl ClientTumasd for ClientDbus {
     }
 
     fn attendi_operazione_finita(&mut self, id: u64, _operazione: &str) -> Result<EsitoOperazione> {
-        let (proxy, segnali) = self
-            .iscrizione
-            .take()
-            .context("Errore di tumasd: iscrizione al segnale mancante")?;
+        let (proxy, segnali) = self.iscrizione.take().with_context(iscrizione_mancante)?;
         let (invia, ricevi) = mpsc::channel();
         thread::Builder::new()
             .spawn(move || {
                 let eventi = segnali.map(EsitoOperazione::da_segnale);
                 let esito =
-                    scegli_esito(eventi, id).unwrap_or_else(|| Err(anyhow!(NON_RAGGIUNGIBILE)));
+                    scegli_esito(eventi, id).unwrap_or_else(|| Err(anyhow!(non_raggiungibile())));
                 let _ = invia.send(esito);
             })
-            .context("Errore di tumasd: impossibile avviare l'ascolto del segnale")?;
+            .with_context(|| {
+                testo_statico!(
+                    "Errore di tumasd: impossibile avviare l'ascolto del segnale",
+                    "tumasd error: cannot start listening for the signal"
+                )
+            })?;
 
         match ricevi.recv_timeout(TEMPO_ATTESA_SEGNALE) {
             Ok(esito) => esito,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 // La chiusura sblocca il thread se è ancora in attesa di un segnale.
                 let _ = proxy.connection().clone().close();
-                bail!(TEMPO_SCADUTO);
+                bail!(tempo_scaduto());
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => bail!(NON_RAGGIUNGIBILE),
+            Err(mpsc::RecvTimeoutError::Disconnected) => bail!(non_raggiungibile()),
         }
     }
 }
@@ -165,28 +190,34 @@ fn traduci_errore(errore: Error) -> anyhow::Error {
         }
         Error::FDO(errore) => traduci_risposta(errore.name().as_str(), errore.description()),
         Error::InputOutput(errore) if errore.kind() == ErrorKind::TimedOut => {
-            anyhow!(TEMPO_SCADUTO)
+            anyhow!(tempo_scaduto())
         }
         Error::Address(_) | Error::Connection(..) | Error::Handshake(_) | Error::InputOutput(_) => {
-            anyhow!(NON_RAGGIUNGIBILE)
+            anyhow!(non_raggiungibile())
         }
-        altro => anyhow!("Errore di tumasd: {altro}"),
+        altro => anyhow!(testo!("Errore di tumasd: {}", "tumasd error: {}", altro)),
     }
 }
 
 fn traduci_risposta(nome: &str, messaggio: Option<&str>) -> anyhow::Error {
     let prefisso = match nome {
-        "net.tumas.Tumasd1.Error.NonAutorizzato" => "Autorizzazione negata",
-        "net.tumas.Tumasd1.Error.OperazioneInCorso" => "Operazione già in corso",
-        "net.tumas.Tumasd1.Error.ArgomentiNonValidi" => "Argomenti non validi",
+        "net.tumas.Tumasd1.Error.NonAutorizzato" => {
+            testo_statico!("Autorizzazione negata", "Authorization denied")
+        }
+        "net.tumas.Tumasd1.Error.OperazioneInCorso" => {
+            testo_statico!("Operazione già in corso", "Operation already in progress")
+        }
+        "net.tumas.Tumasd1.Error.ArgomentiNonValidi" => {
+            testo_statico!("Argomenti non validi", "Invalid arguments")
+        }
         "org.freedesktop.DBus.Error.ServiceUnknown"
         | "org.freedesktop.DBus.Error.NameHasNoOwner"
         | "org.freedesktop.DBus.Error.NoServer"
-        | "org.freedesktop.DBus.Error.Disconnected" => return anyhow!(NON_RAGGIUNGIBILE),
+        | "org.freedesktop.DBus.Error.Disconnected" => return anyhow!(non_raggiungibile()),
         "org.freedesktop.DBus.Error.NoReply"
         | "org.freedesktop.DBus.Error.Timeout"
-        | "org.freedesktop.DBus.Error.TimedOut" => return anyhow!(TEMPO_SCADUTO),
-        _ => "Errore di tumasd",
+        | "org.freedesktop.DBus.Error.TimedOut" => return anyhow!(tempo_scaduto()),
+        _ => testo_statico!("Errore di tumasd", "tumasd error"),
     };
     anyhow!("{prefisso}: {}", messaggio.unwrap_or(nome))
 }

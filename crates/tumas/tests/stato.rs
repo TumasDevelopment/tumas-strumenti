@@ -7,13 +7,17 @@ use std::{
     process::{self, Command, Output},
 };
 
-struct Prova(PathBuf);
+struct Prova(PathBuf, &'static str);
 
 impl Prova {
     fn nuova(nome: &str) -> Self {
+        Self::in_lingua(nome, "it")
+    }
+
+    fn in_lingua(nome: &str, lingua: &'static str) -> Self {
         let cartella = env::temp_dir().join(format!("tumas-stato-{}-{nome}", process::id()));
         fs::create_dir(&cartella).unwrap();
-        Self(cartella)
+        Self(cartella, lingua)
     }
 
     fn esegui(&self, script: Option<&str>, file: &str, opzioni: &[&str]) -> Output {
@@ -32,8 +36,9 @@ impl Prova {
         }
         let dati = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/dati");
         let output = Command::new(env!("CARGO_BIN_EXE_tumas"))
-            .arg("stato")
+            .arg("status")
             .args(opzioni)
+            .env("TUMAS_LINGUA", self.1)
             .env("TUMAS_RPM_OSTREE", comando)
             .env("TUMAS_STATO_PROVA", dati.join(file))
             .env("TUMAS_ARGOMENTI", &argomenti)
@@ -79,6 +84,55 @@ fn testo_atteso(immagine: &str, digest: &str, aggiornamento: &str, rollback: &st
          Aggiornamento pronto per il prossimo avvio: {aggiornamento}\n\
          Ritorno alla versione precedente: {rollback}\n"
     )
+}
+
+fn testo_atteso_inglese(
+    immagine: &str,
+    versione: &str,
+    digest: &str,
+    aggiornamento: &str,
+    rollback: &str,
+) -> String {
+    format!(
+        "Booted image: {immagine}\n\
+         Version: {versione}\n\
+         Digest: {digest}\n\
+         Update ready for the next boot: {aggiornamento}\n\
+         Rollback to the previous version: {rollback}\n"
+    )
+}
+
+#[test]
+fn mostra_lo_stato_in_inglese() {
+    let prova = Prova::in_lingua("inglese", "en");
+    let file = "stato-senza-versione.json";
+    verifica_uscita(
+        prova.da_file(file, &[]),
+        &testo_atteso_inglese(
+            IMMAGINE,
+            "unknown",
+            "0123456789ab",
+            "unknown (abcdef012345)",
+            "not available",
+        ),
+    );
+    verifica_uscita(
+        prova.da_file("stato-rollback.json", &[]),
+        &testo_atteso_inglese("tumas", "45.1", "abc123", "none", "available"),
+    );
+
+    let italiano = Prova::nuova("json-italiano").da_file(file, &["--json"]);
+    verifica_uscita(
+        prova.da_file(file, &["--json"]),
+        &String::from_utf8(italiano.stdout).unwrap(),
+    );
+}
+
+#[test]
+fn segnala_in_inglese_l_assenza_dell_immagine_avviata() {
+    let prova = Prova::in_lingua("senza-avviata-inglese", "en");
+    let errore = verifica_errore(prova.da_file("stato-senza-avviata.json", &[]));
+    assert_eq!(errore, "rpm-ostree does not report the booted image.\n");
 }
 
 #[test]

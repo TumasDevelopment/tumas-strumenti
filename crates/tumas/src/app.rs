@@ -6,13 +6,19 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, ensure};
 
+use crate::lingua::{testo, testo_statico};
+
 pub fn installa(id: &str, si: bool) -> Result<ExitCode> {
     valida_id(id)?;
     let stato = comando_di_sistema("install", si)
         .args(["flathub", "--", id])
         .status()
         .map_err(errore_avvio)?;
-    Ok(codice_uscita(stato, "Installazione non riuscita", ""))
+    Ok(codice_uscita(
+        stato,
+        testo_statico!("Installazione non riuscita", "Installation failed"),
+        "",
+    ))
 }
 
 pub fn rimuovi(id: &str, si: bool) -> Result<ExitCode> {
@@ -21,7 +27,11 @@ pub fn rimuovi(id: &str, si: bool) -> Result<ExitCode> {
         .args(["--", id])
         .status()
         .map_err(errore_avvio)?;
-    Ok(codice_uscita(stato, "Rimozione non riuscita", ""))
+    Ok(codice_uscita(
+        stato,
+        testo_statico!("Rimozione non riuscita", "Removal failed"),
+        "",
+    ))
 }
 
 pub fn elenca() -> Result<ExitCode> {
@@ -30,16 +40,26 @@ pub fn elenca() -> Result<ExitCode> {
         .output()
         .map_err(errore_avvio)?;
     if output.status.success() {
-        let testo = std::str::from_utf8(&output.stdout)
-            .context("output di flatpak list non valido: testo non UTF-8")?;
+        let testo = std::str::from_utf8(&output.stdout).with_context(|| {
+            testo_statico!(
+                "output di flatpak list non valido: testo non UTF-8",
+                "invalid flatpak list output: text is not UTF-8"
+            )
+        })?;
         let elenco = formatta_elenco(testo)?;
-        io::stdout()
-            .write_all(elenco.as_bytes())
-            .context("Impossibile stampare l’elenco delle applicazioni")?;
+        io::stdout().write_all(elenco.as_bytes()).with_context(|| {
+            testo_statico!(
+                "Impossibile stampare l’elenco delle applicazioni",
+                "Cannot print the application list"
+            )
+        })?;
     }
     Ok(codice_uscita(
         output.status,
-        "Lettura delle applicazioni non riuscita",
+        testo_statico!(
+            "Lettura delle applicazioni non riuscita",
+            "Reading applications failed"
+        ),
         &String::from_utf8_lossy(&output.stderr),
     ))
 }
@@ -51,13 +71,16 @@ pub fn cerca(testo: &str) -> Result<ExitCode> {
         .output()
         .map_err(errore_avvio)?;
     if output.status.success() {
-        io::stdout()
-            .write_all(&output.stdout)
-            .context("Impossibile stampare i risultati della ricerca")?;
+        io::stdout().write_all(&output.stdout).with_context(|| {
+            testo_statico!(
+                "Impossibile stampare i risultati della ricerca",
+                "Cannot print the search results"
+            )
+        })?;
     }
     Ok(codice_uscita(
         output.status,
-        "Ricerca non riuscita",
+        testo_statico!("Ricerca non riuscita", "Search failed"),
         &String::from_utf8_lossy(&output.stderr),
     ))
 }
@@ -75,9 +98,15 @@ fn valida_id(id: &str) -> Result<()> {
                     carattere.is_ascii_alphanumeric() || matches!(carattere, b'_' | b'-')
                 })
             }),
-        "Identificativo Flatpak non valido: {id}\n\
+        testo!(
+            "Identificativo Flatpak non valido: {id}\n\
          Usa al massimo 255 byte e almeno tre parti separate da punti, con solo lettere ASCII, \
-         cifre ASCII, trattino basso o trattino. Nessuna parte può cominciare con una cifra o un trattino."
+         cifre ASCII, trattino basso o trattino. Nessuna parte può cominciare con una cifra o un trattino.",
+            "Invalid Flatpak ID: {id}\n\
+         Use at most 255 bytes and at least three dot-separated parts, with only ASCII letters, \
+         ASCII digits, underscore or hyphen. No part may start with a digit or hyphen.",
+            id = id
+        )
     );
     Ok(())
 }
@@ -85,15 +114,24 @@ fn valida_id(id: &str) -> Result<()> {
 fn valida_testo(testo: &str) -> Result<()> {
     ensure!(
         !testo.is_empty(),
-        "Testo di ricerca non valido: non può essere vuoto."
+        testo_statico!(
+            "Testo di ricerca non valido: non può essere vuoto.",
+            "Invalid search text: it cannot be empty."
+        )
     );
     ensure!(
         testo.chars().count() <= 100,
-        "Testo di ricerca non valido: supera i 100 caratteri."
+        testo_statico!(
+            "Testo di ricerca non valido: supera i 100 caratteri.",
+            "Invalid search text: it exceeds 100 characters."
+        )
     );
     ensure!(
         !testo.starts_with('-'),
-        "Testo di ricerca non valido: non può cominciare con un trattino."
+        testo_statico!(
+            "Testo di ricerca non valido: non può cominciare con un trattino.",
+            "Invalid search text: it cannot start with a hyphen."
+        )
     );
     Ok(())
 }
@@ -106,11 +144,12 @@ fn formatta_elenco(testo: &str) -> Result<String> {
         }
         let campi: Vec<_> = riga.split('\t').collect();
         let [id, nome, versione, origine] = campi.as_slice() else {
-            return Err(anyhow!(
+            return Err(anyhow!(testo!(
                 "output di flatpak list non valido alla riga {}: attesi 4 campi, trovati {}",
+                "invalid flatpak list output at line {}: expected 4 fields, found {}",
                 indice + 1,
                 campi.len()
-            ));
+            )));
         };
         let versione = if versione.is_empty() {
             "sconosciuta"
@@ -140,11 +179,12 @@ fn comando_di_sistema(azione: &str, si: bool) -> Command {
 }
 
 fn errore_avvio(errore: io::Error) -> anyhow::Error {
-    if errore.kind() == io::ErrorKind::NotFound {
-        anyhow!("flatpak non trovato: {errore}")
+    let messaggio = if errore.kind() == io::ErrorKind::NotFound {
+        testo_statico!("flatpak non trovato", "flatpak not found")
     } else {
-        anyhow!("Impossibile eseguire flatpak: {errore}")
-    }
+        testo_statico!("Impossibile eseguire flatpak", "Cannot run flatpak")
+    };
+    anyhow!("{messaggio}: {errore}")
 }
 
 fn codice_uscita(stato: ExitStatus, messaggio: &str, dettaglio: &str) -> ExitCode {
@@ -153,11 +193,18 @@ fn codice_uscita(stato: ExitStatus, messaggio: &str, dettaglio: &str) -> ExitCod
     }
     let codice = match stato.code() {
         Some(codice) => {
-            eprintln!("{messaggio}: flatpak è uscito con codice {codice}.");
+            let dettaglio = testo!(
+                "flatpak è uscito con codice {}.",
+                "flatpak exited with code {}.",
+                codice
+            );
+            eprintln!("{messaggio}: {dettaglio}");
             ExitCode::from(u8::try_from(codice).unwrap_or(1))
         }
         None => {
-            eprintln!("{messaggio}: flatpak è stato interrotto.");
+            let dettaglio =
+                testo_statico!("flatpak è stato interrotto.", "flatpak was interrupted.");
+            eprintln!("{messaggio}: {dettaglio}");
             ExitCode::FAILURE
         }
     };

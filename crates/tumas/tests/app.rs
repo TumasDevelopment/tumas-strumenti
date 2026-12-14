@@ -45,6 +45,7 @@ exit "${TUMAS_USCITA-0}"
         let mut comando = Command::new(env!("CARGO_BIN_EXE_tumas"));
         comando
             .args(argomenti)
+            .env("TUMAS_LINGUA", "it")
             .env("TUMAS_FLATPAK", self.0.join("flatpak"))
             .env("TUMAS_ARGOMENTI", registro)
             .env_remove("TUMAS_USCITA")
@@ -100,7 +101,7 @@ fn installa_con_e_senza_conferma() {
     verifica_successo(prova.esegui(&["install", ID]), b"");
     prova.verifica_argomenti(&["install", "--system", "flathub", "--", ID]);
 
-    for argomenti in [["install", "--si", ID], ["install", ID, "--si"]] {
+    for argomenti in [["install", "--yes", ID], ["install", ID, "--yes"]] {
         verifica_successo(prova.esegui(&argomenti), b"");
         prova.verifica_argomenti(&[
             "install",
@@ -119,7 +120,7 @@ fn rimuove_con_e_senza_conferma() {
     verifica_successo(prova.esegui(&["remove", ID]), b"");
     prova.verifica_argomenti(&["uninstall", "--system", "--", ID]);
 
-    for argomenti in [["remove", "--si", ID], ["remove", ID, "--si"]] {
+    for argomenti in [["remove", "--yes", ID], ["remove", ID, "--yes"]] {
         verifica_successo(prova.esegui(&argomenti), b"");
         prova.verifica_argomenti(&["uninstall", "--system", "--noninteractive", "--", ID]);
     }
@@ -271,6 +272,13 @@ fn formatta_le_applicazioni_installate() {
     );
     verifica_successo(output, atteso.as_bytes());
     prova.verifica_argomenti(&["list", "--app", COLONNE]);
+    let inglese = prova
+        .comando(&["list"])
+        .env("TUMAS_LINGUA", "en")
+        .env("TUMAS_USCITA_STDOUT", prova.0.join("stdout"))
+        .output()
+        .unwrap();
+    verifica_successo(inglese, atteso.as_bytes());
 
     verifica_successo(prova.esegui(&["list"]), INTESTAZIONE.as_bytes());
 }
@@ -314,13 +322,57 @@ fn segnala_flatpak_non_trovato() {
 fn mostra_solo_l_uso_quando_manca_l_argomento() {
     let prova = Prova::nuova("uso");
     for (argomenti, uso) in [
-        (&["install"][..], "Uso: tumas install ID [--si]\n"),
-        (&["install", "--si"][..], "Uso: tumas install ID [--si]\n"),
-        (&["remove"][..], "Uso: tumas remove ID [--si]\n"),
-        (&["remove", "--si"][..], "Uso: tumas remove ID [--si]\n"),
-        (&["search"][..], "Uso: tumas search TESTO\n"),
+        (&["install"][..], "Uso: tumas install ID [--yes]\n"),
+        (&["install", "--yes"][..], "Uso: tumas install ID [--yes]\n"),
+        (&["remove"][..], "Uso: tumas remove ID [--yes]\n"),
+        (&["remove", "--yes"][..], "Uso: tumas remove ID [--yes]\n"),
+        (&["search"][..], "Uso: tumas search TEXT\n"),
     ] {
         assert_eq!(verifica_errore(prova.esegui(argomenti), 1), uso);
+        prova.verifica_nessuna_chiamata();
+    }
+}
+
+#[test]
+fn segnala_in_inglese_gli_errori_di_flatpak() {
+    let prova = Prova::nuova("errori-inglese");
+    for (argomenti, messaggio) in [
+        (&["install", ID][..], "Installation failed"),
+        (&["remove", ID][..], "Removal failed"),
+        (&["list"][..], "Reading applications failed"),
+        (&["search", "editor"][..], "Search failed"),
+    ] {
+        let output = prova
+            .comando(argomenti)
+            .env("TUMAS_LINGUA", "en")
+            .env("TUMAS_USCITA", "42")
+            .output()
+            .unwrap();
+        assert_eq!(
+            verifica_errore(output, 42),
+            format!("{messaggio}: flatpak exited with code 42.\n")
+        );
+    }
+}
+
+#[test]
+fn segnala_in_inglese_gli_argomenti_non_validi() {
+    let prova = Prova::nuova("argomenti-inglese");
+    for (argomenti, messaggio) in [
+        (
+            ["install", "org.example"],
+            "Invalid Flatpak ID: org.example\n\
+             Use at most 255 bytes and at least three dot-separated parts, with only ASCII letters, \
+             ASCII digits, underscore or hyphen. No part may start with a digit or hyphen.\n",
+        ),
+        (["search", ""], "Invalid search text: it cannot be empty.\n"),
+    ] {
+        let output = prova
+            .comando(&argomenti)
+            .env("TUMAS_LINGUA", "en")
+            .output()
+            .unwrap();
+        assert_eq!(verifica_errore(output, 1), messaggio);
         prova.verifica_nessuna_chiamata();
     }
 }
