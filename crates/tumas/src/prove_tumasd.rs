@@ -125,7 +125,7 @@ fn rifiuta_argomenti_di_avvio_non_validi_prima_di_iscriversi() {
         let errore = esegui_tema_avvio(&mut client, palette, variante).unwrap_err();
         assert_eq!(
             errore.to_string(),
-            format!("{messaggio}\nUso: tumas theme avvio PALETTE {{chiaro,scuro}}")
+            format!("{messaggio}\nUso: tumas theme boot PALETTE {{light,dark}}")
         );
         assert!(client.chiamate.is_empty());
     }

@@ -18,9 +18,10 @@ use crate::{MODELLO_AIUTO, compat};
 #[derive(Subcommand)]
 pub(crate) enum Comando {
     #[command(
+        name = "find",
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
-        override_usage = "tumas migra trova [--json]"
+        override_usage = "tumas migrate find [--json]"
     )]
     /// Elenca i profili utente di Windows
     Trova {
@@ -29,6 +30,7 @@ pub(crate) enum Comando {
         json: bool,
     },
     #[command(
+        name = "copy",
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
         override_usage = USO_COPIA
@@ -36,16 +38,16 @@ pub(crate) enum Comando {
     /// Copia i file del profilo Windows nelle cartelle utente
     Copia {
         /// Cartella del profilo utente di Windows da copiare
-        #[arg(long, value_name = "CARTELLA", help_heading = "Opzioni")]
+        #[arg(long = "from", value_name = "PROFILE", help_heading = "Opzioni")]
         da: Option<PathBuf>,
         /// Copia anche Scrivania, Documenti e Immagini di OneDrive
         #[arg(long, help_heading = "Opzioni")]
         onedrive: bool,
         /// Cartelle da copiare, separate da virgole: scrivania, documenti, immagini, musica, video, scaricati
-        #[arg(long, value_name = "ELENCO", help_heading = "Opzioni")]
+        #[arg(long = "folders", value_name = "LIST", help_heading = "Opzioni")]
         cartelle: Option<String>,
         /// Mostra cosa verrebbe copiato senza scrivere nulla
-        #[arg(long, help_heading = "Opzioni")]
+        #[arg(long = "dry-run", help_heading = "Opzioni")]
         prova: bool,
         /// Stampa il riepilogo in formato JSON
         #[arg(long, help_heading = "Opzioni")]
@@ -384,7 +386,7 @@ fn registra<T>(
 }
 
 const USO_COPIA: &str =
-    "tumas migra copia --da CARTELLA_PROFILO [--onedrive] [--cartelle ELENCO] [--prova] [--json]";
+    "tumas migrate copy --from PROFILE [--onedrive] [--folders LIST] [--dry-run] [--json]";
 const NOMI_CARTELLE: [&str; 6] = [
     "scrivania",
     "documenti",

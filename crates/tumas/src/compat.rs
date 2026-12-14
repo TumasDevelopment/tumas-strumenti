@@ -20,7 +20,7 @@ const HEROIC: &str = "com.heroicgameslauncher.hgl";
 const NTSYNC: &str = "/dev/ntsync";
 const DXVK: &str = "/usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll";
 const GAMEMODE: &str = "/usr/bin/gamemoded";
-const USO_RUN: &str = "tumas compat run FILE [ARGOMENTI...]";
+const USO_RUN: &str = "tumas compat run FILE [ARGUMENTS...]";
 const ERRORE_ARGOMENTI: &str =
     "Gli argomenti aggiuntivi sono ammessi solo per i file .exe eseguiti con Wine.";
 
@@ -53,9 +53,10 @@ pub(crate) enum Comando {
         argomenti: Vec<String>,
     },
     #[command(
+        name = "status",
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
-        override_usage = "tumas compat stato [--json]"
+        override_usage = "tumas compat status [--json]"
     )]
     /// Mostra lo stato del supporto per i programmi Windows
     Stato {
@@ -64,9 +65,10 @@ pub(crate) enum Comando {
         json: bool,
     },
     #[command(
+        name = "list",
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
-        override_usage = "tumas compat lista [TESTO] [--json]"
+        override_usage = "tumas compat list [TEXT] [--json]"
     )]
     /// Elenca i programmi Windows e il loro supporto
     Lista {

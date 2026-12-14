@@ -8,15 +8,16 @@ use crate::{
     tumasd::{ClientDbus, ClientTumasd, esegui_operazione},
 };
 
-const USO_SET: &str = "tumas theme set PALETTE {chiaro,scuro,auto}";
-const USO_AVVIO: &str = "tumas theme avvio PALETTE {chiaro,scuro}";
+const USO_SET: &str = "tumas theme set PALETTE {light,dark,auto}";
+const USO_AVVIO: &str = "tumas theme boot PALETTE {light,dark}";
 
 #[derive(Subcommand)]
 pub(crate) enum Comando {
     #[command(
+        name = "list",
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
-        override_usage = "tumas theme elenco"
+        override_usage = "tumas theme list"
     )]
     /// Elenca le palette disponibili
     Elenco,
@@ -34,6 +35,7 @@ pub(crate) enum Comando {
         variante: Option<String>,
     },
     #[command(
+        name = "boot",
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
         override_usage = USO_AVVIO
