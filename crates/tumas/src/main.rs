@@ -7,6 +7,7 @@ use crate::lingua::testo;
 
 mod aiuto;
 mod app;
+mod codec;
 mod compat;
 mod hardware;
 mod lingua;
@@ -149,6 +150,17 @@ enum Comando {
         #[arg(long, help_heading = "Opzioni")]
         json: bool,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas codec [COMMAND]",
+        subcommand_help_heading = "Comandi"
+    )]
+    /// Gestisce il codec H.264 (OpenH264) del sistema
+    Codec {
+        #[command(subcommand)]
+        comando: Option<codec::Comando>,
+    },
 }
 
 fn leggi_id(id: &str) -> Result<String, &'static str> {
@@ -218,6 +230,7 @@ fn esegui() -> Result<ExitCode> {
         Ok(Some(Comando::Compat { comando })) => return comando.esegui(),
         Ok(Some(Comando::Migra { comando })) => return comando.esegui(),
         Ok(Some(Comando::Hardware { json })) => return hardware::mostra(json),
+        Ok(Some(Comando::Codec { comando })) => return codec::esegui(comando),
         Ok(None) => comando
             .print_help()
             .with_context(|| testo!("Impossibile mostrare l'aiuto", "Cannot show the help")),

@@ -2,7 +2,7 @@
 
 Strumenti di sistema di Tumas OS (Fase 3 del piano, `tumas-docs/PIANO.md`):
 
-- **`tumas`**: il comando da terminale (`version`, `status`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`, `migrate`, `hardware`);
+- **`tumas`**: il comando da terminale (`version`, `status`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`, `migrate`, `hardware`, `codec`);
 - **`tumasd`**: il servizio di sistema su D-Bus, con le autorizzazioni di polkit (dal giro 0.3.2).
 
 Linguaggio: Rust (toolchain di Fedora, 1.100). Le librerie usate sono fissate in `Cargo.lock`;
@@ -529,6 +529,46 @@ PC, nome utente, UUID dei dischi o percorsi della home. Non legge
 per `lspci`, `mokutil` e `systemd-detect-virt`. Queste variabili valgono solo
 nelle build con `debug_assertions` attivo, come quelle di `cargo test`.
 L'immagine le ignora.
+
+### Codec H.264
+
+```text
+tumas codec [status]
+tumas codec enable
+tumas codec disable
+tumas codec license
+```
+
+Senza sottocomando, `tumas codec` si comporta come `status`. Il comando mostra
+se il codec H.264 (OpenH264 di Cisco) è attivo, disattivato o da scaricare, la
+versione del componente se disponibile e la riga di attribuzione richiesta
+dalla licenza di Cisco:
+
+```text
+OpenH264 Video Codec provided by Cisco Systems, Inc.
+```
+
+Se il codec è attivo, il riepilogo indica `tumas codec disable` per
+disattivarlo; se è disattivato, indica `tumas codec enable` per attivarlo. Se è
+da scaricare, si scarica da solo appena c'è la rete, oppure subito con
+`tumas codec enable`.
+
+`enable` e `disable` chiedono l'autorizzazione di amministratore con polkit e
+`pkexec`. Prima di attivare, `enable` stampa la riga di Cisco. Dopo
+l'attivazione riavvia il browser e i programmi video aperti. Se
+l'autorizzazione non viene concessa, il comando lo dice ed esce con un codice
+diverso da 0.
+
+`license` stampa il testo prodotto dal componente di sistema, senza
+modificarlo.
+
+Se il componente manca, il comando lo segnala e invita a eseguire
+`tumas update`.
+
+`TUMAS_OPENH264` e `TUMAS_PKEXEC` possono indicare eseguibili alternativi per
+il componente del codec e per `pkexec`. Valgono solo nelle build con
+`debug_assertions` attivo, come quelle di `cargo test`. Nell'immagine sono
+ignorate.
 
 ## Servizio tumasd
 

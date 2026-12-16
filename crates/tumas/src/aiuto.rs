@@ -62,6 +62,7 @@ pub(crate) fn comando_localizzato() -> Command {
         .mut_subcommand("hardware", |cmd| {
             descrivi_json(cmd, "Show a PC summary for diagnostics", RIEPILOGO_JSON)
         })
+        .mut_subcommand("codec", codec)
 }
 
 fn descrivi(comando: Command, descrizione: &'static str) -> Command {
@@ -147,5 +148,15 @@ fn migrazione(comando: Command) -> Command {
                 arg.help_heading("Options")
                     .help("Show what would be copied without writing anything")
             })
+        })
+}
+
+fn codec(comando: Command) -> Command {
+    descrivi(comando, "Manage the system H.264 (OpenH264) codec")
+        .mut_subcommand("status", |cmd| descrivi(cmd, "Show the H.264 codec status"))
+        .mut_subcommand("enable", |cmd| descrivi(cmd, "Enable the H.264 codec"))
+        .mut_subcommand("disable", |cmd| descrivi(cmd, "Disable the H.264 codec"))
+        .mut_subcommand("license", |cmd| {
+            descrivi(cmd, "Show the H.264 codec license")
         })
 }

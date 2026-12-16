@@ -98,7 +98,7 @@ fn mostra_lo_stesso_aiuto_in_italiano() {
     }
     for comando in [
         "update", "rollback", "theme", "install", "remove", "list", "search", "compat", "migrate",
-        "hardware",
+        "hardware", "codec",
     ] {
         assert!(
             aiuto
@@ -464,6 +464,15 @@ fn mostra_aiuto_inglese_di_ogni_comando() {
             "Show a PC summary for diagnostics",
             &["Print the summary as JSON"],
         ),
+        (
+            "codec [COMMAND]",
+            "Manage the system H.264 (OpenH264) codec",
+            &[],
+        ),
+        ("codec status", "Show the H.264 codec status", &[]),
+        ("codec enable", "Enable the H.264 codec", &[]),
+        ("codec disable", "Disable the H.264 codec", &[]),
+        ("codec license", "Show the H.264 codec license", &[]),
     ];
     for &(uso, descrizione, opzioni) in casi {
         let comandi = uso
@@ -486,7 +495,7 @@ fn mostra_aiuto_inglese_di_ogni_comando() {
         );
         assert_eq!(
             aiuto.contains("Commands:\n"),
-            uso.ends_with("<COMMAND>"),
+            uso.ends_with("<COMMAND>") || uso.ends_with("[COMMAND]"),
             "{aiuto}"
         );
         let (_, elenco) = aiuto.split_once("Options:\n").unwrap();
