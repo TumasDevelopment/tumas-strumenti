@@ -264,12 +264,12 @@ versione di partenza con `tumas version` e controlla lo stato con `tumas status`
    tumas version
    ```
 
-7. Esegui il comando provvisorio e verifica che abbia lo stesso effetto di
+7. Esegui `tumas-palette` e verifica che abbia lo stesso effetto di
    `tumas theme boot tumas-it dark`. Dopo il riavvio controlla il tema di
    avvio e lo sfondo della schermata di accesso.
 
    ```sh
-   sudo tumas-palette avvio tumas-it scuro
+   sudo tumas-palette boot tumas-it dark
    ```
 
 8. Quando non ci sono operazioni in corso, la chiamata seguente deve
