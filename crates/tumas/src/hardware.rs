@@ -7,8 +7,8 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 
 use crate::{
-    compat::{comando_sostituibile, descrivi_uscita, dimensione_leggibile, leggi_ram, percorso},
-    lingua::{Lingua, lingua, testo, testo_statico},
+    compat::{comando_sostituibile, descrivi_uscita, dimensione_leggibile, leggi_ram_in, percorso},
+    lingua::{lingua, testo, testo_statico},
     togli_virgolette,
 };
 
@@ -72,7 +72,7 @@ pub(crate) fn mostra(json: bool) -> Result<ExitCode> {
     .and_then(|testo| stringa_non_vuota(testo.trim()));
     let (processore, processori_logici) = dato(leggi_processore(), &mut errori)
         .map_or((None, None), |(modello, numero)| (modello, Some(numero)));
-    let ram_byte = dato(leggi_ram().map_err(errore_ram_testo), &mut errori);
+    let ram_byte = dato(leggi_ram_in(lingua()), &mut errori);
     let uefi = percorso("/sys/firmware/efi").exists();
     let tpm = percorso("/sys/class/tpm/tpm0").exists();
     let dispositivi = dato(leggi_dispositivi(), &mut errori);
@@ -125,27 +125,6 @@ fn dato<T>(esito: Result<T, String>, errori: &mut Vec<String>) -> Option<T> {
             None
         }
     }
-}
-
-fn errore_ram_testo(errore: String) -> String {
-    if lingua() == Lingua::Italiano {
-        return errore;
-    }
-
-    // Il lettore condiviso espone solo i messaggi italiani a questo modulo.
-    let Some(dettaglio) = errore.strip_prefix("impossibile leggere la RAM: ") else {
-        return errore;
-    };
-    if dettaglio == "voce MemTotal assente" {
-        return "cannot read RAM: MemTotal entry is missing".into();
-    }
-    if let Some(valore) = dettaglio
-        .strip_prefix("valore di MemTotal non valido: «")
-        .and_then(|valore| valore.strip_suffix("»."))
-    {
-        return format!("cannot read RAM: invalid MemTotal value: \"{valore}\".");
-    }
-    format!("cannot read RAM: {dettaglio}")
 }
 
 fn stringa_non_vuota(valore: &str) -> Option<String> {

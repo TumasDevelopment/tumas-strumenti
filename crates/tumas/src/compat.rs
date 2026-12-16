@@ -157,17 +157,13 @@ fn df() -> Command {
     comando_sostituibile("TUMAS_DF", "df")
 }
 
-pub(crate) fn spazio_libero(destinazione: &Path) -> Result<u128> {
-    spazio_libero_in(destinazione, Lingua::Italiano)
-}
-
-fn spazio_libero_in(destinazione: &Path, lingua: Lingua) -> Result<u128> {
+pub(crate) fn spazio_libero_in(destinazione: &Path, lingua: Lingua) -> Result<u128> {
     let percorso = destinazione.display();
     let errore_spazio = |errore: String| match lingua {
         Lingua::Italiano => {
             anyhow!("Impossibile controllare lo spazio libero in «{percorso}»: {errore}")
         }
-        Lingua::Inglese => anyhow!("Cannot check the free space in \"{percorso}\": {errore}"),
+        Lingua::Inglese => anyhow!("Cannot check free space in \"{percorso}\": {errore}"),
     };
     let output = df()
         .args(["--output=avail", "-B1"])
@@ -995,11 +991,7 @@ fn leggi_virtualizzazione() -> Result<bool, String> {
         }))
 }
 
-pub(crate) fn leggi_ram() -> Result<u64, String> {
-    leggi_ram_in(Lingua::Italiano)
-}
-
-fn leggi_ram_in(lingua: Lingua) -> Result<u64, String> {
+pub(crate) fn leggi_ram_in(lingua: Lingua) -> Result<u64, String> {
     let meminfo = fs::read_to_string(percorso("/proc/meminfo")).map_err(|errore| match lingua {
         Lingua::Italiano => format!("impossibile leggere la RAM: {errore}"),
         Lingua::Inglese => format!("cannot read RAM: {errore}"),

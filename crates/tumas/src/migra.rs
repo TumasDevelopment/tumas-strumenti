@@ -689,7 +689,7 @@ fn copia(
             }
         }
         for (_, destinazione, byte) in dispositivi {
-            let disponibile = spazio_libero(destinazione)?;
+            let disponibile = compat::spazio_libero_in(destinazione, lingua())?;
             if disponibile < byte {
                 bail!(testo!(
                     "Spazio insufficiente in «{}»: servono {}, disponibili {}.",
@@ -911,36 +911,6 @@ fn errore_spazio(destinazione: &Path, errore: impl std::fmt::Display) -> anyhow:
         destinazione.display(),
         errore
     ))
-}
-
-fn spazio_libero(destinazione: &Path) -> Result<u128> {
-    // L'helper di compat restituisce errori già formattati in italiano.
-    if lingua() == Lingua::Italiano {
-        return compat::spazio_libero(destinazione);
-    }
-
-    let output = compat::comando_sostituibile("TUMAS_DF", "df")
-        .args(["--output=avail", "-B1"])
-        .arg(destinazione)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|errore| errore_spazio(destinazione, format!("df is not available: {errore}")))?;
-    if !output.status.success() {
-        return Err(errore_spazio(
-            destinazione,
-            compat::descrivi_uscita(output.status, "df"),
-        ));
-    }
-    let testo = String::from_utf8_lossy(&output.stdout);
-    let valore = testo
-        .lines()
-        .map(str::trim)
-        .rfind(|riga| !riga.is_empty())
-        .unwrap_or_default();
-    valore
-        .parse::<u64>()
-        .map(u128::from)
-        .map_err(|_| errore_spazio(destinazione, format!("invalid df response: \"{valore}\".")))
 }
 
 fn percorso_assoluto(percorso: &Path) -> PathBuf {
