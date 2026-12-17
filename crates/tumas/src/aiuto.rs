@@ -120,6 +120,15 @@ fn compat(comando: Command) -> Command {
             RIEPILOGO_JSON,
         )
     })
+    .mut_subcommand("add", |cmd| {
+        descrivi(cmd, "Install the Microsoft components for Windows programs").mut_arg(
+            "accetta_licenza",
+            |arg| {
+                arg.help_heading("Options")
+                    .help("Accept the licenses without asking")
+            },
+        )
+    })
 }
 
 fn migrazione(comando: Command) -> Command {

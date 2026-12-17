@@ -102,6 +102,20 @@ pub(crate) enum Comando {
         #[arg(long, help_heading = "Opzioni")]
         json: bool,
     },
+    #[command(
+        name = "add",
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas compat add [COMPONENT...] [--accept-license]"
+    )]
+    /// Installa i componenti di Microsoft per i programmi Windows
+    Add {
+        #[arg(hide = true, value_name = "COMPONENT")]
+        componenti: Vec<String>,
+        /// Accetta le licenze senza chiedere conferma
+        #[arg(long = "accept-license", help_heading = "Opzioni")]
+        accetta_licenza: bool,
+    },
 }
 
 impl Comando {
@@ -129,6 +143,10 @@ impl Comando {
                 mostra_vm(json)?;
                 Ok(ExitCode::SUCCESS)
             }
+            Self::Add {
+                componenti,
+                accetta_licenza,
+            } => crate::componenti::esegui(&componenti, accetta_licenza),
         }
     }
 }
@@ -141,7 +159,7 @@ pub(crate) fn comando_sostituibile(variabile: &str, nome: &str) -> Command {
     }
 }
 
-fn wine() -> Command {
+pub(crate) fn wine() -> Command {
     comando_sostituibile("TUMAS_WINE", "wine")
 }
 
@@ -197,7 +215,7 @@ pub(crate) fn spazio_libero_in(destinazione: &Path, lingua: Lingua) -> Result<u1
     })
 }
 
-fn installato(id: &str) -> bool {
+pub(crate) fn installato(id: &str) -> bool {
     ["--user", "--system"].into_iter().any(|ambito| {
         flatpak()
             .args(["info", ambito, id])

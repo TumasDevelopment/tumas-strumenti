@@ -161,6 +161,7 @@ tumas compat status [--json]
 tumas compat list [TEXT] [--json]
 tumas compat dualboot [--json]
 tumas compat vm [--json]
+tumas compat add [COMPONENT...] [--accept-license]
 ```
 
 `run` accetta file esistenti con estensione `.exe` o `.msi`, anche in
@@ -197,6 +198,21 @@ contiene solo cinque voci: Adobe Creative Cloud, Microsoft Office recente,
 giochi con anti-cheat a livello di kernel, driver per Windows e alcuni sistemi
 anticopia. La comunità amplia l'elenco. Per proporre una voce, modifica il
 file nel repository e apri una pull request.
+
+`tumas compat add` elenca i componenti disponibili. Con `vcredist` e `dotnet`
+scarica da Microsoft Visual C++ v14 Redistributable e .NET Desktop Runtime 10
+nelle versioni x64 e x86. Mostra le licenze Microsoft e chiede conferma prima
+di scaricare. Con `--accept-license` basta il riepilogo. Controlla tutte le
+impronte prima di installare come utente normale nel prefisso di Wine di
+sistema (`WINEPREFIX` se impostata e non vuota, altrimenti `~/.wine`). Il
+codice 102 indica che c'è già una versione più recente e l'installazione
+prosegue. Il comando imposta Wine per preferire le librerie di Microsoft e
+fa usare a .NET le funzioni di Windows. Se manca una sostituzione per Arial,
+imposta Liberation Sans. Chiudi e riapri i programmi Windows già aperti.
+Non serve riavviare il PC.
+Tumas OS non distribuisce questi componenti. Per altri componenti, come
+DirectX 9 o i font, puoi usare `winetricks`, che scarica anche da siti di terze
+parti.
 
 `dualboot` è un controllo in sola lettura. Non richiede privilegi, non monta
 partizioni, non usa la rete e non modifica il sistema. Esegue

@@ -201,6 +201,11 @@ fn mostra_aiuto_dei_comandi_compat() {
             "Uso: tumas compat vm [--json]",
             "Mostra i controlli per Windows in macchina virtuale",
         ),
+        (
+            &["compat", "add", "-h"][..],
+            "Uso: tumas compat add [COMPONENT...] [--accept-license]",
+            "Installa i componenti di Microsoft per i programmi Windows",
+        ),
     ] {
         let output = tumas().args(argomenti).output().unwrap();
         assert!(output.status.success(), "{argomenti:?}: {output:?}");
@@ -210,7 +215,7 @@ fn mostra_aiuto_dei_comandi_compat() {
         assert!(aiuto.contains(descrizione), "{aiuto}");
         if argomenti == ["compat", "-h"] {
             let (_, comandi) = aiuto.split_once("Comandi:\n").unwrap();
-            for comando in ["run", "status", "list", "dualboot", "vm"] {
+            for comando in ["run", "status", "list", "dualboot", "vm", "add"] {
                 assert!(
                     comandi
                         .lines()
@@ -237,6 +242,13 @@ fn mostra_aiuto_dei_comandi_compat() {
             assert!(opzioni.lines().any(|riga| {
                 riga.trim_start().starts_with("--json")
                     && riga.contains("Stampa il riepilogo in formato JSON")
+            }));
+        }
+        if argomenti == ["compat", "add", "-h"] {
+            let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
+            assert!(opzioni.lines().any(|riga| {
+                riga.trim_start().starts_with("--accept-license")
+                    && riga.contains("Accetta le licenze senza chiedere conferma")
             }));
         }
     }
@@ -480,6 +492,11 @@ fn mostra_aiuto_inglese_di_ogni_comando() {
             &["Print the summary as JSON"],
         ),
         (
+            "compat add [COMPONENT...] [--accept-license]",
+            "Install the Microsoft components for Windows programs",
+            &["Accept the licenses without asking"],
+        ),
+        (
             "migrate <COMMAND>",
             "Copy files from Windows to Tumas OS",
             &[],
@@ -561,6 +578,18 @@ fn mostra_aiuto_inglese_di_ogni_comando() {
             "{aiuto}"
         );
         let (_, elenco) = aiuto.split_once("Options:\n").unwrap();
+        if uso == "compat <COMMAND>" {
+            assert!(aiuto.lines().any(|riga| {
+                riga.split_whitespace().next() == Some("add")
+                    && riga.contains("Install the Microsoft components for Windows programs")
+            }));
+        }
+        if uso.starts_with("compat add ") {
+            assert!(elenco.lines().any(|riga| {
+                riga.trim_start().starts_with("--accept-license")
+                    && riga.ends_with("Accept the licenses without asking")
+            }));
+        }
         for descrizione in ["Print this help", "Print tumas version"]
             .into_iter()
             .chain(opzioni.iter().copied())

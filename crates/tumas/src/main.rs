@@ -9,6 +9,7 @@ mod aiuto;
 mod app;
 mod codec;
 mod compat;
+mod componenti;
 mod hardware;
 mod librerie;
 mod lingua;

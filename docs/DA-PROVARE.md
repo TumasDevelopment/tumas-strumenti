@@ -637,6 +637,44 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    Il comando opera in sola lettura. Non monta partizioni e non modifica il
    sistema.
 
+10. Nella VM Tumas OS con Wine 11, esegui `tumas compat add`. Verifica che
+    mostri `vcredist` e `dotnet`, le licenze e la nota sui dati d'uso di .NET.
+    Ripetilo con la rete disconnessa e controlla che l'elenco sia identico.
+11. Da un terminale, esegui `tumas compat add vcredist dotnet` come utente
+    normale. Controlla i file, le licenze e la destinazione nel riepilogo.
+    Premi Invio per rifiutare. Verifica che compaia `Installazione annullata.`
+    con codice 1 e che non partano scaricamenti.
+12. Con la rete attiva, ripeti il comando e rispondi `s`. Verifica che
+    installi prima Visual C++ e poi .NET, entrambi prima x64 e poi x86.
+    Controlla le quattro righe `Scaricamento di …` e una riga di
+    configurazione di Wine dopo i due installatori di ciascun componente.
+    Con `WINEDEBUG` non definita, verifica che non compaiano le righe
+    `fixme:` o `err:` di Wine. Ripeti con `WINEDEBUG=fixme-all` per verificare
+    che i messaggi di Wine siano ancora visibili.
+
+    In un prefisso nuovo, prova ad avviare con Wine PHP per Windows 8.6 x64
+    e x86 oppure PHP 8.5 x64. Verifica che fallisca prima dell'installazione
+    delle librerie di Microsoft e che parta nello stesso prefisso dopo
+    `tumas compat add vcredist --accept-license`. Prova anche ILSpy 10.1,
+    un programma WPF per .NET 10. Prima della configurazione si chiude con
+    l'errore di ICU. Dopo `tumas compat add dotnet --accept-license` si apre
+    nello stesso prefisso. Avvia i programmi senza variabili d'ambiente
+    aggiuntive per .NET o per il caricamento delle librerie.
+
+    Verifica con `wine reg query` i valori in `HKCU\Software\Wine\DllOverrides`,
+    `HKCU\Environment` e `HKCU\Software\Wine\Fonts\Replacements`. Chiudi e
+    riapri i programmi Windows che erano già aperti e verifica che funzionino
+    senza riavviare il PC. Ripeti `tumas compat add vcredist dotnet --accept-license`
+    nello stesso prefisso e verifica che riesca anche quando l'installatore
+    segnala con il codice 102 che è presente una versione più recente.
+13. Esegui `tumas compat add vcredist </dev/null` e verifica che chieda di
+    usare `--accept-license` senza scaricare. Ripeti con
+    `tumas compat add vcredist --accept-license </dev/null` e verifica che
+    mostri il riepilogo e installi senza chiedere conferma.
+14. Nella VM, esegui `sudo tumas compat add vcredist --accept-license`.
+    Verifica che si fermi prima di usare Wine o scaricare file e chieda di
+    eseguire il comando come utente normale.
+
 ## Windows in macchina virtuale
 
 Esegui le prove in una VM Tumas OS con `tumas` nel `PATH`, come utente
