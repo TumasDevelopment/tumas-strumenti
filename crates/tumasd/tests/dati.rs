@@ -127,12 +127,13 @@ fn azioni_polkit() {
         interno(configurazione, "<vendor_url>", "</vendor_url>"),
         "https://tumas.net"
     );
-    assert_eq!(configurazione.matches("<action ").count(), 3);
+    assert_eq!(configurazione.matches("<action ").count(), 4);
 
     for (id, testo_descrizione) in [
         ("net.tumas.tumasd.aggiorna", "Aggiornare"),
         ("net.tumas.tumasd.torna-indietro", "Tornare"),
         ("net.tumas.tumasd.tema-avvio", "Modificare"),
+        ("net.tumas.tumasd.librerie", "Gestire"),
     ] {
         let azione = interno(
             configurazione,

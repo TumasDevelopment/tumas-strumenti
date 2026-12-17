@@ -85,6 +85,24 @@ impl Interfaccia {
             .await
     }
 
+    #[zbus(name = "InstallaLibrerie")]
+    async fn installa_librerie(
+        &self,
+        gruppi: Vec<String>,
+        #[zbus(header)] header: Header<'_>,
+    ) -> Result<u64, Errore> {
+        self.0.installa_librerie(mittente(&header), &gruppi).await
+    }
+
+    #[zbus(name = "RimuoviLibrerie")]
+    async fn rimuovi_librerie(
+        &self,
+        gruppi: Vec<String>,
+        #[zbus(header)] header: Header<'_>,
+    ) -> Result<u64, Errore> {
+        self.0.rimuovi_librerie(mittente(&header), &gruppi).await
+    }
+
     #[zbus(name = "OperazioneInCorso")]
     fn operazione_in_corso(&self) -> &str {
         self.0.operazione_in_corso()

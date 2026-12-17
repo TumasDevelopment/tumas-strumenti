@@ -525,3 +525,146 @@ fn sorgenti_di_produzione_senza_shell_o_ambiente() {
         assert!(sorgenti.contains(percorso), "{percorso}");
     }
 }
+
+#[test]
+fn comandi_librerie_usano_i_pacchetti_in_ordine_senza_doppioni() {
+    let (servizio, finti, rx) = prepara();
+    let compat = [
+        "fuse-libs",
+        "libxcrypt-compat",
+        "ncurses-compat-libs",
+        "libnsl",
+    ];
+    let windows = ["winetricks", "cabextract"];
+    let pacchetti = [compat.as_slice(), windows.as_slice()].concat();
+    for (installa, gruppi, attesi) in [
+        (true, &["compat"][..], compat.as_slice()),
+        (
+            false,
+            &["python"][..],
+            &["python3-pip", "pipx", "python3-tkinter"],
+        ),
+        (
+            true,
+            &["windows", "compat", "windows"][..],
+            pacchetti.as_slice(),
+        ),
+        (
+            false,
+            &["windows", "compat", "windows"][..],
+            pacchetti.as_slice(),
+        ),
+    ] {
+        let gruppi: Vec<_> = gruppi.iter().map(|nome| (*nome).into()).collect();
+        let (sblocca, blocco) = mpsc::channel();
+        finti.0.lock().unwrap().blocco = Some(blocco);
+        let (id, nome, mut argomenti) = if installa {
+            (
+                chiama(servizio.installa_librerie(MITTENTE, &gruppi)).unwrap(),
+                "installazione delle librerie",
+                vec!["install", "--idempotent", "--allow-inactive", "-y"],
+            )
+        } else {
+            (
+                chiama(servizio.rimuovi_librerie(MITTENTE, &gruppi)).unwrap(),
+                "rimozione delle librerie",
+                vec!["uninstall", "--idempotent", "-y"],
+            )
+        };
+        assert_eq!(servizio.operazione_in_corso(), nome);
+        let concorrente = chiama(servizio.aggiorna(MITTENTE));
+        assert!(matches!(concorrente, Err(Errore::OperazioneInCorso(msg))
+            if msg == format!("Operazione già in corso: {nome}.")));
+        sblocca.send(()).unwrap();
+        successo(&servizio, &rx, id, nome);
+        argomenti.extend_from_slice(attesi);
+        assert_eq!(
+            finti.eventi(),
+            [
+                autorizzazione("librerie"),
+                comando(Programma::RpmOstree, &argomenti)
+            ]
+        );
+    }
+}
+
+#[test]
+fn rifiuta_gruppi_non_validi_prima_di_polkit() {
+    let (servizio, finti, rx) = prepara();
+    for nomi in [
+        &[][..],
+        &["foo"],
+        &["--opzione"],
+        &["/percorso"],
+        &["http://esempio.invalid"],
+        &["gtk2 "],
+        &["winetricks"],
+        &["java", "foo"],
+        &["compat"; 9],
+    ] {
+        let gruppi: Vec<_> = nomi.iter().map(|nome| (*nome).into()).collect();
+        for esito in [
+            chiama(servizio.installa_librerie(MITTENTE, &gruppi)),
+            chiama(servizio.rimuovi_librerie(MITTENTE, &gruppi)),
+        ] {
+            assert!(
+                matches!(esito, Err(Errore::ArgomentiNonValidi(msg))
+                if msg == "Gruppi di librerie non validi."),
+                "{nomi:?}"
+            );
+        }
+        assert!(finti.eventi().is_empty());
+        assert!(rx.try_recv().is_err());
+    }
+}
+
+#[test]
+fn segnala_il_fallimento_dei_comandi_librerie() {
+    let (servizio, finti, rx) = prepara();
+    finti.0.lock().unwrap().comando_fallisce = true;
+    let gruppi = ["gtk2".into()];
+    for installa in [true, false] {
+        let (esito, nome, errore) = if installa {
+            (
+                chiama(servizio.installa_librerie(MITTENTE, &gruppi)),
+                "installazione delle librerie",
+                "Installazione delle librerie non riuscita.",
+            )
+        } else {
+            (
+                chiama(servizio.rimuovi_librerie(MITTENTE, &gruppi)),
+                "rimozione delle librerie",
+                "Rimozione delle librerie non riuscita.",
+            )
+        };
+        let id = esito.unwrap();
+        assert_eq!(
+            rx.recv_timeout(ATTESA).unwrap(),
+            (
+                id,
+                nome.into(),
+                false,
+                format!("{errore} Dettagli nel registro di sistema: journalctl -u tumasd.")
+            )
+        );
+    }
+}
+
+#[test]
+fn senza_autorizzazione_non_esegue_comandi_librerie() {
+    let (servizio, finti, rx) = prepara();
+    finti.0.lock().unwrap().esiti_auth = [Ok(false), Ok(false)].into();
+    let gruppi = ["gtk2".into()];
+    for installa in [true, false] {
+        let esito = if installa {
+            chiama(servizio.installa_librerie(MITTENTE, &gruppi))
+        } else {
+            chiama(servizio.rimuovi_librerie(MITTENTE, &gruppi))
+        };
+        assert!(
+            matches!(esito, Err(Errore::NonAutorizzato(msg)) if msg == "Autorizzazione negata.")
+        );
+        assert_eq!(finti.eventi(), [autorizzazione("librerie")]);
+        assert!(rx.try_recv().is_err());
+    }
+}

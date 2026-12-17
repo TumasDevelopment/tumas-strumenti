@@ -2,7 +2,7 @@
 
 Strumenti di sistema di Tumas OS (Fase 3 del piano, `tumas-docs/PIANO.md`):
 
-- **`tumas`**: il comando da terminale (`version`, `status`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`, `migrate`, `hardware`, `codec`, `report`);
+- **`tumas`**: il comando da terminale (`version`, `status`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`, `migrate`, `hardware`, `codec`, `libs`, `report`);
 - **`tumasd`**: il servizio di sistema su D-Bus, con le autorizzazioni di polkit (dal giro 0.3.2).
 
 Linguaggio: Rust (toolchain di Fedora, 1.100). Le librerie usate sono fissate in `Cargo.lock`;
@@ -574,6 +574,34 @@ il componente del codec e per `pkexec`. Valgono solo nelle build con
 `debug_assertions` attivo, come quelle di `cargo test`. Nell'immagine sono
 ignorate.
 
+### Librerie su richiesta
+
+```sh
+tumas libs [list]
+tumas libs install compat java
+tumas libs remove java
+```
+
+`tumas libs` e `tumas libs list` mostrano i gruppi disponibili e il loro
+stato. Con `install` e `remove` puoi indicare uno o più nomi della tabella.
+In `tumas libs install gtk2`, `gtk2` è il nome del gruppo. Il comando
+accetta solo i gruppi elencati qui.
+
+Per l'installazione serve una connessione a Internet. I pacchetti vengono
+dai repository di Fedora. Installazione e rimozione richiedono
+l'autorizzazione di un amministratore e diventano effettive dopo il riavvio.
+
+| Gruppo | A cosa serve | Su disco |
+| --- | --- | --- |
+| `compat` | AppImage e programmi Linux meno recenti | |
+| `python` | Strumenti per installare programmi Python | |
+| `java` | Java 25 | circa 240 MB |
+| `dotnet` | .NET 10 per programmi Linux | circa 80 MB |
+| `opencl` | Calcolo sulla scheda grafica con OpenCL | circa 220 MB |
+| `gtk2` | Programmi GTK 2 | |
+| `qt5` | Programmi Qt 5 | |
+| `windows` | Componenti aggiuntivi per programmi Windows | |
+
 ### Report per l'assistenza
 
 `tumas report [--output FILE]` scrive un rapporto locale in
@@ -601,7 +629,8 @@ Il binario `/usr/libexec/tumasd` gira come root. Systemd lo avvia su richiesta
 tramite l'attivazione D-Bus. Sul bus di sistema il nome e l'interfaccia sono
 `net.tumas.Tumasd1` e l'oggetto è `/net/tumas/Tumasd1`.
 
-I metodi `Aggiorna`, `TornaIndietro` e `ImpostaTemaAvvio` richiedono
+I metodi `Aggiorna`, `TornaIndietro`, `ImpostaTemaAvvio`, `InstallaLibrerie`
+e `RimuoviLibrerie` richiedono
 un'operazione. Il servizio ne gestisce una alla volta e comunica l'esito con
 il segnale `OperazioneFinita(id, operazione, riuscita, messaggio)`. Il metodo
 `OperazioneInCorso` restituisce il nome dell'operazione corrente o una stringa
@@ -621,11 +650,13 @@ Polkit verifica l'azione associata a ciascun metodo che richiede un'operazione.
 | `Aggiorna` | `net.tumas.tumasd.aggiorna` |
 | `TornaIndietro` | `net.tumas.tumasd.torna-indietro` |
 | `ImpostaTemaAvvio` | `net.tumas.tumasd.tema-avvio` |
+| `InstallaLibrerie` | `net.tumas.tumasd.librerie` |
+| `RimuoviLibrerie` | `net.tumas.tumasd.librerie` |
 
-Le tre azioni usano `auth_admin_keep` nella sessione attiva. L'autorizzazione
+Le quattro azioni usano `auth_admin_keep` nella sessione attiva. L'autorizzazione
 temporanea vale per il processo che la richiede. Poiché `tumas` è un comando
 breve, polkit può chiedere di nuovo la password a ogni invocazione. Negli altri
-casi le tre azioni usano `auth_admin`.
+casi le quattro azioni usano `auth_admin`.
 
 L'immagine installa questi file per il servizio.
 

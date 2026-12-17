@@ -898,6 +898,30 @@ reale con Tumas OS. In entrambi gli ambienti `tumas` deve essere nel `PATH`.
 
 Il comando non richiede privilegi e non modifica il sistema.
 
+## Librerie su richiesta
+
+Usa una macchina virtuale Tumas OS con accesso a Internet e con `tumasd` e la
+politica polkit aggiornati. Esegui i comandi da una sessione normale.
+
+1. Esegui `tumas libs` e controlla che mostri gli stessi gruppi di
+   `tumas libs list`.
+2. Esegui `tumas libs install compat java` e autorizza l'operazione. Controlla
+   l'elenco dei pacchetti, il messaggio sullo scaricamento e lo stato
+   «pronto, serve un riavvio» per entrambi i gruppi.
+3. Riavvia e verifica che entrambi i gruppi risultino «installato». Avvia
+   una AppImage di prova e controlla con `java -version` che Java 25 risponda.
+4. Con i gruppi installati e un aggiornamento disponibile, esegui
+   `tumas update`, riavvia e verifica che i gruppi funzionino ancora. Questa
+   prova dipende da T-066. Se la VM usa una versione precedente, annota
+   l'esito indicando la versione in uso.
+5. Esegui `tumas libs remove compat java` e autorizza l'operazione. Verifica
+   lo stato «tolto al prossimo riavvio», riavvia e controlla che entrambi
+   risultino «non installato».
+6. Prova `tumas libs install winetricks`. Il comando deve elencare i nomi
+   validi e uscire con un errore, senza aprire la finestra di autorizzazione.
+7. Esegui `tumas libs install compat` e annulla l'autorizzazione. Controlla
+   che l'operazione venga negata e che lo stato di `compat` resti invariato.
+
 ## Report per l'assistenza
 
 1. In una VM Tumas OS, esegui `TUMAS_LINGUA=it tumas report` come utente normale.

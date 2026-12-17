@@ -6,12 +6,28 @@ use serde::{Deserialize, Serialize};
 use crate::lingua::{testo, testo_statico};
 
 #[derive(Deserialize)]
-struct StatoRpmOstree {
+pub(crate) struct StatoRpmOstree {
     deployments: Vec<Deployment>,
 }
 
+impl StatoRpmOstree {
+    pub(crate) fn avviata(&self) -> Result<&Deployment> {
+        self.deployments
+            .iter()
+            .find(|deployment| deployment.booted)
+            .context(testo_statico!(
+                "rpm-ostree non riporta l'immagine avviata.",
+                "rpm-ostree does not report the booted image."
+            ))
+    }
+
+    pub(crate) fn prossima(&self) -> Option<&Deployment> {
+        self.deployments.first()
+    }
+}
+
 #[derive(Deserialize)]
-struct Deployment {
+pub(crate) struct Deployment {
     booted: bool,
     #[serde(default)]
     staged: bool,
@@ -23,9 +39,15 @@ struct Deployment {
     #[serde(rename = "container-image-reference")]
     immagine: Option<String>,
     osname: String,
+    #[serde(rename = "requested-packages", default)]
+    richiesti: Option<Vec<String>>,
 }
 
 impl Deployment {
+    pub(crate) fn richiesti(&self) -> &[String] {
+        self.richiesti.as_deref().unwrap_or_default()
+    }
+
     fn digest_breve(&self) -> String {
         let digest = self
             .digest_immagine
@@ -57,7 +79,7 @@ struct Aggiornamento<'a> {
     digest: String,
 }
 
-pub(super) fn mostra(json: bool) -> Result<()> {
+pub(crate) fn leggi() -> Result<StatoRpmOstree> {
     let comando = env::var_os("TUMAS_RPM_OSTREE").unwrap_or_else(|| "rpm-ostree".into());
     let output = Command::new(comando)
         .args(["status", "--json"])
@@ -78,35 +100,35 @@ pub(super) fn mostra(json: bool) -> Result<()> {
         ));
     }
 
-    let StatoRpmOstree { deployments } =
-        serde_json::from_slice(&output.stdout).map_err(|errore| {
-            anyhow::anyhow!(testo!(
-                "output di rpm-ostree non valido: {errore}",
-                "invalid rpm-ostree output: {errore}",
-                errore = errore
-            ))
-        })?;
-    let avviata = deployments
-        .iter()
-        .find(|deployment| deployment.booted)
-        .context(testo_statico!(
-            "rpm-ostree non riporta l'immagine avviata.",
-            "rpm-ostree does not report the booted image."
-        ))?;
+    serde_json::from_slice(&output.stdout).map_err(|errore| {
+        anyhow::anyhow!(testo!(
+            "output di rpm-ostree non valido: {errore}",
+            "invalid rpm-ostree output: {errore}",
+            errore = errore
+        ))
+    })
+}
+
+pub(super) fn mostra(json: bool) -> Result<()> {
+    let stato = leggi()?;
+    let avviata = stato.avviata()?;
+    let aggiornamento = stato
+        .prossima()
+        .into_iter()
+        .chain(stato.deployments.iter().skip(1))
+        .find(|deployment| deployment.staged);
     let riepilogo = Riepilogo {
         avviata: ImmagineAvviata {
             immagine: avviata.immagine.as_deref().unwrap_or(&avviata.osname),
             versione: avviata.version.as_deref().unwrap_or("sconosciuta"),
             digest: avviata.digest_breve(),
         },
-        aggiornamento: deployments
-            .iter()
-            .find(|deployment| deployment.staged)
-            .map(|deployment| Aggiornamento {
-                versione: deployment.version.as_deref().unwrap_or("sconosciuta"),
-                digest: deployment.digest_breve(),
-            }),
-        rollback: deployments
+        aggiornamento: aggiornamento.map(|deployment| Aggiornamento {
+            versione: deployment.version.as_deref().unwrap_or("sconosciuta"),
+            digest: deployment.digest_breve(),
+        }),
+        rollback: stato
+            .deployments
             .iter()
             .any(|deployment| !deployment.booted && !deployment.staged),
     };

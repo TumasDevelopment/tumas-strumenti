@@ -98,12 +98,53 @@ fn mostra_lo_stesso_aiuto_in_italiano() {
     }
     for comando in [
         "update", "rollback", "theme", "install", "remove", "list", "search", "compat", "migrate",
-        "hardware", "codec", "report",
+        "hardware", "codec", "libs", "report",
     ] {
         assert!(
             aiuto
                 .lines()
                 .any(|riga| riga.split_whitespace().next() == Some(comando))
+        );
+    }
+}
+
+#[test]
+fn mostra_aiuto_di_libs_in_italiano() {
+    for (uso, descrizione) in [
+        (
+            "libs [COMMAND]",
+            "Gestisce le librerie aggiuntive di Tumas OS",
+        ),
+        ("libs list", "Elenca i gruppi di librerie disponibili"),
+        (
+            "libs install GROUP...",
+            "Installa uno o più gruppi di librerie",
+        ),
+        (
+            "libs remove GROUP...",
+            "Rimuove uno o più gruppi di librerie",
+        ),
+    ] {
+        let comandi = uso
+            .split_whitespace()
+            .take_while(|parola| parola.bytes().all(|byte| byte.is_ascii_lowercase()));
+        let output = tumas().args(comandi).arg("--help").output().unwrap();
+        assert!(
+            output.status.success() && output.stderr.is_empty(),
+            "{output:?}"
+        );
+        let aiuto = String::from_utf8(output.stdout).unwrap();
+        assert!(aiuto.starts_with(descrizione), "{aiuto}");
+        assert!(
+            aiuto
+                .lines()
+                .any(|riga| riga == format!("Uso: tumas {uso}")),
+            "{aiuto}"
+        );
+        assert_eq!(
+            aiuto.contains("Comandi:\n"),
+            uso.ends_with("[COMMAND]"),
+            "{aiuto}"
         );
     }
 }
@@ -473,6 +514,22 @@ fn mostra_aiuto_inglese_di_ogni_comando() {
         ("codec enable", "Enable the H.264 codec", &[]),
         ("codec disable", "Disable the H.264 codec", &[]),
         ("codec license", "Show the H.264 codec license", &[]),
+        (
+            "libs [COMMAND]",
+            "Manage the additional libraries of Tumas OS",
+            &[],
+        ),
+        ("libs list", "List the available library groups", &[]),
+        (
+            "libs install GROUP...",
+            "Install one or more library groups",
+            &[],
+        ),
+        (
+            "libs remove GROUP...",
+            "Remove one or more library groups",
+            &[],
+        ),
         (
             "report [--output FILE]",
             "Create a text file with technical data for support",

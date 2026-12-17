@@ -1,5 +1,6 @@
 use super::*;
 use crate::{
+    librerie::{esegui_installa_librerie, esegui_rimuovi_librerie},
     lingua::{Lingua, forza_lingua},
     theme::esegui_tema_avvio,
 };
@@ -56,6 +57,14 @@ impl ClientTumasd for ClientFinto {
 
     fn imposta_tema_avvio(&mut self, palette: &str, variante: &str) -> Result<u64> {
         self.registra_metodo(format!("imposta_tema_avvio:{palette}:{variante}"))
+    }
+
+    fn installa_librerie(&mut self, gruppi: &[&str]) -> Result<u64> {
+        self.registra_metodo(format!("installa_librerie:{}", gruppi.join(":")))
+    }
+
+    fn rimuovi_librerie(&mut self, gruppi: &[&str]) -> Result<u64> {
+        self.registra_metodo(format!("rimuovi_librerie:{}", gruppi.join(":")))
     }
 
     fn attendi_operazione_finita(&mut self, id: u64, operazione: &str) -> Result<EsitoOperazione> {
@@ -325,4 +334,128 @@ fn concede_almeno_dieci_minuti() {
     assert!(durata >= Duration::from_secs(600));
     let durata_attesa_segnale = TEMPO_ATTESA_SEGNALE;
     assert!(durata_attesa_segnale >= Duration::from_secs(3000));
+}
+
+#[test]
+fn installa_e_rimuove_le_librerie_attendendo_il_segnale() {
+    for (lingua, installate, rimosse) in [
+        (
+            Lingua::Italiano,
+            "Librerie pronte. Saranno disponibili dal prossimo riavvio.",
+            "Librerie tolte. La modifica sarà attiva dal prossimo riavvio.",
+        ),
+        (
+            Lingua::Inglese,
+            "Libraries ready. They will be available after the next reboot.",
+            "Libraries removed. The change will take effect after the next reboot.",
+        ),
+    ] {
+        let _lingua = LinguaDiProva::imposta(lingua);
+        let mut client = ClientFinto::default();
+        let gruppi = ["windows", "compat", "windows"].map(String::from);
+        assert_eq!(
+            esegui_installa_librerie(&mut client, &gruppi).unwrap(),
+            installate
+        );
+        assert_eq!(
+            esegui_rimuovi_librerie(&mut client, &gruppi).unwrap(),
+            rimosse
+        );
+        assert_eq!(
+            client.chiamate,
+            [
+                "iscrivi",
+                "installa_librerie:compat:windows",
+                "attendi:1:installazione delle librerie",
+                "iscrivi",
+                "rimuovi_librerie:compat:windows",
+                "attendi:2:rimozione delle librerie",
+            ]
+        );
+    }
+}
+
+#[test]
+fn consiglia_un_aggiornamento_solo_dopo_un_segnale_di_installazione_fallita() {
+    for (lingua, consiglio) in [
+        (
+            Lingua::Italiano,
+            "Se il problema continua, esegui «tumas update», riavvia il PC e riprova.",
+        ),
+        (
+            Lingua::Inglese,
+            r#"If the problem continues, run "tumas update", reboot the PC and try again."#,
+        ),
+    ] {
+        let _lingua = LinguaDiProva::imposta(lingua);
+        let gruppi = ["java".into()];
+        let messaggio = "Dettagli nel registro di sistema: journalctl -u tumasd.";
+        let mut client = ClientFinto {
+            esito: Some(Ok(esito(
+                1,
+                "installazione delle librerie",
+                false,
+                messaggio,
+            ))),
+            ..Default::default()
+        };
+        assert_eq!(
+            esegui_installa_librerie(&mut client, &gruppi)
+                .unwrap_err()
+                .to_string(),
+            format!("{messaggio}\n{consiglio}")
+        );
+        client.esito = Some(Ok(esito(2, "rimozione delle librerie", false, messaggio)));
+        assert_eq!(
+            esegui_rimuovi_librerie(&mut client, &gruppi)
+                .unwrap_err()
+                .to_string(),
+            messaggio
+        );
+    }
+}
+
+#[test]
+fn gli_errori_del_metodo_non_aggiungono_il_consiglio() {
+    let _lingua = LinguaDiProva::imposta(Lingua::Italiano);
+    let chiamata = Message::method_call(OGGETTO, "InstallaLibrerie")
+        .unwrap()
+        .build(&(vec!["java"],))
+        .unwrap();
+    for (nome, atteso) in [
+        (
+            "net.tumas.Tumasd1.Error.NonAutorizzato",
+            "Autorizzazione negata: dettaglio",
+        ),
+        (
+            "net.tumas.Tumasd1.Error.OperazioneInCorso",
+            "Operazione già in corso: dettaglio",
+        ),
+    ] {
+        let risposta = Message::error(&chiamata.header(), nome)
+            .unwrap()
+            .build(&"dettaglio")
+            .unwrap();
+        let mut client = ClientFinto {
+            errore_metodo: Some(risposta.into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            esegui_installa_librerie(&mut client, &["java".into()])
+                .unwrap_err()
+                .to_string(),
+            atteso
+        );
+        assert_eq!(client.chiamate, ["iscrivi", "installa_librerie:java"]);
+    }
+}
+
+#[test]
+fn la_validazione_dei_gruppi_precede_l_iscrizione() {
+    let mut client = ClientFinto::default();
+    for gruppi in [vec![], vec!["java".into(), "winetricks".into()]] {
+        assert!(esegui_installa_librerie(&mut client, &gruppi).is_err());
+        assert!(esegui_rimuovi_librerie(&mut client, &gruppi).is_err());
+    }
+    assert!(client.chiamate.is_empty());
 }

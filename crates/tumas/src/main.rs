@@ -10,6 +10,7 @@ mod app;
 mod codec;
 mod compat;
 mod hardware;
+mod librerie;
 mod lingua;
 mod migra;
 mod oscura;
@@ -164,6 +165,18 @@ enum Comando {
         comando: Option<codec::Comando>,
     },
     #[command(
+        name = "libs",
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas libs [COMMAND]",
+        subcommand_help_heading = "Comandi"
+    )]
+    /// Gestisce le librerie aggiuntive di Tumas OS
+    Librerie {
+        #[command(subcommand)]
+        comando: Option<librerie::Comando>,
+    },
+    #[command(
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
         override_usage = "tumas report [--output FILE]"
@@ -244,6 +257,7 @@ fn esegui() -> Result<ExitCode> {
         Ok(Some(Comando::Migra { comando })) => return comando.esegui(),
         Ok(Some(Comando::Hardware { json })) => return hardware::mostra(json),
         Ok(Some(Comando::Codec { comando })) => return codec::esegui(comando),
+        Ok(Some(Comando::Librerie { comando })) => return librerie::esegui(comando),
         Ok(Some(Comando::Report { output })) => return report::esegui(output.as_deref()),
         Ok(None) => comando
             .print_help()

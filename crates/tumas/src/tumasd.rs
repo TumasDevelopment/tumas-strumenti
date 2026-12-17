@@ -62,6 +62,8 @@ pub(crate) trait ClientTumasd {
     fn aggiorna(&mut self) -> Result<u64>;
     fn torna_indietro(&mut self) -> Result<u64>;
     fn imposta_tema_avvio(&mut self, palette: &str, variante: &str) -> Result<u64>;
+    fn installa_librerie(&mut self, gruppi: &[&str]) -> Result<u64>;
+    fn rimuovi_librerie(&mut self, gruppi: &[&str]) -> Result<u64>;
     fn attendi_operazione_finita(&mut self, id: u64, operazione: &str) -> Result<EsitoOperazione>;
 }
 
@@ -95,10 +97,23 @@ pub(crate) fn esegui_operazione<C: ClientTumasd>(
     chiama: impl FnOnce(&mut C) -> Result<u64>,
     successo: &'static str,
 ) -> Result<&'static str> {
+    esegui_operazione_con_consiglio(client, operazione, chiama, successo, None)
+}
+
+pub(crate) fn esegui_operazione_con_consiglio<C: ClientTumasd>(
+    client: &mut C,
+    operazione: &str,
+    chiama: impl FnOnce(&mut C) -> Result<u64>,
+    successo: &'static str,
+    consiglio: Option<&str>,
+) -> Result<&'static str> {
     client.iscrivi_operazione_finita()?;
     let id = chiama(client)?;
     let esito = client.attendi_operazione_finita(id, operazione)?;
     if !esito.riuscita {
+        if let Some(consiglio) = consiglio {
+            bail!("{}\n{consiglio}", esito.messaggio);
+        }
         bail!("{}", esito.messaggio);
     }
     Ok(successo)
@@ -142,6 +157,14 @@ impl ClientTumasd for ClientDbus {
 
     fn imposta_tema_avvio(&mut self, palette: &str, variante: &str) -> Result<u64> {
         self.chiama("ImpostaTemaAvvio", &(palette, variante))
+    }
+
+    fn installa_librerie(&mut self, gruppi: &[&str]) -> Result<u64> {
+        self.chiama("InstallaLibrerie", &(gruppi.to_vec(),))
+    }
+
+    fn rimuovi_librerie(&mut self, gruppi: &[&str]) -> Result<u64> {
+        self.chiama("RimuoviLibrerie", &(gruppi.to_vec(),))
     }
 
     fn attendi_operazione_finita(&mut self, id: u64, _operazione: &str) -> Result<EsitoOperazione> {

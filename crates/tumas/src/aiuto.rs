@@ -63,6 +63,7 @@ pub(crate) fn comando_localizzato() -> Command {
             descrivi_json(cmd, "Show a PC summary for diagnostics", RIEPILOGO_JSON)
         })
         .mut_subcommand("codec", codec)
+        .mut_subcommand("libs", librerie)
         .mut_subcommand("report", report)
 }
 
@@ -159,6 +160,19 @@ fn codec(comando: Command) -> Command {
         .mut_subcommand("disable", |cmd| descrivi(cmd, "Disable the H.264 codec"))
         .mut_subcommand("license", |cmd| {
             descrivi(cmd, "Show the H.264 codec license")
+        })
+}
+
+fn librerie(comando: Command) -> Command {
+    descrivi(comando, "Manage the additional libraries of Tumas OS")
+        .mut_subcommand("list", |cmd| {
+            descrivi(cmd, "List the available library groups")
+        })
+        .mut_subcommand("install", |cmd| {
+            descrivi(cmd, "Install one or more library groups")
+        })
+        .mut_subcommand("remove", |cmd| {
+            descrivi(cmd, "Remove one or more library groups")
         })
 }
 

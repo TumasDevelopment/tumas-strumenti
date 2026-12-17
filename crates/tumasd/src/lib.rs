@@ -1,3 +1,4 @@
+pub mod librerie;
 mod operazioni;
 
 use std::collections::HashSet;
@@ -90,6 +91,26 @@ impl<A: Autorizzatore> Servizio<A> {
             .await
     }
 
+    pub async fn installa_librerie(
+        &self,
+        chiamante: &str,
+        gruppi: &[String],
+    ) -> Result<u64, Errore> {
+        let pacchetti = librerie::pacchetti_validati(gruppi)?;
+        self.avvia(Operazione::InstallaLibrerie(pacchetti), chiamante)
+            .await
+    }
+
+    pub async fn rimuovi_librerie(
+        &self,
+        chiamante: &str,
+        gruppi: &[String],
+    ) -> Result<u64, Errore> {
+        let pacchetti = librerie::pacchetti_validati(gruppi)?;
+        self.avvia(Operazione::RimuoviLibrerie(pacchetti), chiamante)
+            .await
+    }
+
     async fn avvia(&self, operazione: Operazione, chiamante: &str) -> Result<u64, Errore> {
         let (nome, azione) = operazione.identita();
         let corrente = *self.stato.lock().unwrap();
@@ -124,6 +145,8 @@ impl<A: Autorizzatore> Servizio<A> {
                     Operazione::Aggiorna => "Aggiornamento non riuscito.",
                     Operazione::TornaIndietro => "Ritorno alla versione precedente non riuscito.",
                     Operazione::ImpostaTemaAvvio(_) => "Impostazione del tema di avvio non riuscita.",
+                    Operazione::InstallaLibrerie(_) => "Installazione delle librerie non riuscita.",
+                    Operazione::RimuoviLibrerie(_) => "Rimozione delle librerie non riuscita.",
                 };
                 let risultato = operazione.esegui(esecutore.as_ref(), scrittore.as_ref());
                 let (riuscita, messaggio) = match risultato {

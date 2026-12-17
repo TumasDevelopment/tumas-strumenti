@@ -42,6 +42,8 @@ pub(crate) enum Operazione {
     Aggiorna,
     TornaIndietro,
     ImpostaTemaAvvio(Tema),
+    InstallaLibrerie(Vec<&'static str>),
+    RimuoviLibrerie(Vec<&'static str>),
 }
 
 impl Operazione {
@@ -53,6 +55,10 @@ impl Operazione {
                 "net.tumas.tumasd.torna-indietro",
             ),
             Self::ImpostaTemaAvvio(_) => ("tema di avvio", "net.tumas.tumasd.tema-avvio"),
+            Self::InstallaLibrerie(_) => {
+                ("installazione delle librerie", "net.tumas.tumasd.librerie")
+            }
+            Self::RimuoviLibrerie(_) => ("rimozione delle librerie", "net.tumas.tumasd.librerie"),
         }
     }
 
@@ -69,6 +75,20 @@ impl Operazione {
                 .esegui(Programma::Bootc, &["rollback"])
                 .context("Ritorno alla versione precedente fallito"),
             Self::ImpostaTemaAvvio(tema) => tema.applica(esecutore, scrittore),
+            Self::InstallaLibrerie(pacchetti) => {
+                let mut argomenti = vec!["install", "--idempotent", "--allow-inactive", "-y"];
+                argomenti.extend(pacchetti);
+                esecutore
+                    .esegui(Programma::RpmOstree, &argomenti)
+                    .context("Installazione delle librerie fallita")
+            }
+            Self::RimuoviLibrerie(pacchetti) => {
+                let mut argomenti = vec!["uninstall", "--idempotent", "-y"];
+                argomenti.extend(pacchetti);
+                esecutore
+                    .esegui(Programma::RpmOstree, &argomenti)
+                    .context("Rimozione delle librerie fallita")
+            }
         }
     }
 }
