@@ -110,6 +110,10 @@ fn scegli_aggiornamento(esecutore: &dyn Esecutore) -> Programma {
             eprintln!("Pacchetti aggiunti con rpm-ostree: uso rpm-ostree upgrade.");
             Programma::RpmOstree
         }
+        Ok(stato) if stato["status"]["staged"].is_object() => {
+            eprintln!("Modifiche in attesa del riavvio: uso rpm-ostree upgrade.");
+            Programma::RpmOstree
+        }
         Ok(_) => Programma::Bootc,
         Err(causa) => {
             eprintln!("Impossibile leggere lo stato di bootc, uso bootc upgrade: {causa:#}");

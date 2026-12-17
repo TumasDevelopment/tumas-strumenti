@@ -300,6 +300,17 @@ versione di partenza con `tumas version` e controlla lo stato con `tumas status`
    subito dopo l'installazione del pacchetto. Controlla la stessa riga nel
    registro, poi riavvia e verifica di nuovo il pacchetto e l'immagine.
 
+### Aggiornamento dopo la scelta del tema di avvio
+
+1. In una VM Tumas OS senza pacchetti aggiunti e con un aggiornamento
+   disponibile, annota l'immagine in uso con `tumas status` ed esegui
+   `tumas theme boot solarized dark`.
+2. Senza riavviare, esegui `tumas update` e controlla che in
+   `journalctl -u tumasd` compaia
+   `Modifiche in attesa del riavvio: uso rpm-ostree upgrade.`
+3. Riavvia e verifica che `/proc/cmdline` contenga `plymouth.splash=solarized`
+   e che `tumas status` mostri la nuova immagine.
+
 ### Verifica SELinux con `NoNewPrivileges`
 
 Nella VM usa l'unità installata con `NoNewPrivileges=yes`. Esegui

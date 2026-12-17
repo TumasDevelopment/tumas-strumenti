@@ -93,6 +93,8 @@ tumas rollback
 Se hai aggiunto pacchetti con `rpm-ostree install`, `update` usa
 `rpm-ostree upgrade` e li conserva. L'aggiornamento può fallire se i pacchetti
 di Fedora sono più avanti dell'immagine, e in quel caso il sistema resta com'è.
+`update` usa `rpm-ostree upgrade` anche per conservare una modifica già in
+attesa del riavvio, come un tema di avvio appena scelto.
 
 ```text
 tumas theme boot PALETTE light|dark
@@ -656,6 +658,8 @@ Per `Aggiorna`, dopo l'autorizzazione il servizio legge `bootc status --json`.
 Se ci sono pacchetti aggiunti nella versione avviata o in quella in attesa,
 usa `rpm-ostree upgrade` e li conserva. Se i pacchetti di Fedora sono più
 avanti dell'immagine, l'aggiornamento può fallire e il sistema resta com'è.
+Il servizio usa `rpm-ostree upgrade` anche per conservare una modifica già in
+attesa del riavvio, come un tema di avvio appena scelto.
 Negli altri casi usa `bootc upgrade` e, se lo stato è illeggibile, ne scrive la
 causa nel registro di sistema.
 

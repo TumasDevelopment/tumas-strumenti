@@ -220,6 +220,19 @@ fn aggiorna_con_il_programma_indicato_dallo_stato_di_bootc() {
         ),
         (
             Some(r#"{"status":{"booted":{},"staged":{}}}"#),
+            Programma::RpmOstree,
+        ),
+        (
+            Some(r#"{"status":{"booted":{"incompatible":false},"staged":{"incompatible":false}}}"#),
+            Programma::RpmOstree,
+        ),
+        (Some(r#"{"status":{"booted":{}}}"#), Programma::Bootc),
+        (
+            Some(r#"{"status":{"booted":{"incompatible":false},"staged":"in attesa"}}"#),
+            Programma::Bootc,
+        ),
+        (
+            Some(r#"{"status":{"booted":{"incompatible":false},"staged":42}}"#),
             Programma::Bootc,
         ),
         (Some("testo non JSON"), Programma::Bootc),
