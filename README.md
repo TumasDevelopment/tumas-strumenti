@@ -2,7 +2,7 @@
 
 Strumenti di sistema di Tumas OS (Fase 3 del piano, `tumas-docs/PIANO.md`):
 
-- **`tumas`**: il comando da terminale (`version`, `status`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`, `migrate`, `hardware`, `codec`);
+- **`tumas`**: il comando da terminale (`version`, `status`, `theme`, `update`, `rollback`, `install`, `remove`, `list`, `search`, `compat`, `migrate`, `hardware`, `codec`, `report`);
 - **`tumasd`**: il servizio di sistema su D-Bus, con le autorizzazioni di polkit (dal giro 0.3.2).
 
 Linguaggio: Rust (toolchain di Fedora, 1.100). Le librerie usate sono fissate in `Cargo.lock`;
@@ -569,6 +569,27 @@ Se il componente manca, il comando lo segnala e invita a eseguire
 il componente del codec e per `pkexec`. Valgono solo nelle build con
 `debug_assertions` attivo, come quelle di `cargo test`. Nell'immagine sono
 ignorate.
+
+### Report per l'assistenza
+
+`tumas report [--output FILE]` scrive un rapporto locale in
+`$HOME/tumas-report-AAAAMMGG-HHMMSS.txt` oppure nel percorso indicato.
+Il file ha permessi `0600`. Il comando rifiuta file esistenti e collegamenti
+simbolici, anche pendenti. Funziona senza rete e non invia nulla.
+
+Il rapporto contiene, in ordine, versione, stato dell'immagine, hardware,
+codec H.264, spazio su disco, servizi falliti di sistema, servizi falliti
+dell'utente, arresti anomali, errori dell'avvio attuale e del precedente.
+
+Il comando oscura nomi utente e nomi completi, nome del PC, nomi delle reti
+Wi-Fi e VPN, IP, MAC, email, credenziali e identificativo della macchina.
+Se `nmcli` è indisponibile, il rapporto segnala che manca l'oscuramento dei
+nomi delle reti. L'oscuramento automatico può avere lacune. Rileggi il
+rapporto prima di condividerlo.
+
+`TUMAS_DATE`, `TUMAS_DF`, `TUMAS_SYSTEMCTL`, `TUMAS_COREDUMPCTL`,
+`TUMAS_JOURNALCTL` e `TUMAS_NMCLI` selezionano eseguibili alternativi
+nelle build con `debug_assertions` attivo.
 
 ## Servizio tumasd
 

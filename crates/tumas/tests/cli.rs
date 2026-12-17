@@ -98,7 +98,7 @@ fn mostra_lo_stesso_aiuto_in_italiano() {
     }
     for comando in [
         "update", "rollback", "theme", "install", "remove", "list", "search", "compat", "migrate",
-        "hardware", "codec",
+        "hardware", "codec", "report",
     ] {
         assert!(
             aiuto
@@ -473,6 +473,11 @@ fn mostra_aiuto_inglese_di_ogni_comando() {
         ("codec enable", "Enable the H.264 codec", &[]),
         ("codec disable", "Disable the H.264 codec", &[]),
         ("codec license", "Show the H.264 codec license", &[]),
+        (
+            "report [--output FILE]",
+            "Create a text file with technical data for support",
+            &["File to write the report to"],
+        ),
     ];
     for &(uso, descrizione, opzioni) in casi {
         let comandi = uso

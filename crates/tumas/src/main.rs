@@ -12,6 +12,8 @@ mod compat;
 mod hardware;
 mod lingua;
 mod migra;
+mod oscura;
+mod report;
 mod stato;
 mod theme;
 mod tumasd;
@@ -161,6 +163,17 @@ enum Comando {
         #[command(subcommand)]
         comando: Option<codec::Comando>,
     },
+    #[command(
+        disable_help_flag = true,
+        help_template = MODELLO_AIUTO,
+        override_usage = "tumas report [--output FILE]"
+    )]
+    /// Crea un file di testo con i dati tecnici per l'assistenza
+    Report {
+        /// File in cui scrivere il report
+        #[arg(long, value_name = "FILE", help_heading = "Opzioni")]
+        output: Option<PathBuf>,
+    },
 }
 
 fn leggi_id(id: &str) -> Result<String, &'static str> {
@@ -231,6 +244,7 @@ fn esegui() -> Result<ExitCode> {
         Ok(Some(Comando::Migra { comando })) => return comando.esegui(),
         Ok(Some(Comando::Hardware { json })) => return hardware::mostra(json),
         Ok(Some(Comando::Codec { comando })) => return codec::esegui(comando),
+        Ok(Some(Comando::Report { output })) => return report::esegui(output.as_deref()),
         Ok(None) => comando
             .print_help()
             .with_context(|| testo!("Impossibile mostrare l'aiuto", "Cannot show the help")),

@@ -63,6 +63,7 @@ pub(crate) fn comando_localizzato() -> Command {
             descrivi_json(cmd, "Show a PC summary for diagnostics", RIEPILOGO_JSON)
         })
         .mut_subcommand("codec", codec)
+        .mut_subcommand("report", report)
 }
 
 fn descrivi(comando: Command, descrizione: &'static str) -> Command {
@@ -159,4 +160,15 @@ fn codec(comando: Command) -> Command {
         .mut_subcommand("license", |cmd| {
             descrivi(cmd, "Show the H.264 codec license")
         })
+}
+
+fn report(comando: Command) -> Command {
+    descrivi(
+        comando,
+        "Create a text file with technical data for support",
+    )
+    .mut_arg("output", |arg| {
+        arg.help_heading("Options")
+            .help("File to write the report to")
+    })
 }

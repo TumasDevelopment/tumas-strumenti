@@ -885,6 +885,25 @@ reale con Tumas OS. In entrambi gli ambienti `tumas` deve essere nel `PATH`.
 
 Il comando non richiede privilegi e non modifica il sistema.
 
+## Report per l'assistenza
+
+1. In una VM Tumas OS, esegui `TUMAS_LINGUA=it tumas report` come utente normale.
+   Assegna a `file` il percorso stampato. Controlla che il file sia nella home
+   e si chiami `tumas-report-AAAAMMGG-HHMMSS.txt`. `stat -c '%a %n' "$file"` deve mostrare `600`.
+2. Verifica l'ordine delle dieci sezioni indicato nel README. Con dati fittizi,
+   controlla che nome utente, nome completo, nome del PC, IP, MAC, email e
+   machine-id lascino posto a `<user>`, `<host>`, `<ip>`, `<mac>`, `<email>` e
+   `<machine-id>`. Se presenti, i nomi delle reti devono diventare `<network>`.
+3. Prova `tumas report --output "$file"`, poi crea un collegamento
+   con `ln -s "$file" "$link"` e prova `tumas report --output "$link"`.
+   Verifica l'uscita 1 in entrambi i casi e controlla che file e link siano intatti.
+4. Esegui `TUMAS_LINGUA=en tumas report --output support.txt` in una cartella
+   di prova. Controlla percorso, permessi, intestazione, titoli e messaggi.
+   Verifica anche `tumas report -h` in italiano e in inglese.
+5. Ripeti come utente senza accesso al journal di sistema. Controlla che le sezioni
+   degli avvii riportino l'uscita di `journalctl`, compresi eventuali messaggi di
+   accesso negato, e che il report si scriva con uscita 0.
+
 ## Tumas Center
 
 Esegui le prove in una VM Tumas OS con Tumas Center installato e una
