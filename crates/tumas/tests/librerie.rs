@@ -97,44 +97,76 @@ fn mostra_tutti_gli_stati_e_i_testi_nelle_due_lingue() {
             deployment(true, Some(&avviati)),
         ],
     );
-    assert_eq!(
-        prova
-            .elenco("it", &["libs", "list"])
+    let italiano = [
+        "GRUPPO   DESCRIZIONE                                           DIMENSIONE    STATO",
+        "compat   Librerie per AppImage e programmi Linux meno recenti                installato",
+        "python   Strumenti per installare programmi Python                           pronto, serve un riavvio",
+        "java     Java 25                                               circa 240 MB  tolto al prossimo riavvio",
+        "dotnet   .NET 10 per programmi Linux                           circa 80 MB   non installato",
+        "opencl   Calcolo sulla scheda grafica con OpenCL               circa 220 MB  non installato",
+        "gtk2     Programmi GTK 2                                                     non installato",
+        "qt5      Programmi Qt 5                                                      non installato",
+        "windows  Componenti aggiuntivi per i programmi Windows                       installato in parte",
+        "Per installare un gruppo di librerie: tumas libs install GROUP",
+        "Alcune modifiche saranno attive dopo il riavvio.",
+    ];
+    let inglese = [
+        "GROUP    DESCRIPTION                                      SIZE          STATUS",
+        "compat   Libraries for AppImage and older Linux programs                installed",
+        "python   Tools to install Python programs                               ready, reboot needed",
+        "java     Java 25                                          about 240 MB  removed at the next reboot",
+        "dotnet   .NET 10 for Linux programs                       about 80 MB   not installed",
+        "opencl   Graphics card computing with OpenCL              about 220 MB  not installed",
+        "gtk2     GTK 2 programs                                                 not installed",
+        "qt5      Qt 5 programs                                                  not installed",
+        "windows  Extra components for Windows programs                          partly installed",
+        "To install a library group: tumas libs install GROUP",
+        "Some changes will take effect after the reboot.",
+    ];
+    for (lingua, atteso, stati) in [
+        (
+            "it",
+            italiano,
+            [
+                "STATO",
+                "installato",
+                "pronto, serve un riavvio",
+                "tolto al prossimo riavvio",
+                "non installato",
+                "non installato",
+                "non installato",
+                "non installato",
+                "installato in parte",
+            ],
+        ),
+        (
+            "en",
+            inglese,
+            [
+                "STATUS",
+                "installed",
+                "ready, reboot needed",
+                "removed at the next reboot",
+                "not installed",
+                "not installed",
+                "not installed",
+                "not installed",
+                "partly installed",
+            ],
+        ),
+    ] {
+        let elenco = prova.elenco(lingua, &["libs", "list"]);
+        assert_eq!(elenco, format!("{}\n", atteso.join("\n")));
+        assert!(!elenco.contains('\t'));
+        assert!(elenco.lines().all(|riga| !riga.ends_with(' ')));
+        let colonna_stato = elenco.lines().next().unwrap().find(stati[0]).unwrap();
+        let colonna: Vec<_> = elenco
             .lines()
-            .collect::<Vec<_>>(),
-        [
-            "GRUPPO\tDESCRIZIONE\tDIMENSIONE\tSTATO",
-            "compat\tLibrerie per AppImage e programmi Linux meno recenti\t\tinstallato",
-            "python\tStrumenti per installare programmi Python\t\tpronto, serve un riavvio",
-            "java\tJava 25\tcirca 240 MB\ttolto al prossimo riavvio",
-            "dotnet\t.NET 10 per programmi Linux\tcirca 80 MB\tnon installato",
-            "opencl\tCalcolo sulla scheda grafica con OpenCL\tcirca 220 MB\tnon installato",
-            "gtk2\tProgrammi GTK 2\t\tnon installato",
-            "qt5\tProgrammi Qt 5\t\tnon installato",
-            "windows\tComponenti aggiuntivi per i programmi Windows\t\tinstallato in parte",
-            "Per installare un gruppo di librerie: tumas libs install GROUP",
-            "Alcune modifiche saranno attive dopo il riavvio.",
-        ]
-    );
-    assert_eq!(
-        prova
-            .elenco("en", &["libs", "list"])
-            .lines()
-            .collect::<Vec<_>>(),
-        [
-            "GROUP\tDESCRIPTION\tSIZE\tSTATUS",
-            "compat\tLibraries for AppImage and older Linux programs\t\tinstalled",
-            "python\tTools to install Python programs\t\tready, reboot needed",
-            "java\tJava 25\tabout 240 MB\tremoved at the next reboot",
-            "dotnet\t.NET 10 for Linux programs\tabout 80 MB\tnot installed",
-            "opencl\tGraphics card computing with OpenCL\tabout 220 MB\tnot installed",
-            "gtk2\tGTK 2 programs\t\tnot installed",
-            "qt5\tQt 5 programs\t\tnot installed",
-            "windows\tExtra components for Windows programs\t\tpartly installed",
-            "To install a library group: tumas libs install GROUP",
-            "Some changes will take effect after the reboot.",
-        ]
-    );
+            .take(stati.len())
+            .map(|riga| &riga[colonna_stato..])
+            .collect();
+        assert_eq!(colonna, stati);
+    }
 }
 
 #[test]
@@ -142,9 +174,11 @@ fn legge_un_solo_deployment_con_o_senza_pacchetti_richiesti() {
     let prova = Prova::nuova("uno", &[deployment(true, Some(&["gtk2", "winetricks"]))]);
     let elenco = prova.elenco("it", &["libs"]);
     assert_eq!(elenco, prova.elenco("it", &["libs", "list"]));
-    assert!(elenco.contains("gtk2\tProgrammi GTK 2\t\tinstallato\n"));
     assert!(elenco.contains(
-        "windows\tComponenti aggiuntivi per i programmi Windows\t\tinstallato in parte\n"
+        "gtk2     Programmi GTK 2                                                     installato\n"
+    ));
+    assert!(elenco.contains(
+        "windows  Componenti aggiuntivi per i programmi Windows                       installato in parte\n"
     ));
     assert!(elenco.ends_with("Per installare un gruppo di librerie: tumas libs install GROUP\n"));
     assert_eq!(
@@ -159,7 +193,7 @@ fn legge_un_solo_deployment_con_o_senza_pacchetti_richiesti() {
             .lines()
             .skip(1)
             .take(8)
-            .filter(|riga| riga.ends_with("\tnot installed"))
+            .filter(|riga| riga.ends_with("not installed"))
             .count(),
         8
     );
@@ -176,8 +210,10 @@ fn ignora_i_pacchetti_del_deployment_di_rollback() {
         ],
     );
     let elenco = prova.elenco("it", &["libs"]);
-    assert!(elenco.contains("gtk2\tProgrammi GTK 2\t\tinstallato\n"));
-    assert!(elenco.contains("java\tJava 25\tcirca 240 MB\tnon installato\n"));
+    assert!(elenco.contains(
+        "gtk2     Programmi GTK 2                                                     installato\n"
+    ));
+    assert!(elenco.contains("java     Java 25                                               circa 240 MB  non installato\n"));
     assert!(elenco.ends_with("Per installare un gruppo di librerie: tumas libs install GROUP\n"));
 }
 

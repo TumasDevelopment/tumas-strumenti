@@ -223,6 +223,14 @@ fn traduci_errore(errore: Error) -> anyhow::Error {
 }
 
 fn traduci_risposta(nome: &str, messaggio: Option<&str>) -> anyhow::Error {
+    if nome == "net.tumas.Tumasd1.Error.NonAutorizzato"
+        && messaggio == Some("Autorizzazione negata.")
+    {
+        return anyhow!(testo_statico!(
+            "Autorizzazione negata.",
+            "Authorization denied."
+        ));
+    }
     let prefisso = match nome {
         "net.tumas.Tumasd1.Error.NonAutorizzato" => {
             testo_statico!("Autorizzazione negata", "Authorization denied")

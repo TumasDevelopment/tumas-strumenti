@@ -59,16 +59,18 @@ pub(crate) fn esegui(comando: Option<Comando>) -> Result<ExitCode> {
 }
 
 fn elenca() -> Result<()> {
+    use std::borrow::Cow;
+
     let stato = stato::leggi()?;
     let avviata = stato.avviata()?;
     let prossima = stato.prossima().unwrap_or(avviata);
-    println!(
-        "{}",
-        testo_statico!(
-            "GRUPPO\tDESCRIZIONE\tDIMENSIONE\tSTATO",
-            "GROUP\tDESCRIPTION\tSIZE\tSTATUS"
-        )
-    );
+    let intestazione = [
+        testo_statico!("GRUPPO", "GROUP"),
+        testo_statico!("DESCRIZIONE", "DESCRIPTION"),
+        testo_statico!("DIMENSIONE", "SIZE"),
+        testo_statico!("STATO", "STATUS"),
+    ];
+    let mut righe = vec![intestazione.map(Cow::Borrowed)];
 
     let mut serve_riavvio = false;
     for gruppo in &GRUPPI {
@@ -76,11 +78,29 @@ fn elenca() -> Result<()> {
         let dimensione = mb.map(|mb| testo!("circa {mb} MB", "about {mb} MB", mb = mb));
         let stato = StatoGruppo::calcola(gruppo, avviata.richiesti(), prossima.richiesti());
         serve_riavvio |= matches!(stato, StatoGruppo::Pronto | StatoGruppo::Tolto);
+        righe.push([
+            Cow::Borrowed(gruppo.nome),
+            Cow::Borrowed(descrizione),
+            Cow::Owned(dimensione.unwrap_or_default()),
+            Cow::Borrowed(stato.testo()),
+        ]);
+    }
+
+    let mut larghezze = [0; 4];
+    for riga in &righe {
+        for (larghezza, cella) in larghezze.iter_mut().zip(riga) {
+            *larghezza = (*larghezza).max(cella.chars().count());
+        }
+    }
+    let [
+        larghezza_gruppo,
+        larghezza_descrizione,
+        larghezza_dimensione,
+        _,
+    ] = larghezze;
+    for [gruppo, descrizione, dimensione, stato] in righe {
         println!(
-            "{}\t{descrizione}\t{}\t{}",
-            gruppo.nome,
-            dimensione.as_deref().unwrap_or_default(),
-            stato.testo()
+            "{gruppo:larghezza_gruppo$}  {descrizione:larghezza_descrizione$}  {dimensione:larghezza_dimensione$}  {stato}"
         );
     }
 

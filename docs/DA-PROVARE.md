@@ -656,9 +656,10 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
     e x86 oppure PHP 8.5 x64. Verifica che fallisca prima dell'installazione
     delle librerie di Microsoft e che parta nello stesso prefisso dopo
     `tumas compat add vcredist --accept-license`. Prova anche ILSpy 10.1,
-    un programma WPF per .NET 10. Prima della configurazione si chiude con
-    l'errore di ICU. Dopo `tumas compat add dotnet --accept-license` si apre
-    nello stesso prefisso. Avvia i programmi senza variabili d'ambiente
+    un programma WPF per .NET 10. Prima del comando ILSpy non si apre,
+    perché manca .NET Desktop 10. Dopo
+    `tumas compat add dotnet --accept-license` si apre nello stesso prefisso.
+    Avvia i programmi senza variabili d'ambiente
     aggiuntive per .NET o per il caricamento delle librerie.
 
     Verifica con `wine reg query` i valori in `HKCU\Software\Wine\DllOverrides`,

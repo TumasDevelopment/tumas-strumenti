@@ -451,6 +451,45 @@ fn gli_errori_del_metodo_non_aggiungono_il_consiglio() {
 }
 
 #[test]
+fn traduce_il_rifiuto_dell_autorizzazione() {
+    let chiamata = Message::method_call(OGGETTO, "InstallaLibrerie")
+        .unwrap()
+        .build(&(vec!["java"],))
+        .unwrap();
+    for (messaggio, italiano, inglese) in [
+        (
+            "Autorizzazione negata.",
+            "Autorizzazione negata.",
+            "Authorization denied.",
+        ),
+        (
+            "Non è stato possibile verificare l'autorizzazione.",
+            "Autorizzazione negata: Non è stato possibile verificare l'autorizzazione.",
+            "Authorization denied: Non è stato possibile verificare l'autorizzazione.",
+        ),
+    ] {
+        let risposta = Message::error(&chiamata.header(), "net.tumas.Tumasd1.Error.NonAutorizzato")
+            .unwrap()
+            .build(&messaggio)
+            .unwrap();
+        for (lingua, atteso) in [(Lingua::Italiano, italiano), (Lingua::Inglese, inglese)] {
+            let _lingua = LinguaDiProva::imposta(lingua);
+            let mut client = ClientFinto {
+                errore_metodo: Some(risposta.clone().into()),
+                ..Default::default()
+            };
+            assert_eq!(
+                esegui_installa_librerie(&mut client, &["java".into()])
+                    .unwrap_err()
+                    .to_string(),
+                atteso
+            );
+            assert_eq!(client.chiamate, ["iscrivi", "installa_librerie:java"]);
+        }
+    }
+}
+
+#[test]
 fn la_validazione_dei_gruppi_precede_l_iscrizione() {
     let mut client = ClientFinto::default();
     for gruppi in [vec![], vec!["java".into(), "winetricks".into()]] {
