@@ -24,6 +24,13 @@ impl StatoRpmOstree {
     pub(crate) fn prossima(&self) -> Option<&Deployment> {
         self.deployments.first()
     }
+
+    pub(crate) fn checksum_in_attesa(&self) -> Option<&str> {
+        self.deployments
+            .iter()
+            .find(|deployment| deployment.staged)
+            .map(|deployment| deployment.checksum.as_str())
+    }
 }
 
 #[derive(Deserialize)]
@@ -178,5 +185,36 @@ fn versione_testo(versione: &str) -> &str {
         testo_statico!("sconosciuta", "unknown")
     } else {
         versione
+    }
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+
+    #[test]
+    fn legge_il_checksum_della_prima_versione_in_attesa() {
+        for (deployments, atteso) in [
+            (
+                r#"[
+                    {"booted":true,"checksum":"avviata","osname":"tumas"},
+                    {"booted":false,"staged":true,"checksum":"prima","osname":"tumas"},
+                    {"booted":false,"staged":true,"checksum":"seconda","osname":"tumas"}
+                ]"#,
+                Some("prima"),
+            ),
+            (
+                r#"[{"booted":false,"staged":false,"checksum":"precedente","osname":"tumas"}]"#,
+                None,
+            ),
+            (
+                r#"[{"booted":false,"checksum":"precedente","osname":"tumas"}]"#,
+                None,
+            ),
+        ] {
+            let stato: StatoRpmOstree =
+                serde_json::from_str(&format!(r#"{{"deployments":{deployments}}}"#)).unwrap();
+            assert_eq!(stato.checksum_in_attesa(), atteso);
+        }
     }
 }

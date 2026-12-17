@@ -24,7 +24,7 @@ dotnet
   Licenza: https://dotnet.microsoft.com/en-us/dotnet_library_license.htm
   Nota: Secondo la licenza, il software può raccogliere dati d'uso e inviarli a Microsoft.
 
-Per installare un componente: tumas compat add COMPONENT
+Per installare un componente: tumas compat add COMPONENTE
 ";
 
 const ELENCO_EN: &str = "vcredist

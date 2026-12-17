@@ -311,6 +311,15 @@ versione di partenza con `tumas version` e controlla lo stato con `tumas status`
 3. Riavvia e verifica che `/proc/cmdline` contenga `plymouth.splash=solarized`
    e che `tumas status` mostri la nuova immagine.
 
+### Aggiornamento senza novità
+
+1. In una VM Tumas OS già aggiornata e senza modifiche in attesa di riavvio,
+   esegui `tumas update` e verifica che risponda «Il sistema è già aggiornato.»
+2. Nella stessa VM, scegli un altro tema di avvio con
+   `tumas theme boot solarized dark`. Senza riavviare, esegui di nuovo
+   `tumas update` e verifica che risponda «Nessun aggiornamento nuovo. Le
+   modifiche già preparate saranno attive dal prossimo riavvio.»
+
 ### Verifica SELinux con `NoNewPrivileges`
 
 Nella VM usa l'unità installata con `NoNewPrivileges=yes`. Esegui

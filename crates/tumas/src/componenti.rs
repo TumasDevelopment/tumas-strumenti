@@ -100,7 +100,7 @@ pub(crate) fn esegui(componenti: &[String], accetta_licenza: bool) -> Result<Exi
         println!(
             "{}",
             testo_statico!(
-                "Per installare un componente: tumas compat add COMPONENT",
+                "Per installare un componente: tumas compat add COMPONENTE",
                 "To install a component: tumas compat add COMPONENT"
             )
         );

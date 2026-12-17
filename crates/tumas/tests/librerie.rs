@@ -107,7 +107,7 @@ fn mostra_tutti_gli_stati_e_i_testi_nelle_due_lingue() {
         "gtk2     Programmi GTK 2                                                     non installato",
         "qt5      Programmi Qt 5                                                      non installato",
         "windows  Componenti aggiuntivi per i programmi Windows                       installato in parte",
-        "Per installare un gruppo di librerie: tumas libs install GROUP",
+        "Per installare un gruppo di librerie: tumas libs install GRUPPO",
         "Alcune modifiche saranno attive dopo il riavvio.",
     ];
     let inglese = [
@@ -180,7 +180,7 @@ fn legge_un_solo_deployment_con_o_senza_pacchetti_richiesti() {
     assert!(elenco.contains(
         "windows  Componenti aggiuntivi per i programmi Windows                       installato in parte\n"
     ));
-    assert!(elenco.ends_with("Per installare un gruppo di librerie: tumas libs install GROUP\n"));
+    assert!(elenco.ends_with("Per installare un gruppo di librerie: tumas libs install GRUPPO\n"));
     assert_eq!(
         fs::read_to_string(prova.0.join("rpm-ostree.chiamate")).unwrap(),
         "status --json\nstatus --json\n"
@@ -214,7 +214,7 @@ fn ignora_i_pacchetti_del_deployment_di_rollback() {
         "gtk2     Programmi GTK 2                                                     installato\n"
     ));
     assert!(elenco.contains("java     Java 25                                               circa 240 MB  non installato\n"));
-    assert!(elenco.ends_with("Per installare un gruppo di librerie: tumas libs install GROUP\n"));
+    assert!(elenco.ends_with("Per installare un gruppo di librerie: tumas libs install GRUPPO\n"));
 }
 
 #[test]

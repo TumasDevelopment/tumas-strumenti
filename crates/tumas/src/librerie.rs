@@ -107,7 +107,7 @@ fn elenca() -> Result<()> {
     println!(
         "{}",
         testo_statico!(
-            "Per installare un gruppo di librerie: tumas libs install GROUP",
+            "Per installare un gruppo di librerie: tumas libs install GRUPPO",
             "To install a library group: tumas libs install GROUP"
         )
     );

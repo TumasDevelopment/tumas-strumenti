@@ -217,9 +217,10 @@ fn esegui() -> Result<ExitCode> {
     match risultato.map(|cli| cli.comando) {
         Ok(Some(Comando::Versione)) => mostra_versione(),
         Ok(Some(Comando::Stato { json })) => stato::mostra(json),
-        Ok(Some(Comando::Update)) => {
-            stampa_esito(tumasd::esegui_aggiorna(&mut tumasd::ClientDbus::default()))
-        }
+        Ok(Some(Comando::Update)) => stampa_esito(tumasd::esegui_aggiorna(
+            &mut tumasd::ClientDbus::default(),
+            || stato::leggi().map(|stato| stato.checksum_in_attesa().map(str::to_owned)),
+        )),
         Ok(Some(Comando::Rollback)) => stampa_esito(tumasd::esegui_torna_indietro(
             &mut tumasd::ClientDbus::default(),
         )),

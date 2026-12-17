@@ -1,3 +1,8 @@
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
 use super::*;
 use crate::{
     librerie::{esegui_installa_librerie, esegui_rimuovi_librerie},
@@ -23,14 +28,22 @@ impl Drop for LinguaDiProva {
 #[derive(Default)]
 struct ClientFinto {
     chiamate: Vec<String>,
+    registro: Option<Rc<RefCell<Vec<String>>>>,
     errore_metodo: Option<Error>,
     esito: Option<Result<EsitoOperazione>>,
     ultimo_id: u64,
 }
 
 impl ClientFinto {
-    fn registra_metodo(&mut self, chiamata: String) -> Result<u64> {
+    fn registra(&mut self, chiamata: String) {
+        if let Some(registro) = &self.registro {
+            registro.borrow_mut().push(chiamata.clone());
+        }
         self.chiamate.push(chiamata);
+    }
+
+    fn registra_metodo(&mut self, chiamata: String) -> Result<u64> {
+        self.registra(chiamata);
         match self.errore_metodo.take() {
             Some(errore) => Err(traduci_errore(errore)),
             None => {
@@ -43,7 +56,7 @@ impl ClientFinto {
 
 impl ClientTumasd for ClientFinto {
     fn iscrivi_operazione_finita(&mut self) -> Result<()> {
-        self.chiamate.push("iscrivi".into());
+        self.registra("iscrivi".into());
         Ok(())
     }
 
@@ -68,7 +81,7 @@ impl ClientTumasd for ClientFinto {
     }
 
     fn attendi_operazione_finita(&mut self, id: u64, operazione: &str) -> Result<EsitoOperazione> {
-        self.chiamate.push(format!("attendi:{id}:{operazione}"));
+        self.registra(format!("attendi:{id}:{operazione}"));
         self.esito
             .take()
             .unwrap_or_else(|| Ok(esito(id, operazione, true, "")))
@@ -88,8 +101,9 @@ fn esito(id: u64, operazione: &str, riuscita: bool, messaggio: &str) -> EsitoOpe
 fn aggiorna_e_attende_il_segnale() {
     let _lingua = LinguaDiProva::imposta(Lingua::Italiano);
     let mut client = ClientFinto::default();
+    let checksum = Cell::new("prima");
     assert_eq!(
-        esegui_aggiorna(&mut client).unwrap(),
+        esegui_aggiorna(&mut client, || Ok(Some(checksum.replace("dopo").into()))).unwrap(),
         "Aggiornamento preparato. Sarà attivo dal prossimo riavvio."
     );
     assert_eq!(
@@ -123,14 +137,77 @@ fn torna_indietro_e_attende_il_segnale() {
 fn conferma_aggiornamento_e_rollback_in_inglese() {
     let _lingua = LinguaDiProva::imposta(Lingua::Inglese);
     let mut client = ClientFinto::default();
+    let checksum = Cell::new("prima");
     assert_eq!(
-        esegui_aggiorna(&mut client).unwrap(),
+        esegui_aggiorna(&mut client, || Ok(Some(checksum.replace("dopo").into()))).unwrap(),
         "Update prepared. It will take effect after the next reboot."
     );
     assert_eq!(
         esegui_torna_indietro(&mut client).unwrap(),
         "Rollback to the previous version prepared. It will take effect after the next reboot."
     );
+}
+
+#[test]
+fn confronta_i_checksum_letti_prima_e_dopo_il_segnale() {
+    for (lingua, preparato, gia_preparato, aggiornato) in [
+        (
+            Lingua::Italiano,
+            "Aggiornamento preparato. Sarà attivo dal prossimo riavvio.",
+            "Nessun aggiornamento nuovo. Le modifiche già preparate saranno attive dal prossimo riavvio.",
+            "Il sistema è già aggiornato.",
+        ),
+        (
+            Lingua::Inglese,
+            "Update prepared. It will take effect after the next reboot.",
+            "No new update. The changes already prepared will take effect after the next reboot.",
+            "The system is already up to date.",
+        ),
+    ] {
+        let _lingua = LinguaDiProva::imposta(lingua);
+        for (prima, dopo, atteso) in [
+            (Ok(Some("prima")), Ok(Some("dopo")), preparato),
+            (Ok(Some("prima")), Ok(Some("prima")), gia_preparato),
+            (Ok(None), Ok(None), aggiornato),
+            (Ok(Some("prima")), Ok(None), aggiornato),
+            (Ok(None), Ok(Some("dopo")), preparato),
+            (Err("lettura fallita"), Ok(None), preparato),
+            (Ok(None), Err("lettura fallita"), preparato),
+        ] {
+            let registro = Rc::new(RefCell::new(Vec::new()));
+            let mut client = ClientFinto {
+                registro: Some(Rc::clone(&registro)),
+                ..Default::default()
+            };
+            let letture = RefCell::new([prima, dopo].into_iter());
+            let messaggio = esegui_aggiorna(&mut client, || {
+                registro.borrow_mut().push("leggi".into());
+                letture
+                    .borrow_mut()
+                    .next()
+                    .expect("lettura imprevista")
+                    .map(|checksum| checksum.map(str::to_owned))
+                    .map_err(|errore| anyhow!(errore))
+            })
+            .unwrap();
+            assert_eq!(messaggio, atteso, "prima: {prima:?}, dopo: {dopo:?}");
+            assert_eq!(
+                *registro.borrow(),
+                [
+                    "leggi",
+                    "iscrivi",
+                    "aggiorna",
+                    "attendi:1:aggiornamento",
+                    "leggi"
+                ]
+            );
+        }
+    }
+}
+
+fn leggi_stato_contando(letture: &Cell<u32>) -> Result<Option<String>> {
+    letture.set(letture.get() + 1);
+    Ok(None)
 }
 
 #[test]
@@ -244,11 +321,15 @@ fn traduce_gli_errori_del_metodo_senza_attendere_il_segnale() {
                 errore_metodo: Some(risposta.clone().into()),
                 ..Default::default()
             };
+            let letture = Cell::new(0);
             assert_eq!(
-                esegui_aggiorna(&mut client).unwrap_err().to_string(),
+                esegui_aggiorna(&mut client, || leggi_stato_contando(&letture))
+                    .unwrap_err()
+                    .to_string(),
                 atteso
             );
             assert_eq!(client.chiamate, ["iscrivi", "aggiorna"]);
+            assert_eq!(letture.get(), 1);
         }
     }
 }
@@ -268,31 +349,47 @@ fn verifica_messaggio_del_segnale_fallito() {
         esito: Some(Ok(esito(1, "aggiornamento", false, messaggio))),
         ..Default::default()
     };
+    let letture = Cell::new(0);
     assert_eq!(
-        esegui_aggiorna(&mut client).unwrap_err().to_string(),
+        esegui_aggiorna(&mut client, || leggi_stato_contando(&letture))
+            .unwrap_err()
+            .to_string(),
         messaggio
     );
     assert_eq!(
         client.chiamate,
         ["iscrivi", "aggiorna", "attendi:1:aggiornamento"]
     );
+    assert_eq!(letture.get(), 1);
 }
 
 #[test]
 fn segnala_il_timeout_in_attesa_del_segnale() {
-    let _lingua = LinguaDiProva::imposta(Lingua::Italiano);
-    let mut client = ClientFinto {
-        esito: Some(Err(anyhow!(tempo_scaduto()))),
-        ..Default::default()
-    };
-    assert_eq!(
-        esegui_aggiorna(&mut client).unwrap_err().to_string(),
-        "Tempo scaduto in attesa di tumasd. Riprova."
-    );
-    assert_eq!(
-        client.chiamate,
-        ["iscrivi", "aggiorna", "attendi:1:aggiornamento"]
-    );
+    for (lingua, atteso) in [
+        (
+            Lingua::Italiano,
+            "Tempo scaduto in attesa di tumasd. Riprova.",
+        ),
+        (Lingua::Inglese, "Timed out waiting for tumasd. Try again."),
+    ] {
+        let _lingua = LinguaDiProva::imposta(lingua);
+        let mut client = ClientFinto {
+            esito: Some(Err(anyhow!(tempo_scaduto()))),
+            ..Default::default()
+        };
+        let letture = Cell::new(0);
+        assert_eq!(
+            esegui_aggiorna(&mut client, || leggi_stato_contando(&letture))
+                .unwrap_err()
+                .to_string(),
+            atteso
+        );
+        assert_eq!(
+            client.chiamate,
+            ["iscrivi", "aggiorna", "attendi:1:aggiornamento"]
+        );
+        assert_eq!(letture.get(), 1);
+    }
 }
 
 #[test]

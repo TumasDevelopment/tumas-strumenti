@@ -49,7 +49,8 @@ Kirigami.ScrollablePage {
             } else {
                 messaggio.type = Kirigami.MessageType.Positive
                 messaggio.text = azione === "update"
-                    ? qsTr("Aggiornamento preparato. L'effetto si vede dal prossimo riavvio.")
+                    ? (uscitaStandard.trim()
+                        || qsTr("Aggiornamento preparato. L'effetto si vede dal prossimo riavvio."))
                     : qsTr("Ritorno alla versione precedente preparato. L'effetto si vede dal prossimo riavvio.")
                 pagina.letturaRichiesta = true
             }

@@ -95,6 +95,8 @@ Se hai aggiunto pacchetti con `rpm-ostree install`, `update` usa
 di Fedora sono più avanti dell'immagine, e in quel caso il sistema resta com'è.
 `update` usa `rpm-ostree upgrade` anche per conservare una modifica già in
 attesa del riavvio, come un tema di avvio appena scelto.
+Se non ci sono novità, `update` lo dice e puoi continuare senza riavviare
+quando non ci sono modifiche in attesa.
 
 ```text
 tumas theme boot PALETTE light|dark

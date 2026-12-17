@@ -67,16 +67,29 @@ pub(crate) trait ClientTumasd {
     fn attendi_operazione_finita(&mut self, id: u64, operazione: &str) -> Result<EsitoOperazione>;
 }
 
-pub(crate) fn esegui_aggiorna(client: &mut impl ClientTumasd) -> Result<&'static str> {
-    esegui_operazione(
-        client,
-        "aggiornamento",
-        ClientTumasd::aggiorna,
-        testo_statico!(
-            "Aggiornamento preparato. Sarà attivo dal prossimo riavvio.",
-            "Update prepared. It will take effect after the next reboot."
+pub(crate) fn esegui_aggiorna(
+    client: &mut impl ClientTumasd,
+    leggi_stato: impl Fn() -> Result<Option<String>>,
+) -> Result<&'static str> {
+    let prima = leggi_stato();
+    let preparato = testo_statico!(
+        "Aggiornamento preparato. Sarà attivo dal prossimo riavvio.",
+        "Update prepared. It will take effect after the next reboot."
+    );
+    esegui_operazione(client, "aggiornamento", ClientTumasd::aggiorna, preparato)?;
+    let dopo = leggi_stato();
+
+    Ok(match (prima, dopo) {
+        (Ok(Some(prima)), Ok(Some(dopo))) if prima == dopo => testo_statico!(
+            "Nessun aggiornamento nuovo. Le modifiche già preparate saranno attive dal prossimo riavvio.",
+            "No new update. The changes already prepared will take effect after the next reboot."
         ),
-    )
+        (Ok(_), Ok(None)) => testo_statico!(
+            "Il sistema è già aggiornato.",
+            "The system is already up to date."
+        ),
+        _ => preparato,
+    })
 }
 
 pub(crate) fn esegui_torna_indietro(client: &mut impl ClientTumasd) -> Result<&'static str> {
