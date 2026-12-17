@@ -5,7 +5,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use anyhow::Context;
+use anyhow::{Context, ensure};
+use serde_json::Value;
 
 use crate::{Errore, Esecutore, Scrittore};
 
@@ -27,7 +28,11 @@ impl Programma {
 
     pub fn tempo_massimo(self, argomenti: &[&str]) -> Duration {
         match (self, argomenti.first().copied()) {
-            (Self::Bootc, Some("upgrade")) => Duration::from_secs(45 * 60),
+            (Self::Bootc, Some("upgrade"))
+            | (Self::RpmOstree, Some("upgrade" | "install" | "uninstall")) => {
+                Duration::from_secs(45 * 60)
+            }
+            (Self::Bootc, Some("status")) => Duration::from_secs(60),
             _ => Duration::from_secs(10 * 60),
         }
     }
@@ -58,12 +63,37 @@ impl Operazione {
     ) -> anyhow::Result<()> {
         match self {
             Self::Aggiorna => esecutore
-                .esegui(Programma::Bootc, &["upgrade"])
+                .esegui(scegli_aggiornamento(esecutore), &["upgrade"])
                 .context("Aggiornamento fallito"),
             Self::TornaIndietro => esecutore
                 .esegui(Programma::Bootc, &["rollback"])
                 .context("Ritorno alla versione precedente fallito"),
             Self::ImpostaTemaAvvio(tema) => tema.applica(esecutore, scrittore),
+        }
+    }
+}
+
+fn scegli_aggiornamento(esecutore: &dyn Esecutore) -> Programma {
+    let leggi_stato = || -> anyhow::Result<Value> {
+        let uscita = esecutore.leggi(Programma::Bootc, &["status", "--json"])?;
+        let stato: Value = serde_json::from_str(&uscita).context("JSON non valido")?;
+        ensure!(stato.is_object(), "JSON non previsto");
+        Ok(stato)
+    };
+
+    match leggi_stato() {
+        Ok(stato)
+            if ["staged", "booted"].into_iter().any(|versione| {
+                stato["status"][versione]["incompatible"].as_bool() == Some(true)
+            }) =>
+        {
+            eprintln!("Pacchetti aggiunti con rpm-ostree: uso rpm-ostree upgrade.");
+            Programma::RpmOstree
+        }
+        Ok(_) => Programma::Bootc,
+        Err(causa) => {
+            eprintln!("Impossibile leggere lo stato di bootc, uso bootc upgrade: {causa:#}");
+            Programma::Bootc
         }
     }
 }
@@ -163,7 +193,12 @@ mod prove {
             (Programma::Bootc, &["upgrade", "--quiet"][..], 2700),
             (Programma::Bootc, &["rollback"][..], 600),
             (Programma::RpmOstree, &["kargs"][..], 600),
-            (Programma::RpmOstree, &["upgrade"][..], 600),
+            (Programma::RpmOstree, &["upgrade"][..], 2700),
+            (Programma::RpmOstree, &["install", "pacchetto"][..], 2700),
+            (Programma::RpmOstree, &["uninstall", "pacchetto"][..], 2700),
+            (Programma::Bootc, &["status"][..], 60),
+            (Programma::Bootc, &["status", "--json"][..], 60),
+            (Programma::RpmOstree, &["status"][..], 600),
             (Programma::Bootc, &["altro", "upgrade"][..], 600),
             (Programma::Bootc, &[][..], 600),
         ] {

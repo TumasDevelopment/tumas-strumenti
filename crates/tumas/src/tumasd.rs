@@ -13,7 +13,7 @@ use crate::lingua::{testo, testo_statico};
 const NOME: &str = "net.tumas.Tumasd1";
 const OGGETTO: &str = "/net/tumas/Tumasd1";
 const TEMPO_MASSIMO: Duration = Duration::from_secs(600);
-const TEMPO_ATTESA_SEGNALE: Duration = Duration::from_secs(45 * 60);
+const TEMPO_ATTESA_SEGNALE: Duration = Duration::from_secs(50 * 60);
 
 fn tempo_scaduto() -> &'static str {
     testo_statico!(

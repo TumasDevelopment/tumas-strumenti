@@ -287,6 +287,19 @@ versione di partenza con `tumas version` e controlla lo stato con `tumas status`
    journalctl -u tumasd
    ```
 
+### Aggiornamento con pacchetti aggiunti
+
+1. In una VM Tumas OS con un aggiornamento disponibile, annota l'immagine in
+   uso con `tumas status`. Scegli un pacchetto Fedora assente dalla VM,
+   aggiungilo con `sudo rpm-ostree install NOME_PACCHETTO` e riavvia.
+2. Esegui `tumas update` e controlla che in `journalctl -u tumasd` compaia
+   `Pacchetti aggiunti con rpm-ostree: uso rpm-ostree upgrade.`
+3. Riavvia e verifica con `rpm -q NOME_PACCHETTO` che il pacchetto sia ancora
+   installato e con `tumas status` che sia in uso la nuova immagine.
+4. Ripeti dalla stessa condizione iniziale della VM, eseguendo `tumas update`
+   subito dopo l'installazione del pacchetto. Controlla la stessa riga nel
+   registro, poi riavvia e verifica di nuovo il pacchetto e l'immagine.
+
 ### Verifica SELinux con `NoNewPrivileges`
 
 Nella VM usa l'unità installata con `NoNewPrivileges=yes`. Esegui

@@ -760,6 +760,7 @@ name = "tumasd"
 version = "0.3.2"
 dependencies = [
  "anyhow",
+ "serde_json",
  "zbus",
 ]
 

@@ -14,6 +14,9 @@ const OTTO_MITTENTI: [&str; 8] = [
     ":1.1", ":1.2", ":1.3", ":1.4", ":1.5", ":1.6", ":1.7", ":1.8",
 ];
 const ATTESA: Duration = Duration::from_secs(5);
+const STATO_COMPATIBILE: &str =
+    r#"{"status":{"booted":{"incompatible":false},"staged":null,"rollback":null}}"#;
+const STATO_INCOMPATIBILE: &str = r#"{"status":{"booted":{"incompatible":true},"staged":null}}"#;
 
 type EsitoPolkit = anyhow::Result<bool>;
 
@@ -21,6 +24,7 @@ type EsitoPolkit = anyhow::Result<bool>;
 enum Evento {
     Autorizza(String, String),
     Comando(Programma, Vec<String>),
+    Legge(Programma, Vec<String>),
     Scrive(String, String, u32),
 }
 
@@ -30,6 +34,8 @@ struct Registro {
     esiti_auth: VecDeque<EsitoPolkit>,
     attese_auth: VecDeque<mpsc::Receiver<EsitoPolkit>>,
     comando_fallisce: bool,
+    lettura_fallisce: bool,
+    stato_bootc: Option<&'static str>,
     blocco: Option<mpsc::Receiver<()>>,
 }
 
@@ -75,6 +81,16 @@ impl Esecutore for Finti {
         }
         anyhow::ensure!(!fallisce, "comando di prova fallito");
         Ok(())
+    }
+
+    fn leggi(&self, programma: Programma, argomenti: &[&str]) -> anyhow::Result<String> {
+        let mut registro = self.0.lock().unwrap();
+        registro.eventi.push(Evento::Legge(
+            programma,
+            argomenti.iter().map(|arg| (*arg).into()).collect(),
+        ));
+        anyhow::ensure!(!registro.lettura_fallisce, "lettura di prova fallita");
+        Ok(registro.stato_bootc.unwrap_or(STATO_COMPATIBILE).into())
     }
 }
 
@@ -138,6 +154,10 @@ fn comando(programma: Programma, args: &[&str]) -> Evento {
     Evento::Comando(programma, args.iter().map(|arg| (*arg).into()).collect())
 }
 
+fn lettura_stato() -> Evento {
+    Evento::Legge(Programma::Bootc, vec!["status".into(), "--json".into()])
+}
+
 fn successo(servizio: &Servizio<Finti>, rx: &mpsc::Receiver<Segnale>, id: u64, nome: &str) {
     let (id_segnale, operazione, riuscita, messaggio) = rx.recv_timeout(ATTESA).unwrap();
     assert_eq!(
@@ -165,7 +185,10 @@ fn aggiornamento_e_ritorno_con_una_sola_operazione_alla_volta() {
     sblocca.send(()).unwrap();
     successo(&servizio, &rx, id_aggiornamento, "aggiornamento");
     let upgrade = comando(Programma::Bootc, &["upgrade"]);
-    assert_eq!(finti.eventi(), [autorizzazione("aggiorna"), upgrade]);
+    assert_eq!(
+        finti.eventi(),
+        [autorizzazione("aggiorna"), lettura_stato(), upgrade]
+    );
     let id_ritorno = chiama(servizio.torna_indietro(MITTENTE)).unwrap();
     assert_eq!(id_ritorno, id_aggiornamento + 1);
     successo(
@@ -176,6 +199,87 @@ fn aggiornamento_e_ritorno_con_una_sola_operazione_alla_volta() {
     );
     let rollback = comando(Programma::Bootc, &["rollback"]);
     assert_eq!(finti.eventi(), [autorizzazione("torna-indietro"), rollback]);
+}
+
+#[test]
+fn aggiorna_con_il_programma_indicato_dallo_stato_di_bootc() {
+    for (stato, atteso) in [
+        (Some(STATO_COMPATIBILE), Programma::Bootc),
+        (Some(STATO_INCOMPATIBILE), Programma::RpmOstree),
+        (
+            Some(r#"{"status":{"booted":{"incompatible":false},"staged":{"incompatible":true}}}"#),
+            Programma::RpmOstree,
+        ),
+        (
+            Some(r#"{"status":{"booted":{"incompatible":true},"staged":{"incompatible":false}}}"#),
+            Programma::RpmOstree,
+        ),
+        (
+            Some(r#"{"status":{"rollback":{"incompatible":true}}}"#),
+            Programma::Bootc,
+        ),
+        (
+            Some(r#"{"status":{"booted":{},"staged":{}}}"#),
+            Programma::Bootc,
+        ),
+        (Some("testo non JSON"), Programma::Bootc),
+        (None, Programma::Bootc),
+        (Some("null"), Programma::Bootc),
+        (Some("[]"), Programma::Bootc),
+        (Some("42"), Programma::Bootc),
+        (Some("{}"), Programma::Bootc),
+        (
+            Some(r#"{"status":{"booted":{"incompatible":"true"},"staged":null},"altro":true}"#),
+            Programma::Bootc,
+        ),
+    ] {
+        let (servizio, finti, rx) = prepara();
+        {
+            let mut registro = finti.0.lock().unwrap();
+            registro.stato_bootc = stato;
+            registro.lettura_fallisce = stato.is_none();
+        }
+        let id = chiama(servizio.aggiorna(MITTENTE)).unwrap();
+        successo(&servizio, &rx, id, "aggiornamento");
+        assert_eq!(
+            finti.eventi(),
+            [
+                autorizzazione("aggiorna"),
+                lettura_stato(),
+                comando(atteso, &["upgrade"]),
+            ],
+            "Stato di prova: {stato:?}"
+        );
+    }
+}
+
+#[test]
+fn errore_di_rpm_ostree_upgrade_notificato() {
+    let (servizio, finti, rx) = prepara();
+    {
+        let mut registro = finti.0.lock().unwrap();
+        registro.stato_bootc = Some(STATO_INCOMPATIBILE);
+        registro.comando_fallisce = true;
+    }
+    let id = chiama(servizio.aggiorna(MITTENTE)).unwrap();
+    let (id_segnale, operazione, riuscita, messaggio) = rx.recv_timeout(ATTESA).unwrap();
+    assert_eq!(
+        (id_segnale, operazione.as_str(), riuscita),
+        (id, "aggiornamento", false)
+    );
+    assert_eq!(
+        messaggio,
+        "Aggiornamento non riuscito. Dettagli nel registro di sistema: journalctl -u tumasd."
+    );
+    assert_eq!(servizio.operazione_in_corso(), "");
+    assert_eq!(
+        finti.eventi(),
+        [
+            autorizzazione("aggiorna"),
+            lettura_stato(),
+            comando(Programma::RpmOstree, &["upgrade"]),
+        ]
+    );
 }
 
 #[test]
@@ -284,6 +388,7 @@ fn verifica_lenta_non_blocca_un_altro_mittente_autorizzato() {
         [
             autorizzazione("aggiorna"),
             Evento::Autorizza(altro_mittente.into(), "net.tumas.tumasd.aggiorna".into()),
+            lettura_stato(),
             comando(Programma::Bootc, &["upgrade"]),
         ]
     );

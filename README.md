@@ -90,6 +90,10 @@ tumas rollback
 `update` prepara l'aggiornamento di Tumas OS per il prossimo avvio.
 `rollback` prepara il ritorno alla versione precedente per il prossimo avvio.
 
+Se hai aggiunto pacchetti con `rpm-ostree install`, `update` usa
+`rpm-ostree upgrade` e li conserva. L'aggiornamento può fallire se i pacchetti
+di Fedora sono più avanti dell'immagine, e in quel caso il sistema resta com'è.
+
 ```text
 tumas theme boot PALETTE light|dark
 ```
@@ -602,6 +606,13 @@ un'operazione. Il servizio ne gestisce una alla volta e comunica l'esito con
 il segnale `OperazioneFinita(id, operazione, riuscita, messaggio)`. Il metodo
 `OperazioneInCorso` restituisce il nome dell'operazione corrente o una stringa
 vuota.
+
+Per `Aggiorna`, dopo l'autorizzazione il servizio legge `bootc status --json`.
+Se ci sono pacchetti aggiunti nella versione avviata o in quella in attesa,
+usa `rpm-ostree upgrade` e li conserva. Se i pacchetti di Fedora sono più
+avanti dell'immagine, l'aggiornamento può fallire e il sistema resta com'è.
+Negli altri casi usa `bootc upgrade` e, se lo stato è illeggibile, ne scrive la
+causa nel registro di sistema.
 
 Polkit verifica l'azione associata a ciascun metodo che richiede un'operazione.
 

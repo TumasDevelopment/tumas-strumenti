@@ -324,5 +324,5 @@ fn concede_almeno_dieci_minuti() {
     let durata = TEMPO_MASSIMO;
     assert!(durata >= Duration::from_secs(600));
     let durata_attesa_segnale = TEMPO_ATTESA_SEGNALE;
-    assert!(durata_attesa_segnale >= Duration::from_secs(2700));
+    assert!(durata_attesa_segnale >= Duration::from_secs(3000));
 }

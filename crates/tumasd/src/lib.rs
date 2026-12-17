@@ -28,6 +28,7 @@ pub trait Autorizzatore: Sync {
 
 pub trait Esecutore: Send + Sync {
     fn esegui(&self, programma: Programma, argomenti: &[&str]) -> anyhow::Result<()>;
+    fn leggi(&self, programma: Programma, argomenti: &[&str]) -> anyhow::Result<String>;
 }
 
 pub trait Scrittore: Send + Sync {
