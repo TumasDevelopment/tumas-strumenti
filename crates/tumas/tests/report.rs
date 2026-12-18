@@ -5,6 +5,7 @@ use std::{
     os::unix::fs::{PermissionsExt, symlink},
     path::PathBuf,
     process::{self, Command},
+    time::{Duration, Instant},
 };
 
 const PREDEFINITO: &str = "home/tumas-report-20261217-143005.txt";
@@ -446,5 +447,70 @@ fn data_non_valida_o_mancante_e_home_vuota() {
     errore(prova.tumas("it", &[]).env("HOME", ""), "HOME non impostata");
     for cartella in ["home", "lavoro"] {
         assert_eq!(fs::read_dir(prova.0.join(cartella)).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn interrompe_journalctl_e_scrive_tutte_le_sezioni() {
+    let prova = Prova::nuova("journalctl-bloccato");
+    prova.scrivi("journalctl", "#!/bin/sh\nexec sleep 30\n");
+    let inizio = Instant::now();
+    successo(prova.tumas("it", &[]).env("TUMAS_REPORT_TEMPO_MAX", "1"));
+    assert!(inizio.elapsed() < Duration::from_secs(15));
+
+    let testo = prova.report(PREDEFINITO);
+    assert_eq!(testo.matches("\n=== ").count(), TITOLI.len());
+    for (titolo, _, _) in &TITOLI[8..] {
+        let atteso = format!(
+            "=== {titolo} ===\nComando interrotto dopo 1 secondi: journalctl non ha risposto.\n\n"
+        );
+        assert!(testo.contains(&atteso), "{testo}");
+    }
+}
+
+#[test]
+fn conserva_l_output_parziale_con_le_pipe_aperte() {
+    let prova = Prova::nuova("pipe-aperte");
+    prova.scrivi(
+        "df",
+        "#!/bin/sh\necho parziale\nprintf 'peer 192.0.'\necho '2.23: errore' >&2\nsleep 30 &\nwait\n",
+    );
+    let inizio = Instant::now();
+    successo(prova.tumas("it", &[]).env("TUMAS_REPORT_TEMPO_MAX", "1"));
+    assert!(inizio.elapsed() < Duration::from_secs(15));
+
+    let testo = prova.report(PREDEFINITO);
+    assert_eq!(testo.matches("\n=== ").count(), TITOLI.len());
+    assert!(testo.contains(
+        "=== Spazio su disco ===\nComando interrotto dopo 1 secondi: df non ha risposto.\nparziale\npeer <ip>: errore\n\n=== Servizi falliti di sistema ===\n"
+    ));
+}
+
+#[test]
+fn segnala_in_inglese_un_comando_interrotto() {
+    let prova = Prova::nuova("tempo-inglese");
+    prova.scrivi("df", "#!/bin/sh\nexec sleep 30\n");
+    successo(prova.tumas("en", &[]).env("TUMAS_REPORT_TEMPO_MAX", "1"));
+
+    let testo = prova.report(PREDEFINITO);
+    assert_eq!(testo.matches("\n=== ").count(), TITOLI.len());
+    assert!(testo.contains(
+        "=== Disk space ===\nCommand stopped after 1 seconds: df did not respond.\n\n=== System failed services ===\n"
+    ));
+}
+
+#[test]
+fn ignora_un_tempo_massimo_non_valido() {
+    let prova = Prova::nuova("tempo-non-valido");
+    for valore in ["abc", "0", "", "-1"] {
+        let argomenti = ["--output", &format!("report-{valore}.txt")];
+        successo(
+            prova
+                .tumas("it", &argomenti)
+                .env("TUMAS_REPORT_TEMPO_MAX", valore),
+        );
+        let testo = prova.report(&format!("lavoro/{}", argomenti[1]));
+        sezioni(&testo, false);
+        assert!(!testo.contains("Comando interrotto"), "{testo}");
     }
 }

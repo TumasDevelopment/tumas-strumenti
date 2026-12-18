@@ -2,10 +2,13 @@ use std::{
     env,
     fmt::Write as _,
     fs::{self, File, OpenOptions, Permissions},
-    io::{self, Write},
+    io::{self, Read, Write},
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::Path,
     process::{Command, ExitCode, Output, Stdio},
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, bail};
@@ -17,7 +20,14 @@ use crate::{
 };
 
 pub(crate) fn esegui(output: Option<&Path>) -> Result<ExitCode> {
-    let data = data()?;
+    let tempo_massimo = Duration::from_secs(
+        env::var("TUMAS_REPORT_TEMPO_MAX")
+            .ok()
+            .and_then(|valore| valore.parse::<u64>().ok())
+            .filter(|&secondi| secondi > 0)
+            .unwrap_or(30),
+    );
+    let data = data(tempo_massimo)?;
     let predefinito;
     let file = match output {
         Some(file) => file,
@@ -50,7 +60,7 @@ pub(crate) fn esegui(output: Option<&Path>) -> Result<ExitCode> {
         )),
     };
 
-    if let Err(errore) = scrivi(aperto, &data) {
+    if let Err(errore) = scrivi(aperto, &data, tempo_massimo) {
         let errore = match fs::remove_file(file) {
             Ok(()) => errore.to_string(),
             Err(rimozione) if rimozione.kind() == io::ErrorKind::NotFound => errore.to_string(),
@@ -79,25 +89,125 @@ pub(crate) fn esegui(output: Option<&Path>) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn scrivi(mut file: File, data: &str) -> io::Result<()> {
+fn scrivi(mut file: File, data: &str, tempo_massimo: Duration) -> io::Result<()> {
     file.set_permissions(Permissions::from_mode(0o600))?;
-    file.write_all(raccogli(data).as_bytes())?;
+    file.write_all(raccogli(data, tempo_massimo).as_bytes())?;
     file.sync_all()
 }
 
-fn sistema(variabile: &str, nome: &str, argomenti: &[&str]) -> io::Result<Output> {
-    comando_sostituibile(variabile, nome)
-        .args(argomenti)
-        .env("LC_ALL", "C.UTF-8")
-        .stdin(Stdio::null())
-        .output()
+struct EsitoComando {
+    output: Output,
+    interrotto: Option<u64>,
 }
 
-fn data() -> Result<String> {
-    let output = sistema("TUMAS_DATE", "date", &["+%Y%m%d-%H%M%S"])
+enum Pezzo {
+    Stdout(Vec<u8>),
+    Stderr(Vec<u8>),
+}
+
+fn leggi_flusso(
+    mut tubo: impl Read + Send + 'static,
+    pezzo: fn(Vec<u8>) -> Pezzo,
+    invia: mpsc::Sender<io::Result<Pezzo>>,
+) -> io::Result<()> {
+    thread::Builder::new().spawn(move || {
+        let mut buffer = [0; 8192];
+        loop {
+            match tubo.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if invia.send(Ok(pezzo(buffer[..n].to_vec()))).is_err() {
+                        break;
+                    }
+                }
+                Err(errore) if errore.kind() == io::ErrorKind::Interrupted => continue,
+                Err(errore) => {
+                    let _ = invia.send(Err(errore));
+                    break;
+                }
+            }
+        }
+    })?;
+    Ok(())
+}
+
+fn esegui_comando(comando: &mut Command, tempo_massimo: Duration) -> io::Result<EsitoComando> {
+    let mut figlio = comando
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let inizio = Instant::now();
+    let (invia, ricevi) = mpsc::channel();
+    let stdout = figlio.stdout.take().unwrap();
+    let stderr = figlio.stderr.take().unwrap();
+    let stato: io::Result<_> = (|| {
+        leggi_flusso(stdout, Pezzo::Stdout, invia.clone())?;
+        leggi_flusso(stderr, Pezzo::Stderr, invia)?;
+        loop {
+            if let Some(stato) = figlio.try_wait()? {
+                return Ok(Some(stato));
+            }
+            let rimanente = tempo_massimo.saturating_sub(inizio.elapsed());
+            if rimanente.is_zero() {
+                return Ok(None);
+            }
+            thread::sleep(rimanente.min(Duration::from_millis(10)));
+        }
+    })();
+    let (status, interrotto) = match stato {
+        Ok(Some(stato)) => (stato, None),
+        esito => {
+            let _ = figlio.kill();
+            let attesa = figlio.wait();
+            esito?;
+            (attesa?, Some(tempo_massimo.as_secs()))
+        }
+    };
+
+    // Un discendente può tenere aperti i tubi dopo la fine del comando.
+    let inizio = Instant::now();
+    let margine = Duration::from_secs(1);
+    let mut output = Output {
+        status,
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+    };
+    while let Some(rimanente) = margine.checked_sub(inizio.elapsed()) {
+        match ricevi.recv_timeout(rimanente) {
+            Ok(Ok(Pezzo::Stdout(byte))) => output.stdout.extend(byte),
+            Ok(Ok(Pezzo::Stderr(byte))) => output.stderr.extend(byte),
+            Ok(Err(errore)) if interrotto.is_none() => return Err(errore),
+            Ok(Err(_)) => {}
+            Err(_) => break,
+        }
+    }
+    Ok(EsitoComando { output, interrotto })
+}
+
+fn sistema(
+    variabile: &str,
+    nome: &str,
+    argomenti: &[&str],
+    tempo_massimo: Duration,
+) -> io::Result<EsitoComando> {
+    let mut comando = comando_sostituibile(variabile, nome);
+    comando.args(argomenti).env("LC_ALL", "C.UTF-8");
+    esegui_comando(&mut comando, tempo_massimo)
+}
+
+fn data(tempo_massimo: Duration) -> Result<String> {
+    let output = sistema("TUMAS_DATE", "date", &["+%Y%m%d-%H%M%S"], tempo_massimo)
         .map_err(|errore| errore.to_string())
-        .and_then(|output| {
-            if output.status.success() {
+        .and_then(|esito| {
+            let output = esito.output;
+            if let Some(secondi) = esito.interrotto {
+                Err(testo!(
+                    "il comando date non ha risposto entro {n} secondi.",
+                    "the date command did not respond within {n} seconds.",
+                    n = secondi
+                ))
+            } else if output.status.success() {
                 Ok(output)
             } else {
                 Err(descrivi_uscita(output.status, "date"))
@@ -124,7 +234,7 @@ fn data() -> Result<String> {
     Ok(valore.to_owned())
 }
 
-fn segreti() -> (Segreti, bool) {
+fn segreti(tempo_massimo: Duration) -> (Segreti, bool) {
     let leggi = |file| {
         let byte = fs::read(percorso(file)).unwrap_or_default();
         String::from_utf8_lossy(&byte).into_owned()
@@ -152,8 +262,11 @@ fn segreti() -> (Segreti, bool) {
         "TUMAS_NMCLI",
         "nmcli",
         &["-t", "-e", "yes", "-f", "NAME,TYPE", "connection", "show"],
+        tempo_massimo,
     )
     .ok()
+    .filter(|esito| esito.interrotto.is_none())
+    .map(|esito| esito.output)
     .filter(|output| output.status.success());
     let reti = nmcli.as_ref().map_or_else(Vec::new, |output| {
         analizza_nmcli(&String::from_utf8_lossy(&output.stdout))
@@ -170,8 +283,8 @@ fn segreti() -> (Segreti, bool) {
     )
 }
 
-fn raccogli(data: &str) -> String {
-    let (segreti, nmcli) = segreti();
+fn raccogli(data: &str, tempo_massimo: Duration) -> String {
+    let (segreti, nmcli) = segreti(tempo_massimo);
     let mut testo = testo!(
         "Report tecnico di Tumas OS (tumas report)\n\
          Data: {data}\n\
@@ -201,12 +314,8 @@ fn raccogli(data: &str) -> String {
         (testo_statico!("Codec H.264", "Codec H.264"), "tumas codec status", &["codec", "status"]),
     ];
     for (titolo, nome, argomenti) in tumas {
-        let output = env::current_exe().and_then(|exe| {
-            Command::new(exe)
-                .args(argomenti)
-                .stdin(Stdio::null())
-                .output()
-        });
+        let output = env::current_exe()
+            .and_then(|exe| esegui_comando(Command::new(exe).args(argomenti), tempo_massimo));
         aggiungi(titolo, nome, output);
     }
 
@@ -226,7 +335,8 @@ fn raccogli(data: &str) -> String {
             "journalctl", "TUMAS_JOURNALCTL", &["-b", "-1", "-p", "err", "--no-pager", "--no-hostname", "-n", "300"]),
     ];
     for (titolo, nome, variabile, argomenti) in comandi {
-        aggiungi(titolo, nome, sistema(variabile, nome, argomenti));
+        let output = sistema(variabile, nome, argomenti, tempo_massimo);
+        aggiungi(titolo, nome, output);
     }
     testo
 }
@@ -236,15 +346,28 @@ fn sezione(
     segreti: &Segreti,
     titolo: &str,
     nome: &str,
-    output: io::Result<Output>,
+    output: io::Result<EsitoComando>,
 ) {
     writeln!(testo, "=== {titolo} ===").unwrap();
     let inizio = testo.len();
+    if let Ok(esito) = &output
+        && let Some(secondi) = esito.interrotto
+    {
+        testo.push_str(&testo!(
+            "Comando interrotto dopo {n} secondi: {nome} non ha risposto.\n",
+            "Command stopped after {n} seconds: {nome} did not respond.\n",
+            n = secondi,
+            nome = nome
+        ));
+    }
+    let inizio_flussi = testo.len();
     let mut aggiungi = |parte: &str| testo.push_str(&oscura(parte, segreti));
     match output {
-        Ok(output) => {
-            if !(output.status.success()
-                || nome == "coredumpctl" && output.status.code() == Some(1))
+        Ok(esito) => {
+            let output = esito.output;
+            if esito.interrotto.is_none()
+                && !(output.status.success()
+                    || nome == "coredumpctl" && output.status.code() == Some(1))
             {
                 let errore = testo!(
                     "Comando non riuscito: {motivo}\n",
@@ -260,8 +383,8 @@ fn sezione(
                 && !output.stderr.is_empty()
             {
                 // I due flussi possono ricomporre un indirizzo sulla stessa riga.
-                let sezione = oscura(&testo[inizio..], segreti);
-                testo.truncate(inizio);
+                let sezione = oscura(&testo[inizio_flussi..], segreti);
+                testo.truncate(inizio_flussi);
                 testo.push_str(&sezione);
             }
         }
