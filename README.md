@@ -615,12 +615,15 @@ l'autorizzazione di un amministratore e diventano effettive dopo il riavvio.
 | --- | --- | --- |
 | `compat` | AppImage e programmi Linux meno recenti | |
 | `python` | Strumenti per installare programmi Python | |
-| `java` | Java 25 | circa 240 MB |
+| `java` | Java 25 | |
 | `dotnet` | .NET 10 per programmi Linux | circa 80 MB |
-| `opencl` | Calcolo sulla scheda grafica con OpenCL | circa 220 MB |
+| `opencl` | Calcolo sulla scheda grafica con OpenCL | circa 270 MB |
 | `gtk2` | Programmi GTK 2 | |
-| `qt5` | Programmi Qt 5 | |
+| `qt5` | Programmi Qt 5 | circa 180 MB |
 | `windows` | Componenti aggiuntivi per programmi Windows | |
+
+La parte principale di Java è già nell'immagine, perciò il gruppo
+`java` occupa poco spazio.
 
 ### Report per l'assistenza
 

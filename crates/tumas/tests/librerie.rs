@@ -101,11 +101,11 @@ fn mostra_tutti_gli_stati_e_i_testi_nelle_due_lingue() {
         "GRUPPO   DESCRIZIONE                                           DIMENSIONE    STATO",
         "compat   Librerie per AppImage e programmi Linux meno recenti                installato",
         "python   Strumenti per installare programmi Python                           pronto, serve un riavvio",
-        "java     Java 25                                               circa 240 MB  tolto al prossimo riavvio",
+        "java     Java 25                                                             tolto al prossimo riavvio",
         "dotnet   .NET 10 per programmi Linux                           circa 80 MB   non installato",
-        "opencl   Calcolo sulla scheda grafica con OpenCL               circa 220 MB  non installato",
+        "opencl   Calcolo sulla scheda grafica con OpenCL               circa 270 MB  non installato",
         "gtk2     Programmi GTK 2                                                     non installato",
-        "qt5      Programmi Qt 5                                                      non installato",
+        "qt5      Programmi Qt 5                                        circa 180 MB  non installato",
         "windows  Componenti aggiuntivi per i programmi Windows                       installato in parte",
         "Per installare un gruppo di librerie: tumas libs install GRUPPO",
         "Alcune modifiche saranno attive dopo il riavvio.",
@@ -114,11 +114,11 @@ fn mostra_tutti_gli_stati_e_i_testi_nelle_due_lingue() {
         "GROUP    DESCRIPTION                                      SIZE          STATUS",
         "compat   Libraries for AppImage and older Linux programs                installed",
         "python   Tools to install Python programs                               ready, reboot needed",
-        "java     Java 25                                          about 240 MB  removed at the next reboot",
+        "java     Java 25                                                        removed at the next reboot",
         "dotnet   .NET 10 for Linux programs                       about 80 MB   not installed",
-        "opencl   Graphics card computing with OpenCL              about 220 MB  not installed",
+        "opencl   Graphics card computing with OpenCL              about 270 MB  not installed",
         "gtk2     GTK 2 programs                                                 not installed",
-        "qt5      Qt 5 programs                                                  not installed",
+        "qt5      Qt 5 programs                                    about 180 MB  not installed",
         "windows  Extra components for Windows programs                          partly installed",
         "To install a library group: tumas libs install GROUP",
         "Some changes will take effect after the reboot.",
@@ -213,7 +213,7 @@ fn ignora_i_pacchetti_del_deployment_di_rollback() {
     assert!(elenco.contains(
         "gtk2     Programmi GTK 2                                                     installato\n"
     ));
-    assert!(elenco.contains("java     Java 25                                               circa 240 MB  non installato\n"));
+    assert!(elenco.contains("java     Java 25                                                             non installato\n"));
     assert!(elenco.ends_with("Per installare un gruppo di librerie: tumas libs install GRUPPO\n"));
 }
 

@@ -139,7 +139,7 @@ fn metadati(gruppo: &str) -> (&'static str, Option<u32>) {
             ),
             None,
         ),
-        "java" => ("Java 25", Some(240)),
+        "java" => ("Java 25", None),
         "dotnet" => (
             testo_statico!(".NET 10 per programmi Linux", ".NET 10 for Linux programs"),
             Some(80),
@@ -149,10 +149,10 @@ fn metadati(gruppo: &str) -> (&'static str, Option<u32>) {
                 "Calcolo sulla scheda grafica con OpenCL",
                 "Graphics card computing with OpenCL"
             ),
-            Some(220),
+            Some(270),
         ),
         "gtk2" => (testo_statico!("Programmi GTK 2", "GTK 2 programs"), None),
-        "qt5" => (testo_statico!("Programmi Qt 5", "Qt 5 programs"), None),
+        "qt5" => (testo_statico!("Programmi Qt 5", "Qt 5 programs"), Some(180)),
         "windows" => (
             testo_statico!(
                 "Componenti aggiuntivi per i programmi Windows",
@@ -315,9 +315,9 @@ mod prove {
                 let (descrizione, dimensione) = metadati(gruppo.nome);
                 assert!(!descrizione.is_empty());
                 let attesa = match gruppo.nome {
-                    "java" => Some(240),
                     "dotnet" => Some(80),
-                    "opencl" => Some(220),
+                    "opencl" => Some(270),
+                    "qt5" => Some(180),
                     _ => None,
                 };
                 assert_eq!(dimensione, attesa, "{}", gruppo.nome);
