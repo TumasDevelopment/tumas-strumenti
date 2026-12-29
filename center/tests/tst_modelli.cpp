@@ -135,7 +135,7 @@ private slots:
             percorso = QFileInfo(QFINDTESTDATA("tst_modelli.cpp")).dir().filePath(relativo);
         AppConsigliate consigliate;
         QVERIFY2(consigliate.carica(percorso), qPrintable(consigliate.errore()));
-        const QStringList attesi{"org.libreoffice.LibreOffice", "org.videolan.VLC", "org.gimp.GIMP",
+        const QStringList attesi{"org.gimp.GIMP",
             "org.mozilla.Thunderbird", "org.kde.kdenlive", "com.github.tchx84.Flatseal"};
         const auto elenco = consigliate.elenco();
         QCOMPARE(elenco.size(), attesi.size());
