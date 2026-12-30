@@ -1,6 +1,7 @@
 [
   {"id": "org.gimp.GIMP", "nome": "GIMP", "descrizione": "Editor di immagini e fotografie."},
   {"id": "org.mozilla.Thunderbird", "nome": "Thunderbird", "descrizione": "Posta elettronica e calendario."},
+  {"id": "org.onlyoffice.desktopeditors", "nome": "ONLYOFFICE", "descrizione": "Documenti, fogli e presentazioni, in alternativa a LibreOffice."},
   {"id": "org.kde.kdenlive", "nome": "Kdenlive", "descrizione": "Montaggio video."},
   {"id": "com.github.tchx84.Flatseal", "nome": "Flatseal", "descrizione": "Gestisce i permessi delle applicazioni Flatpak."}
 ]

@@ -136,7 +136,8 @@ private slots:
         AppConsigliate consigliate;
         QVERIFY2(consigliate.carica(percorso), qPrintable(consigliate.errore()));
         const QStringList attesi{"org.gimp.GIMP",
-            "org.mozilla.Thunderbird", "org.kde.kdenlive", "com.github.tchx84.Flatseal"};
+            "org.mozilla.Thunderbird", "org.onlyoffice.desktopeditors",
+            "org.kde.kdenlive", "com.github.tchx84.Flatseal"};
         const auto elenco = consigliate.elenco();
         QCOMPARE(elenco.size(), attesi.size());
         for (qsizetype i = 0; i < elenco.size(); ++i) {
