@@ -18,7 +18,7 @@ const QByteArray profilo = R"({
         {"nome":"Desktop","percorso":"/sorgente/Desktop","file":3,"byte":3072},
         {"nome":"Documents","percorso":"/sorgente/Documents","file":12,"byte":1048576},
         {"nome":"Pictures","percorso":"/sorgente/Pictures","file":2,"byte":2048},
-        {"nome":"Music","percorso":"/sorgente/Music","file":1,"byte":1024},
+        {"nome":"Music","percorso":"/sorgente/Music","file":1,"byte":12},
         {"nome":"Videos","percorso":"/sorgente/Videos","file":1,"byte":1073741824},
         {"nome":"OneDrive/Documents","percorso":"/sorgente/OneDrive/Documents","file":2,"byte":1024},
         {"nome":"OneDrive/Documenti","percorso":"/sorgente/OneDrive/Documenti","file":5,"byte":2048}
@@ -167,6 +167,8 @@ exit "$(cat "$TUMAS_MIGRA_PROVA/codice-$risposta")"
         QVERIFY(scelta && scelta->isVisible());
         QCOMPARE(scelta->property("currentIndex").toInt(), 0);
         QCOMPARE(scelta->property("currentText").toString(), "Utente d'esempio (" + QString::fromUtf8(radice) + ")");
+        auto *contenuto = scelta->property("contentItem").value<QQuickItem *>();
+        QVERIFY(contenuto && !contenuto->inherits("QQuickText"));
         for (const auto *nome : {"nessunProfilo", "ntfsNonMontate", "bitlocker", "erroriLettura"})
             QVERIFY(!controllo(pagina, nome)->isVisible());
 
@@ -210,6 +212,8 @@ exit "$(cat "$TUMAS_MIGRA_PROVA/codice-$risposta")"
         const auto *onedrive = controllo(pagina, "copiaOneDrive");
         QVERIFY(onedrive && onedrive->isVisible() && !onedrive->property("checked").toBool());
         QVERIFY(testo(pagina, "cartella-documents").contains("12 file"));
+        QVERIFY(testo(pagina, "cartella-music").contains("12 byte"));
+        QVERIFY(testo(pagina, "cartella-desktop").contains("KiB"));
         QVERIFY(testo(pagina, "cartella-videos").contains("GiB"));
         for (const auto &nome : tutte.split(',')) {
             const auto oggetto = QString("cartella-") + QString::fromLatin1(nome);

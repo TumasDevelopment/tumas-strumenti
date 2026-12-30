@@ -72,6 +72,8 @@ Kirigami.ScrollablePage {
     }
 
     function dimensione(byte) {
+        if (byte < 1024)
+            return qsTr("%1 byte").arg(byte)
         if (byte >= 1073741824)
             return qsTr("%1 GiB").arg((byte / 1073741824).toLocaleString(Qt.locale(), "f", 1))
         if (byte >= 1048576)
@@ -303,18 +305,17 @@ Kirigami.ScrollablePage {
             currentIndex: -1
             displayText: currentIndex < 0 ? qsTr("Scegli un profilo") : currentText
             model: pagina.profili.map(profilo => qsTr("%1 (%2)").arg(profilo.nome).arg(profilo.radice))
-            contentItem: Etichetta {
-                text: sceltaProfilo.displayText
-                verticalAlignment: Text.AlignVCenter
-            }
             delegate: Controls.ItemDelegate {
                 id: opzione
                 required property string modelData
                 required property int index
-                width: sceltaProfilo.width
+                width: ListView.view ? ListView.view.width : sceltaProfilo.width
                 text: modelData
                 highlighted: sceltaProfilo.highlightedIndex === index
-                contentItem: Etichetta { text: opzione.text }
+                contentItem: Etichetta {
+                    text: opzione.text
+                    color: opzione.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                }
             }
         }
         Repeater {
