@@ -14,9 +14,12 @@ Kirigami.ScrollablePage {
     property var programmi: null
     property var dualboot: null
     property var vm: null
+    property var componenti: null
     property bool statoAppNoto: false
     readonly property bool disponibile: !comando.occupato && operazione === ""
         && !letturaRichiesta && lettureInAttesa.length === 0
+    readonly property bool wineSistema: statoPc !== null
+        && typeof statoPc.wine === "string" && statoPc.wine.length > 0
     readonly property var requisitiVm: ({
         virtualizzazione: qsTr("virtualizzazione"),
         kvm: qsTr("KVM"),
@@ -65,7 +68,8 @@ Kirigami.ScrollablePage {
     function termina(errore) {
         const messaggi = {
             status: erroreStato, list: erroreElenco, dualboot: erroreDualboot,
-            vm: erroreVm, install: erroreInstallazione
+            vm: erroreVm, add: erroreComponenti, componente: erroreComponenti,
+            install: erroreInstallazione
         }
         messaggi[operazione].text = errore
         operazione = ""
@@ -94,6 +98,15 @@ Kirigami.ScrollablePage {
             && dati.mancanti.every(voce => typeof voce === "string")
             && dati.programmi && ["winboat", "podman", "podman_compose", "freerdp"].every(
                 nome => typeof dati.programmi[nome] === "boolean")
+    }
+
+    function componentiValidi(dati) {
+        return typeof dati.destinazione === "string" && Array.isArray(dati.componenti)
+            && dati.componenti.every(voce => voce !== null && typeof voce === "object"
+                && !Array.isArray(voce) && typeof voce.nome === "string"
+                && typeof voce.titolo === "string" && typeof voce.scopo === "string"
+                && typeof voce.dimensione_mb === "number" && typeof voce.licenza === "string"
+                && datoOpzionale(voce.nota, "string"))
     }
 
     function testoPartizioni(partizioni, ntfs) {
@@ -133,7 +146,7 @@ Kirigami.ScrollablePage {
             && pagina.operazione === "" && !pagina.comando.occupato
         onTriggered: {
             if (pagina.lettureInAttesa.length === 0) {
-                pagina.lettureInAttesa = ["status", "list", "dualboot", "vm"]
+                pagina.lettureInAttesa = ["status", "list", "dualboot", "vm", "add"]
                 pagina.letturaRichiesta = false
                 pagina.statoAppNoto = false
                 erroreStato.text = ""
@@ -142,6 +155,8 @@ Kirigami.ScrollablePage {
                 avvisoDualboot.text = ""
                 erroreVm.text = ""
                 avvisoVm.text = ""
+                erroreComponenti.text = ""
+                avvisoComponenti.text = ""
             }
             pagina.operazione = pagina.lettureInAttesa[0]
             pagina.lettureInAttesa = pagina.lettureInAttesa.slice(1)
@@ -155,8 +170,20 @@ Kirigami.ScrollablePage {
 
         function onFinito(codiceUscita, uscitaStandard, erroriStandard) {
             if (codiceUscita !== 0) {
+                if (pagina.operazione === "componente") {
+                    esitoComponenti.text = ""
+                    avvisoComponenti.text = ""
+                }
                 pagina.termina(erroriStandard.trim()
                     || qsTr("Operazione non riuscita (codice %1).").arg(codiceUscita))
+                return
+            }
+
+            if (pagina.operazione === "componente") {
+                esitoComponenti.text = qsTr(
+                    "Componenti installati. Chiudi e riapri i programmi Windows già aperti.")
+                avvisoComponenti.text = erroriStandard.trim()
+                pagina.termina("")
                 return
             }
 
@@ -192,6 +219,12 @@ Kirigami.ScrollablePage {
                             throw new TypeError()
                         pagina.vm = dati
                         avvisoVm.text = erroriStandard.trim()
+                        break
+                    case "add":
+                        if (!pagina.componentiValidi(dati))
+                            throw new TypeError()
+                        pagina.componenti = dati
+                        avvisoComponenti.text = erroriStandard.trim()
                         break
                     }
                 }
@@ -251,6 +284,71 @@ Kirigami.ScrollablePage {
             Kirigami.Action {
                 text: qsTr("Annulla")
                 onTriggered: conferma.close()
+            }
+        ]
+    }
+
+    Kirigami.PromptDialog {
+        id: confermaComponente
+        objectName: "confermaComponente"
+        property var componente: null
+        title: componente === null ? "" : componente.titolo
+        preferredWidth: Kirigami.Units.gridUnit * 30
+        onOpened: accettoLicenza.checked = false
+        onClosed: accettoLicenza.checked = false
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            Etichetta {
+                objectName: "dettagliComponente"
+                text: {
+                    const componente = confermaComponente.componente
+                    if (componente === null)
+                        return ""
+                    const destinazione = pagina.componenti === null
+                        ? "" : pagina.componenti.destinazione
+                    const righe = [
+                        qsTr("Dimensione: circa %1 MB").arg(componente.dimensione_mb),
+                        qsTr("Destinazione: %1").arg(destinazione),
+                        qsTr("Provenienza: Microsoft"),
+                        qsTr("Licenza: %1").arg(componente.licenza)
+                    ]
+                    if (componente.nota)
+                        righe.push(componente.nota)
+                    return righe.join("\n")
+                }
+            }
+            Controls.CheckBox {
+                id: accettoLicenza
+                objectName: "accettoLicenza"
+                text: qsTr("Ho letto e accetto la licenza")
+                checked: false
+            }
+        }
+        customFooterActions: [
+            Kirigami.Action {
+                text: qsTr("Installa")
+                enabled: accettoLicenza.checked && !pagina.comando.occupato
+                onTriggered: {
+                    if (!confermaComponente.opened || !accettoLicenza.checked
+                            || pagina.comando.occupato || !pagina.disponibile
+                            || !pagina.wineSistema || confermaComponente.componente === null)
+                        return
+                    const nome = confermaComponente.componente.nome
+                    confermaComponente.close()
+                    erroreComponenti.text = ""
+                    avvisoComponenti.text = ""
+                    esitoComponenti.text = ""
+                    pagina.operazione = "componente"
+                    pagina.comando.esegui(["compat", "add", nome, "--accept-license"],
+                                          pagina.comando.timeoutOperazione)
+                }
+            },
+            Kirigami.Action {
+                text: qsTr("Annulla")
+                onTriggered: confermaComponente.close()
             }
         ]
     }
@@ -432,6 +530,69 @@ Kirigami.ScrollablePage {
             }
         }
         Etichetta { text: qsTr("Windows e la licenza non sono inclusi.") }
+
+        Kirigami.Heading { text: qsTr("Componenti di Microsoft per Wine"); level: 2 }
+        Etichetta {
+            objectName: "notaComponentiWine"
+            text: qsTr("Questi componenti valgono solo per Wine di sistema, non per Bottles.")
+        }
+        Etichetta {
+            objectName: "wineAssenteComponenti"
+            visible: pagina.statoAppNoto && !pagina.wineSistema
+            text: qsTr("Wine di sistema non è installato: i componenti non si possono installare.")
+        }
+        Messaggio { id: erroreComponenti; objectName: "erroreComponenti" }
+        Messaggio { id: avvisoComponenti; objectName: "avvisoComponenti"; type: Kirigami.MessageType.Warning }
+        Messaggio { id: esitoComponenti; objectName: "esitoComponenti"; type: Kirigami.MessageType.Positive }
+
+        Repeater {
+            model: pagina.componenti === null ? [] : pagina.componenti.componenti
+
+            ColumnLayout {
+                id: rigaComponente
+                required property var modelData
+                Layout.fillWidth: true
+
+                Etichetta {
+                    objectName: "componente-" + rigaComponente.modelData.nome
+                    text: {
+                        const componente = rigaComponente.modelData
+                        const righe = [
+                            componente.titolo,
+                            componente.scopo,
+                            qsTr("circa %1 MB").arg(componente.dimensione_mb)
+                        ]
+                        if (componente.nota)
+                            righe.push(componente.nota)
+                        return righe.join("\n")
+                    }
+                }
+                RowLayout {
+                    Controls.Button {
+                        objectName: "licenza-" + rigaComponente.modelData.nome
+                        text: qsTr("Leggi la licenza")
+                        enabled: pagina.disponibile && pagina.wineSistema
+                            && typeof rigaComponente.modelData.licenza === "string"
+                            && rigaComponente.modelData.licenza.startsWith("https://")
+                        onClicked: {
+                            const indirizzo = rigaComponente.modelData.licenza
+                            if (typeof indirizzo === "string" && indirizzo.startsWith("https://"))
+                                Qt.openUrlExternally(indirizzo)
+                        }
+                    }
+                    Controls.Button {
+                        objectName: "installa-componente-" + rigaComponente.modelData.nome
+                        text: qsTr("Installa")
+                        enabled: pagina.disponibile && pagina.wineSistema
+                        onClicked: {
+                            confermaComponente.componente = rigaComponente.modelData
+                            accettoLicenza.checked = false
+                            confermaComponente.open()
+                        }
+                    }
+                }
+            }
+        }
 
         Kirigami.Heading { text: qsTr("Programmi conosciuti"); level: 2 }
 

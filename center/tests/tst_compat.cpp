@@ -29,9 +29,19 @@ const QByteArray vmValida = R"({
     "spazio_libero_byte":107374182400,
     "programmi":{"winboat":true,"podman":true,"podman_compose":true,"freerdp":true},"pronto":true,"mancanti":[]
 })";
+const QByteArray componentiValidi =
+    "{\"destinazione\":\"~/.wine\",\"componenti\":["
+    "{\"nome\":\"vcredist\",\"titolo\":\"Microsoft Visual C++ v14 Redistributable (x64, x86)\","
+    "\"scopo\":\"programmi scritti con Visual C++ 2017 e successivi\",\"dimensione_mb\":26,"
+    "\"licenza\":\"https://aka.ms/VCRedistLicense\",\"nota\":null},"
+    "{\"nome\":\"dotnet\",\"titolo\":\"Microsoft .NET Desktop Runtime 10 (x64, x86)\","
+    "\"scopo\":\"programmi Windows che usano .NET 10\",\"dimensione_mb\":116,"
+    "\"licenza\":\"https://dotnet.microsoft.com/en-us/dotnet_library_license.htm\","
+    "\"nota\":\"Secondo la licenza, il software può raccogliere dati d'uso e inviarli a Microsoft.\"}]}";
 const QByteArray argomentiAttesi =
     "compat\nstatus\n--json\n--fine--\ncompat\nlist\n--json\n--fine--\n"
-    "compat\ndualboot\n--json\n--fine--\ncompat\nvm\n--json\n--fine--\n";
+    "compat\ndualboot\n--json\n--fine--\ncompat\nvm\n--json\n--fine--\n"
+    "compat\nadd\n--json\n--fine--\n";
 const struct {
     const char *comando;
     const char *errore;
@@ -40,7 +50,8 @@ const struct {
     {"status", "erroreStato", "statoWine"},
     {"list", "erroreElenco", "programma-Esempio Uno"},
     {"dualboot", "erroreDualboot", "statoWindows"},
-    {"vm", "erroreVm", "prontoVm"}
+    {"vm", "erroreVm", "prontoVm"},
+    {"add", "erroreComponenti", "componente-vcredist"}
 };
 
 bool scriviFile(const QString &percorso, const QByteArray &contenuto)
@@ -72,6 +83,11 @@ bool premi(QQuickItem *pagina, const QString &nome)
     auto *pulsante = cercaControllo(pagina, nome);
     return pulsante && pulsante->isVisible() && pulsante->isEnabled()
         && QMetaObject::invokeMethod(pulsante, "clicked");
+}
+
+QQuickItem *casellaLicenza(QObject *dialogo)
+{
+    return dialogo ? dialogo->findChild<QQuickItem *>("accettoLicenza") : nullptr;
 }
 
 struct Vista {
@@ -123,17 +139,35 @@ private slots:
         QVERIFY(scriviFile(programma, R"sh(#!/bin/bash
 cd "$TUMAS_COMPAT_PROVA" || exit 99
 printf '%s\n' "$@" '--fine--' >> argomenti
-[ "$#" -eq 3 ] || exit 99
 case "$1" in
     compat)
-        [ "$3" = --json ] || exit 99
-        case "$2" in
-            status|list|dualboot|vm) risposta=$2 ;;
+        case "$#" in
+            3)
+                [ "$3" = --json ] || exit 99
+                case "$2" in
+                    status|list|dualboot|vm|add) risposta=$2 ;;
+                    *) exit 99 ;;
+                esac
+                cat "$risposta"
+                ;;
+            4)
+                [ "$2" = add ] || exit 99
+                [ "$4" = --accept-license ] || exit 99
+                case "$3" in
+                    vcredist|dotnet) risposta=componente-$3 ;;
+                    *) exit 99 ;;
+                esac
+                SECONDS=0
+                while [ ! -f sblocco ]; do
+                    [ "$SECONDS" -lt 10 ] || exit 124
+                    read -r -t 0.02 || :
+                done
+                ;;
             *) exit 99 ;;
         esac
-        cat "$risposta"
         ;;
     install)
+        [ "$#" -eq 3 ] || exit 99
         [ "$3" = --yes ] || exit 99
         case "$2" in
             com.usebottles.bottles|com.valvesoftware.Steam|com.heroicgameslauncher.hgl) risposta=install ;;
@@ -160,7 +194,8 @@ exit "$(cat "$risposta.codice")"
         const auto sblocco = directory_.filePath("sblocco");
         QVERIFY(!QFile::exists(sblocco) || QFile::remove(sblocco));
         QVERIFY(salva("argomenti"));
-        for (const QString nome : {"status", "list", "dualboot", "vm", "install"}) {
+        for (const QString nome : {"status", "list", "dualboot", "vm", "add", "install",
+                                   "componente-vcredist", "componente-dotnet"}) {
             QVERIFY(salva(nome + ".stderr"));
             QVERIFY(salva(nome + ".codice", "0"));
         }
@@ -168,6 +203,7 @@ exit "$(cat "$risposta.codice")"
         QVERIFY(salva("list", elencoValido));
         QVERIFY(salva("dualboot", dualbootValido));
         QVERIFY(salva("vm", vmValida));
+        QVERIFY(salva("add", componentiValidi));
     }
 
     void datiValidi_data()
@@ -187,7 +223,7 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(argomenti(), argomentiAttesi);
         QCOMPARE(testo(pagina, "statoWine"),
                  wineInstallato ? QString("Wine: wine-10.0") : QString("Wine: non installato"));
@@ -205,7 +241,7 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QTRY_COMPARE(testo(pagina, "programma-Esempio Uno"), QString("Esempio Uno"));
         QCOMPARE(testo(pagina, "programma-Altro"), QString("Altro"));
         auto *campo = cercaControllo(pagina, "cercaProgramma");
@@ -224,7 +260,7 @@ exit "$(cat "$risposta.codice")"
         QVERIFY(aggiorna && aggiorna->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(aggiorna, "clicked"));
         QTRY_COMPARE(testo(pagina, "nessunProgramma"), QString("Nessun programma nell'elenco."));
-        QTRY_COMPARE(vista.finito.size(), 8);
+        QTRY_COMPARE(vista.finito.size(), 10);
         QCOMPARE(argomenti(), argomentiAttesi.repeated(2));
     }
 
@@ -235,7 +271,7 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(vista.finito.first().at(0).toInt(), 1);
         QCOMPARE(testo(pagina, "erroreStato"), QString("Lettura dello stato fallita."));
         QCOMPARE(testo(pagina, "programma-Esempio Uno"), QString("Esempio Uno"));
@@ -257,6 +293,8 @@ exit "$(cat "$risposta.codice")"
         QTest::newRow("dualboot-tipo") << QString("dualboot") << QByteArray("{}");
         QTest::newRow("vm-sintassi") << QString("vm") << QByteArray("{");
         QTest::newRow("vm-tipo") << QString("vm") << QByteArray("{}");
+        QTest::newRow("componenti-sintassi") << QString("add") << QByteArray("{");
+        QTest::newRow("componenti-tipo") << QString("add") << QByteArray("{}");
     }
 
     void jsonNonValido()
@@ -266,14 +304,14 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(testo(pagina, "statoWine"), QString("Wine: wine-10.0"));
         QCOMPARE(testo(pagina, "programma-Esempio Uno"), QString("Esempio Uno"));
         QVERIFY(scriviFile(directory_.filePath(lettura), risposta));
         auto *aggiorna = cercaControllo(pagina, "aggiornaCompat");
         QVERIFY(aggiorna && aggiorna->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(aggiorna, "clicked"));
-        QTRY_COMPARE(vista.finito.size(), 8);
+        QTRY_COMPARE(vista.finito.size(), 10);
         for (const auto &sezione : letture) {
             QCOMPARE(testo(pagina, sezione.errore), lettura == sezione.comando
                 ? QString("Risposta di tumas non valida.") : QString());
@@ -293,7 +331,7 @@ exit "$(cat "$risposta.codice")"
         QVERIFY(pagina);
         QVERIFY(testo(pagina, "statoWindows").isEmpty());
         QVERIFY(testo(pagina, "prontoVm").isEmpty());
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(testo(pagina, "statoWindows"), QString("Windows: rilevato"));
         QCOMPARE(testo(pagina, "statoOrologio"), QString("Orologio: UTC"));
         QCOMPARE(testo(pagina, "partizioniNtfs"),
@@ -328,7 +366,7 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(testo(pagina, "statoWindows"), QString("Windows: sconosciuto"));
         QCOMPARE(testo(pagina, "statoOrologio"), QString("Orologio: sconosciuto"));
         QCOMPARE(testo(pagina, "partizioniNtfs"), QString("NTFS: sconosciute"));
@@ -360,7 +398,7 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(testo(pagina, "consiglioOrologio").contains("timedatectl set-local-rtc 1"),
                  windows == "true" && orologio == "false");
         if (windows == "false")
@@ -380,7 +418,7 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(testo(pagina, "avvisoDualboot"), QString("Avviso: lettura dei dischi incompleta."));
         QCOMPARE(testo(pagina, "avvisoVm"), QString("Avviso: lettura dei requisiti incompleta."));
         QVERIFY(!testo(pagina, "statoWindows").isEmpty());
@@ -390,7 +428,7 @@ exit "$(cat "$risposta.codice")"
         QVERIFY(salva("dualboot.stderr"));
         QVERIFY(salva("vm.stderr"));
         QVERIFY(premi(pagina, "aggiornaCompat"));
-        QTRY_COMPARE(vista.finito.size(), 8);
+        QTRY_COMPARE(vista.finito.size(), 10);
         QVERIFY(testo(pagina, "avvisoDualboot").isEmpty());
         QVERIFY(testo(pagina, "avvisoVm").isEmpty());
     }
@@ -422,7 +460,7 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(argomenti(), argomentiAttesi);
         for (const auto &sezione : letture) {
             const bool fallita = lettura == sezione.comando;
@@ -434,7 +472,7 @@ exit "$(cat "$risposta.codice")"
         QVERIFY(salva(lettura + ".codice", "0"));
         QVERIFY(salva(lettura + ".stderr"));
         QVERIFY(premi(pagina, "aggiornaCompat"));
-        QTRY_COMPARE(vista.finito.size(), 8);
+        QTRY_COMPARE(vista.finito.size(), 10);
         QCOMPARE(argomenti(), argomentiAttesi.repeated(2));
         for (const auto &sezione : letture) {
             QVERIFY(testo(pagina, sezione.errore).isEmpty());
@@ -453,7 +491,7 @@ exit "$(cat "$risposta.codice")"
         qputenv("TUMAS_COMANDO", QFile::encodeName(directory_.filePath("comando-assente")));
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 3);
+        QTRY_COMPARE(vista.finito.size(), 4);
         QCOMPARE(fallito.size(), 1);
         QCOMPARE(testo(pagina, "erroreStato"), fallito.first().at(0).toString());
         QCOMPARE(argomenti(), argomentiAttesi.mid(argomentiAttesi.indexOf("compat\nlist\n")));
@@ -476,7 +514,7 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(testo(pagina, "prontoVm"),
                  QString("Pronto per Windows in macchina virtuale: no. Manca: "
                          "virtualizzazione, KVM, RAM, spazio libero, WinBoat, Podman, podman-compose, FreeRDP"));
@@ -495,19 +533,19 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(testo(pagina, "installa-bottles"), QString("Installa Bottles"));
         QVERIFY(testo(pagina, "installa-steam").isEmpty());
         QCOMPARE(testo(pagina, "installa-heroic"), QString("Installa Heroic"));
         QVERIFY(salva("status", R"({"bottles":null,"steam":false})"));
         QVERIFY(premi(pagina, "aggiornaCompat"));
-        QTRY_COMPARE(vista.finito.size(), 8);
+        QTRY_COMPARE(vista.finito.size(), 10);
         QVERIFY(testo(pagina, "installa-bottles").isEmpty());
         QCOMPARE(testo(pagina, "installa-steam"), QString("Installa Steam"));
         QVERIFY(testo(pagina, "installa-heroic").isEmpty());
         QVERIFY(salva("status.codice", "1"));
         QVERIFY(premi(pagina, "aggiornaCompat"));
-        QTRY_COMPARE(vista.finito.size(), 12);
+        QTRY_COMPARE(vista.finito.size(), 15);
         QVERIFY(testo(pagina, "installa-steam").isEmpty());
     }
 
@@ -516,7 +554,7 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         auto *dialogo = pagina->findChild<QObject *>("confermaCompat");
         QVERIFY(dialogo);
         QQmlListReference azioni(dialogo, "customFooterActions");
@@ -565,7 +603,7 @@ exit "$(cat "$risposta.codice")"
         Vista vista;
         auto *pagina = vista.apri();
         QVERIFY(pagina);
-        QTRY_COMPARE(vista.finito.size(), 4);
+        QTRY_COMPARE(vista.finito.size(), 5);
         auto *dialogo = pagina->findChild<QObject *>("confermaCompat");
         QVERIFY(dialogo);
         const QString pulsante = "installa-" + QString::fromLatin1(chiave);
@@ -597,8 +635,8 @@ exit "$(cat "$risposta.codice")"
             QVERIFY(salva("status", stato.replace(campo + "false", campo + "true")));
         }
         QVERIFY(salva("sblocco"));
-        QTRY_COMPARE(vista.finito.size(), codice == 0 ? 9 : 5);
-        QCOMPARE(vista.finito.at(4).at(0).toInt(), codice);
+        QTRY_COMPARE(vista.finito.size(), codice == 0 ? 11 : 6);
+        QCOMPARE(vista.finito.at(5).at(0).toInt(), codice);
         QTRY_VERIFY(!dialogo->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(azioni.at(0), "trigger"));
         QVERIFY(!vista.comando.occupato());
@@ -615,6 +653,354 @@ exit "$(cat "$risposta.codice")"
                 ? QString("Operazione non riuscita (codice %1).").arg(codice) : QString::fromUtf8(errori.trimmed()));
             QVERIFY(!testo(pagina, pulsante).isEmpty());
         }
+    }
+
+    void ordineLettureComponenti()
+    {
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+        QCOMPARE(argomenti(), argomentiAttesi);
+        QVERIFY(testo(pagina, "erroreComponenti").isEmpty());
+    }
+
+    void datiComponenti()
+    {
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+        const QString vcredist = testo(pagina, "componente-vcredist");
+        QVERIFY(vcredist.contains("Microsoft Visual C++ v14 Redistributable (x64, x86)"));
+        QVERIFY(vcredist.contains("programmi scritti con Visual C++ 2017 e successivi"));
+        QVERIFY(vcredist.contains("circa 26 MB"));
+        QVERIFY(!vcredist.contains("Secondo la licenza"));
+        const QString dotnet = testo(pagina, "componente-dotnet");
+        QVERIFY(dotnet.contains("Microsoft .NET Desktop Runtime 10 (x64, x86)"));
+        QVERIFY(dotnet.contains("programmi Windows che usano .NET 10"));
+        QVERIFY(dotnet.contains("circa 116 MB"));
+        QVERIFY(dotnet.contains("Secondo la licenza, il software può raccogliere dati d'uso e inviarli a Microsoft."));
+        QVERIFY(testo(pagina, "notaComponentiWine").contains("Wine di sistema"));
+        QVERIFY(testo(pagina, "notaComponentiWine").contains("Bottles"));
+        QCOMPARE(testo(pagina, "licenza-vcredist"), QString("Leggi la licenza"));
+        auto *licenza = cercaControllo(pagina, "licenza-vcredist");
+        QVERIFY(licenza && licenza->isEnabled());
+
+        QVERIFY(premi(pagina, "installa-componente-vcredist"));
+        auto *dialogo = pagina->findChild<QObject *>("confermaComponente");
+        QVERIFY(dialogo);
+        QTRY_VERIFY(dialogo->property("opened").toBool());
+        QCOMPARE(dialogo->property("title").toString(),
+                 QString("Microsoft Visual C++ v14 Redistributable (x64, x86)"));
+        auto *dettagli = dialogo->findChild<QQuickItem *>("dettagliComponente");
+        QVERIFY(dettagli);
+        const QString dettagliVcredist = dettagli->property("text").toString();
+        QVERIFY(dettagliVcredist.contains("circa 26 MB"));
+        QVERIFY(dettagliVcredist.contains("~/.wine"));
+        QVERIFY(dettagliVcredist.contains("Microsoft"));
+        QVERIFY(dettagliVcredist.contains("https://aka.ms/VCRedistLicense"));
+        QVERIFY(!dettagliVcredist.contains("Secondo la licenza"));
+        QVERIFY(QMetaObject::invokeMethod(dialogo, "close"));
+        QTRY_VERIFY(!dialogo->property("opened").toBool());
+
+        QVERIFY(premi(pagina, "installa-componente-dotnet"));
+        QTRY_VERIFY(dialogo->property("opened").toBool());
+        QCOMPARE(dialogo->property("title").toString(),
+                 QString("Microsoft .NET Desktop Runtime 10 (x64, x86)"));
+        const QString dettagliDotnet = dettagli->property("text").toString();
+        QVERIFY(dettagliDotnet.contains("circa 116 MB"));
+        QVERIFY(dettagliDotnet.contains("https://dotnet.microsoft.com/en-us/dotnet_library_license.htm"));
+        QVERIFY(dettagliDotnet.contains("Secondo la licenza, il software può raccogliere dati d'uso e inviarli a Microsoft."));
+        QCOMPARE(argomenti(), argomentiAttesi);
+    }
+
+    void letturaComponentiFallita_data()
+    {
+        QTest::addColumn<bool>("jsonNonValido");
+        QTest::addColumn<QByteArray>("risposta");
+        QTest::addColumn<QByteArray>("errori");
+        QTest::addColumn<QString>("atteso");
+        QTest::newRow("codice") << false << QByteArray() << QByteArray("Lettura componenti fallita.\n")
+                                << QString("Lettura componenti fallita.");
+        QTest::newRow("json") << true << QByteArray("{") << QByteArray()
+                              << QString("Risposta di tumas non valida.");
+    }
+
+    void letturaComponentiFallita()
+    {
+        QFETCH(bool, jsonNonValido);
+        QFETCH(QByteArray, risposta);
+        QFETCH(QByteArray, errori);
+        QFETCH(QString, atteso);
+        if (jsonNonValido) {
+            QVERIFY(salva("add", risposta));
+        } else {
+            QVERIFY(salva("add.codice", "7"));
+            QVERIFY(salva("add.stderr", errori));
+        }
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+        QCOMPARE(testo(pagina, "erroreComponenti"), atteso);
+        QVERIFY(testo(pagina, "erroreStato").isEmpty());
+        QVERIFY(testo(pagina, "erroreElenco").isEmpty());
+        QVERIFY(testo(pagina, "erroreDualboot").isEmpty());
+        QVERIFY(testo(pagina, "erroreVm").isEmpty());
+        QCOMPARE(testo(pagina, "statoWine"), QString("Wine: wine-10.0"));
+        QCOMPARE(testo(pagina, "programma-Esempio Uno"), QString("Esempio Uno"));
+        QVERIFY(testo(pagina, "componente-vcredist").isEmpty());
+        QCOMPARE(argomenti(), argomentiAttesi);
+    }
+
+    void confermaLicenza()
+    {
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+        auto *dialogo = pagina->findChild<QObject *>("confermaComponente");
+        QVERIFY(dialogo);
+        auto *casella = casellaLicenza(dialogo);
+        QVERIFY(casella);
+        QCOMPARE(casella->property("text").toString(), QString("Ho letto e accetto la licenza"));
+        QQmlListReference azioni(dialogo, "customFooterActions");
+        QCOMPARE(azioni.count(), 2);
+        QCOMPARE(azioni.at(0)->property("text").toString(), QString("Installa"));
+        QVERIFY(!azioni.at(0)->property("enabled").toBool());
+        QVERIFY(premi(pagina, "installa-componente-vcredist"));
+        QTRY_VERIFY(dialogo->property("opened").toBool());
+        QVERIFY(!casella->property("checked").toBool());
+        QVERIFY(!azioni.at(0)->property("enabled").toBool());
+        QVERIFY(casella->setProperty("checked", true));
+        QTRY_VERIFY(azioni.at(0)->property("enabled").toBool());
+        QVERIFY(casella->setProperty("checked", false));
+        QTRY_VERIFY(!azioni.at(0)->property("enabled").toBool());
+        QCOMPARE(argomenti(), argomentiAttesi);
+    }
+
+    void casellaAzzerataAllaRiapertura()
+    {
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+        auto *dialogo = pagina->findChild<QObject *>("confermaComponente");
+        QVERIFY(dialogo);
+        auto *casella = casellaLicenza(dialogo);
+        QVERIFY(casella);
+        QQmlListReference azioni(dialogo, "customFooterActions");
+        QCOMPARE(azioni.count(), 2);
+
+        QVERIFY(premi(pagina, "installa-componente-vcredist"));
+        QTRY_VERIFY(dialogo->property("opened").toBool());
+        QVERIFY(casella->setProperty("checked", true));
+        QTRY_VERIFY(azioni.at(0)->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(azioni.at(1), "trigger"));
+        QTRY_VERIFY(!dialogo->property("opened").toBool());
+        QTRY_VERIFY(cercaControllo(pagina, "installa-componente-vcredist")->isEnabled());
+
+        QVERIFY(premi(pagina, "installa-componente-vcredist"));
+        QTRY_VERIFY(dialogo->property("opened").toBool());
+        QTRY_VERIFY(!casella->property("checked").toBool());
+        QVERIFY(!azioni.at(0)->property("enabled").toBool());
+        QCOMPARE(argomenti(), argomentiAttesi);
+    }
+
+    void annullaComponente()
+    {
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+        auto *dialogo = pagina->findChild<QObject *>("confermaComponente");
+        QVERIFY(dialogo);
+        auto *casella = casellaLicenza(dialogo);
+        QVERIFY(casella);
+        QQmlListReference azioni(dialogo, "customFooterActions");
+        QCOMPARE(azioni.count(), 2);
+        QVERIFY(premi(pagina, "installa-componente-vcredist"));
+        QTRY_VERIFY(dialogo->property("opened").toBool());
+        QVERIFY(casella->setProperty("checked", true));
+        QTRY_VERIFY(azioni.at(0)->property("enabled").toBool());
+        QCOMPARE(azioni.at(1)->property("text").toString(), QString("Annulla"));
+        QVERIFY(QMetaObject::invokeMethod(azioni.at(1), "trigger"));
+        QTRY_VERIFY(!dialogo->property("visible").toBool());
+        QVERIFY(!vista.comando.occupato());
+        QTRY_COMPARE(argomenti(), argomentiAttesi);
+    }
+
+    void installazioneComponenti_data()
+    {
+        QTest::addColumn<QString>("nome");
+        QTest::newRow("vcredist") << QString("vcredist");
+        QTest::newRow("dotnet") << QString("dotnet");
+    }
+
+    void installazioneComponenti()
+    {
+        QFETCH(QString, nome);
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+        auto *dialogo = pagina->findChild<QObject *>("confermaComponente");
+        QVERIFY(dialogo);
+        auto *casella = casellaLicenza(dialogo);
+        QVERIFY(casella);
+        QQmlListReference azioni(dialogo, "customFooterActions");
+        QCOMPARE(azioni.count(), 2);
+        QVERIFY(premi(pagina, "installa-componente-" + nome));
+        QTRY_VERIFY(dialogo->property("opened").toBool());
+        QVERIFY(casella->setProperty("checked", true));
+        QTRY_VERIFY(azioni.at(0)->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(azioni.at(0), "trigger"));
+        QVERIFY(QMetaObject::invokeMethod(azioni.at(0), "trigger"));
+        const QByteArray attesi = argomentiAttesi + "compat\nadd\n" + nome.toUtf8()
+            + "\n--accept-license\n--fine--\n";
+        QTRY_COMPARE(argomenti(), attesi);
+        QVERIFY(vista.comando.operazioneInCorso());
+        QCOMPARE(testo(pagina, "operazioneInCorso"),
+                 QString("Operazione in corso. Può durare diversi minuti."));
+        QVERIFY(salva("sblocco"));
+        QTRY_COMPARE(vista.finito.size(), 6);
+        QTRY_VERIFY(!vista.comando.occupato());
+        QCOMPARE(testo(pagina, "esitoComponenti"),
+                 QString("Componenti installati. Chiudi e riapri i programmi Windows già aperti."));
+        QVERIFY(testo(pagina, "erroreComponenti").isEmpty());
+        QVERIFY(testo(pagina, "avvisoComponenti").isEmpty());
+        QCOMPARE(argomenti(), attesi);
+        QCOMPARE(vista.finito.size(), 6);
+        QVERIFY(!pagina->property("letturaRichiesta").toBool());
+        QCOMPARE(pagina->property("operazione").toString(), QString());
+    }
+
+    void pulsantiComponentiDisattivati()
+    {
+        {
+            QByteArray stato = statoValido;
+            QVERIFY(salva("status", stato.replace("\"wine-10.0\"", "null")));
+            Vista vista;
+            auto *pagina = vista.apri();
+            QVERIFY(pagina);
+            QTRY_COMPARE(vista.finito.size(), 5);
+            for (const auto *nome : {"licenza-vcredist", "installa-componente-vcredist",
+                                     "licenza-dotnet", "installa-componente-dotnet"}) {
+                auto *controllo = cercaControllo(pagina, nome);
+                QVERIFY(controllo && controllo->isVisible());
+                QVERIFY(!controllo->isEnabled());
+            }
+            QVERIFY(testo(pagina, "wineAssenteComponenti").contains("Wine"));
+        }
+        {
+            QVERIFY(salva("status", statoValido));
+            Vista vista;
+            auto *pagina = vista.apri();
+            QVERIFY(pagina);
+            QTRY_COMPARE(vista.finito.size(), 5);
+            auto *dialogo = pagina->findChild<QObject *>("confermaComponente");
+            QVERIFY(dialogo);
+            auto *casella = casellaLicenza(dialogo);
+            QVERIFY(casella);
+            QQmlListReference azioni(dialogo, "customFooterActions");
+            QCOMPARE(azioni.count(), 2);
+            QVERIFY(premi(pagina, "installa-componente-vcredist"));
+            QTRY_VERIFY(dialogo->property("opened").toBool());
+            QVERIFY(casella->setProperty("checked", true));
+            QTRY_VERIFY(azioni.at(0)->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(azioni.at(0), "trigger"));
+            QTRY_VERIFY(vista.comando.operazioneInCorso());
+            for (const auto *nome : {"licenza-vcredist", "installa-componente-vcredist",
+                                     "licenza-dotnet", "installa-componente-dotnet"}) {
+                auto *controllo = cercaControllo(pagina, nome);
+                QVERIFY(controllo && controllo->isVisible());
+                QVERIFY(!controllo->isEnabled());
+            }
+            QVERIFY(salva("sblocco"));
+            QTRY_COMPARE(vista.finito.size(), 6);
+        }
+    }
+
+    void esitiComponenti_data()
+    {
+        QTest::addColumn<int>("codice");
+        QTest::addColumn<QByteArray>("errori");
+        QTest::addColumn<QString>("esito");
+        QTest::addColumn<QString>("avviso");
+        QTest::addColumn<QString>("errore");
+        const QString riuscita =
+            "Componenti installati. Chiudi e riapri i programmi Windows già aperti.";
+        QTest::newRow("riuscita") << 0 << QByteArray() << riuscita << QString() << QString();
+        QTest::newRow("avviso") << 0 << QByteArray("Avviso: riavvia Wine.\n")
+                                << riuscita << QString("Avviso: riavvia Wine.") << QString();
+        QTest::newRow("errore-stderr") << 7 << QByteArray("Installazione fallita.\n")
+                                      << QString() << QString() << QString("Installazione fallita.");
+        QTest::newRow("errore-codice") << 8 << QByteArray()
+                                      << QString() << QString()
+                                      << QString("Operazione non riuscita (codice 8).");
+    }
+
+    void esitiComponenti()
+    {
+        QFETCH(int, codice);
+        QFETCH(QByteArray, errori);
+        QFETCH(QString, esito);
+        QFETCH(QString, avviso);
+        QFETCH(QString, errore);
+        QVERIFY(salva("componente-vcredist.codice", QByteArray::number(codice)));
+        QVERIFY(salva("componente-vcredist.stderr", errori));
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+        auto *dialogo = pagina->findChild<QObject *>("confermaComponente");
+        QVERIFY(dialogo);
+        auto *casella = casellaLicenza(dialogo);
+        QVERIFY(casella);
+        QQmlListReference azioni(dialogo, "customFooterActions");
+        QCOMPARE(azioni.count(), 2);
+        QVERIFY(premi(pagina, "installa-componente-vcredist"));
+        QTRY_VERIFY(dialogo->property("opened").toBool());
+        QVERIFY(casella->setProperty("checked", true));
+        QTRY_VERIFY(azioni.at(0)->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(azioni.at(0), "trigger"));
+        const QByteArray attesi = argomentiAttesi
+            + "compat\nadd\nvcredist\n--accept-license\n--fine--\n";
+        QTRY_COMPARE(argomenti(), attesi);
+        QVERIFY(salva("sblocco"));
+        QTRY_COMPARE(vista.finito.size(), 6);
+        QTRY_VERIFY(!vista.comando.occupato());
+        QCOMPARE(testo(pagina, "esitoComponenti"), esito);
+        QCOMPARE(testo(pagina, "avvisoComponenti"), avviso);
+        QCOMPARE(testo(pagina, "erroreComponenti"), errore);
+        QCOMPARE(argomenti(), attesi);
+        QCOMPARE(vista.finito.size(), 6);
+    }
+
+    void licenzaNonHttps()
+    {
+        QByteArray dati = componentiValidi;
+        dati.replace("https://aka.ms/VCRedistLicense", "http://esempio.invalid/licenza");
+        QVERIFY(dati.contains("http://esempio.invalid/licenza"));
+        QVERIFY(salva("add", dati));
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+        auto *licenza = cercaControllo(pagina, "licenza-vcredist");
+        QVERIFY(licenza && licenza->isVisible());
+        QVERIFY(!licenza->isEnabled());
+        QVERIFY(!premi(pagina, "licenza-vcredist"));
+        auto *licenzaDotnet = cercaControllo(pagina, "licenza-dotnet");
+        QVERIFY(licenzaDotnet && licenzaDotnet->isVisible() && licenzaDotnet->isEnabled());
+        QVERIFY(premi(pagina, "installa-componente-vcredist"));
+        auto *dialogo = pagina->findChild<QObject *>("confermaComponente");
+        QVERIFY(dialogo);
+        QTRY_VERIFY(dialogo->property("opened").toBool());
+        auto *dettagli = dialogo->findChild<QQuickItem *>("dettagliComponente");
+        QVERIFY(dettagli);
+        QVERIFY(dettagli->property("text").toString().contains("http://esempio.invalid/licenza"));
     }
 };
 

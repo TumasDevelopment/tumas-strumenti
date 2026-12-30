@@ -1094,6 +1094,11 @@ sessione Plasma attiva.
    Steam e Heroic, premi il suo pulsante «Installa» e conferma. Verifica
    che compaia il messaggio di riuscita, che lo stato indichi l'app come
    installata e che il suo pulsante di installazione scompaia.
+   Nella sezione «Componenti di Microsoft per Wine», premi «Installa» accanto
+   a `vcredist`, controlla licenza, dimensione, destinazione e provenienza
+   Microsoft nella finestra di conferma, seleziona «Ho letto e accetto la
+   licenza» e conferma. Verifica il messaggio di riuscita e il risultato con i
+   controlli già descritti per `tumas compat add`.
 
 ## Tumas Benvenuto
 

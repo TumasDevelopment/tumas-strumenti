@@ -718,8 +718,9 @@ versione precedente. La pagina Applicazioni elenca, cerca, installa e
 rimuove applicazioni Flatpak.
 La pagina Programmi Windows mostra cosa è pronto sul PC, permette di cercare
 i programmi conosciuti e verificarne la compatibilità e, dopo una conferma,
-di installare Bottles, Steam e Heroic. Lo stato del dual boot e quello
-della macchina virtuale sono mostrati a solo scopo informativo.
+di installare Bottles, Steam e Heroic. Permette anche di installare i componenti
+di Microsoft per Wine dopo avere accettato la licenza. Lo stato del dual boot e
+quello della macchina virtuale sono mostrati a solo scopo informativo.
 La pagina Librerie e codec permette di installare o rimuovere gruppi di
 librerie aggiuntive e di attivare o disattivare il codec H.264.
 La pagina Questo PC mostra i dati del computer e permette di creare un
