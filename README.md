@@ -698,6 +698,8 @@ dell'immagine avviata. In Aspetto puoi cambiare la palette e il tema di
 avvio. In Aggiornamenti puoi preparare un aggiornamento o il ritorno alla
 versione precedente. La pagina Applicazioni elenca, cerca, installa e
 rimuove applicazioni Flatpak.
+La pagina Programmi Windows mostra cosa è pronto sul PC e permette di
+cercare i programmi conosciuti e verificarne la compatibilità.
 
 L'app non usa D-Bus direttamente e gira senza privilegi. Esegue il comando
 `tumas` passando una lista di argomenti. Per le operazioni di sistema

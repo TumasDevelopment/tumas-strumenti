@@ -62,6 +62,14 @@ Kirigami.ApplicationWindow {
                 Controls.ActionGroup.group: navigazione
                 checked: finestra.pageStack.currentItem === applicazioni
                 onTriggered: finestra.mostraPagina(applicazioni)
+            },
+            Kirigami.Action {
+                text: qsTr("Programmi Windows")
+                icon.name: "application-x-ms-dos-executable"
+                checkable: true
+                Controls.ActionGroup.group: navigazione
+                checked: finestra.pageStack.currentItem === compat
+                onTriggered: finestra.mostraPagina(compat)
             }
         ]
     }
@@ -86,6 +94,10 @@ Kirigami.ApplicationWindow {
         }
         PaginaApplicazioni {
             id: applicazioni
+            comando: comandoTumas
+        }
+        PaginaCompat {
+            id: compat
             comando: comandoTumas
         }
     }
