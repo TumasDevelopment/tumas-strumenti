@@ -14,6 +14,43 @@ Kirigami.ApplicationWindow {
     minimumHeight: 360
     visible: true
 
+    readonly property bool operazioneInCorso: comandoTumas.operazioneInCorso || codaInstallazioni.inCorso
+    property bool chiusuraConfermata: false
+
+    onClosing: evento => {
+        if (operazioneInCorso && !chiusuraConfermata) {
+            evento.accepted = false
+            avvisoChiusura.open()
+        }
+    }
+
+    onOperazioneInCorsoChanged: {
+        if (!operazioneInCorso)
+            avvisoChiusura.close()
+    }
+
+    Kirigami.PromptDialog {
+        id: avvisoChiusura
+        objectName: "avvisoChiusura"
+        title: qsTr("Operazione in corso")
+        subtitle: qsTr("Se chiudi ora, l'operazione potrebbe non finire e non vedrai l'esito.")
+        customFooterActions: [
+            Kirigami.Action {
+                text: qsTr("Resta")
+                onTriggered: avvisoChiusura.close()
+            },
+            Kirigami.Action {
+                text: qsTr("Chiudi comunque")
+                onTriggered: {
+                    avvisoChiusura.close()
+                    finestra.chiusuraConfermata = true
+                    finestra.close()
+                    finestra.chiusuraConfermata = false
+                }
+            }
+        ]
+    }
+
     ComandoTumas { id: comandoTumas }
     StatoBenvenuto { id: statoBenvenuto }
     AppConsigliate { id: appConsigliate }

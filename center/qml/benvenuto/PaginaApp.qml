@@ -18,7 +18,7 @@ Kirigami.ScrollablePage {
     Component.onCompleted: consigliate.carica(":/benvenuto/app-consigliate.json")
 
     function installaCorrente() {
-        comando.esegui(coda.argomentiCorrenti(), comando.timeoutLungo)
+        comando.esegui(coda.argomentiCorrenti(), comando.timeoutOperazione)
     }
 
     Connections {

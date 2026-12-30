@@ -29,7 +29,7 @@ Kirigami.ScrollablePage {
         if (azione === "list") {
             comando.esegui(["theme", "list"], comando.timeoutBreve)
         } else if (azione === "boot") {
-            comando.esegui(["theme", "boot", paletteScelta, variante], comando.timeoutLungo)
+            comando.esegui(["theme", "boot", paletteScelta, variante], comando.timeoutOperazione)
         } else {
             comando.esegui(["theme", "set", paletteScelta, variante], comando.timeoutBreve)
         }
@@ -78,6 +78,14 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
+
+        Kirigami.InlineMessage {
+            objectName: "operazioneInCorso"
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Information
+            visible: pagina.comando.operazioneInCorso
+            text: qsTr("Operazione in corso. Può durare diversi minuti.")
+        }
 
         Kirigami.InlineMessage {
             id: messaggio

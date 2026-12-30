@@ -164,6 +164,42 @@ exit 0
         ComandoTumas comando;
         QCOMPARE(comando.timeoutBreve(), 15000);
         QCOMPARE(comando.timeoutLungo(), 120000);
+        QCOMPARE(comando.timeoutOperazione(), 3900000);
+    }
+
+    void operazioneInCorso_data()
+    {
+        QTest::addColumn<int>("timeout");
+        QTest::addColumn<bool>("avvioFallito");
+        ComandoTumas comando;
+        QTest::newRow("lungo") << comando.timeoutLungo() << false;
+        QTest::newRow("operazione") << comando.timeoutOperazione() << false;
+        QTest::newRow("oltre-soglia") << comando.timeoutOperazione() + 1 << false;
+        QTest::newRow("avvio-fallito") << comando.timeoutOperazione() << true;
+    }
+
+    void operazioneInCorso()
+    {
+        QFETCH(int, timeout);
+        QFETCH(bool, avvioFallito);
+        if (avvioFallito)
+            qputenv("TUMAS_COMANDO", QFile::encodeName(directory_.filePath("inesistente")));
+
+        ComandoTumas comando;
+        QSignalSpy finito(&comando, &ComandoTumas::finito);
+        QSignalSpy fallito(&comando, &ComandoTumas::fallito);
+        connect(&comando, &ComandoTumas::finito, this, [&comando] {
+            QVERIFY(!comando.operazioneInCorso());
+        });
+        connect(&comando, &ComandoTumas::fallito, this, [&comando] {
+            QVERIFY(!comando.operazioneInCorso());
+        });
+
+        QVERIFY(!comando.operazioneInCorso());
+        comando.esegui({"status"}, timeout);
+        QCOMPARE(comando.operazioneInCorso(), timeout != comando.timeoutLungo());
+        QTRY_COMPARE(finito.size(), avvioFallito ? 0 : 1);
+        QTRY_COMPARE(fallito.size(), avvioFallito ? 1 : 0);
     }
 };
 

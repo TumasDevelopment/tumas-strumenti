@@ -69,6 +69,7 @@ void ComandoTumas::esegui(const QStringList &argomenti, int timeoutMs)
     processo_.setArguments(argomenti);
     tempoScaduto_ = false;
     occupato_ = true;
+    operazioneInCorso_ = timeoutMs >= timeoutOperazione();
     emit occupatoCambiato();
     timer_.start(timeoutMs);
     processo_.start();
@@ -78,6 +79,7 @@ void ComandoTumas::liberaComando()
 {
     timer_.stop();
     occupato_ = false;
+    operazioneInCorso_ = false;
     emit occupatoCambiato();
 }
 

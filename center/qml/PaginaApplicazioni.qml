@@ -94,7 +94,7 @@ Kirigami.ScrollablePage {
                     conferma.close()
                     messaggio.text = ""
                     pagina.esegui([conferma.azione, conferma.idApplicazione, "--yes"],
-                                  pagina.comando.timeoutLungo)
+                                  pagina.comando.timeoutOperazione)
                 }
             },
             Kirigami.Action {
@@ -106,6 +106,14 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
+
+        Kirigami.InlineMessage {
+            objectName: "operazioneInCorso"
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Information
+            visible: pagina.comando.operazioneInCorso
+            text: qsTr("Operazione in corso. Può durare diversi minuti.")
+        }
 
         Kirigami.InlineMessage {
             id: messaggio

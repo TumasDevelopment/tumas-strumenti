@@ -711,6 +711,7 @@ versione precedente. La pagina Applicazioni elenca, cerca, installa e
 rimuove applicazioni Flatpak.
 La pagina Programmi Windows mostra cosa è pronto sul PC e permette di
 cercare i programmi conosciuti e verificarne la compatibilità.
+Se provi a chiudere la finestra durante un'operazione, l'app chiede conferma.
 
 L'app non usa D-Bus direttamente e gira senza privilegi. Esegue il comando
 `tumas` passando una lista di argomenti. Per le operazioni di sistema

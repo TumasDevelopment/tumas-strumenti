@@ -22,3 +22,15 @@ qt_add_resources(tst_benvenuto_navigazione "benvenuto" PREFIX "/benvenuto"
     BASE "${PROJECT_SOURCE_DIR}/qml/benvenuto" FILES ${FILE_BENVENUTO}
 )
 add_test(NAME tst_benvenuto_navigazione COMMAND tst_benvenuto_navigazione)
+
+add_executable(tst_operazioni tst_operazioni.cpp)
+target_link_libraries(tst_operazioni PRIVATE
+    tumas-center-core Qt6::Quick Qt6::Test KF6::Kirigami
+)
+qt_add_resources(tst_operazioni "qml" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
+    FILES ${FILE_QML}
+)
+qt_add_resources(tst_operazioni "benvenuto" PREFIX "/benvenuto"
+    BASE "${PROJECT_SOURCE_DIR}/qml/benvenuto" FILES ${FILE_BENVENUTO}
+)
+add_test(NAME tst_operazioni COMMAND tst_operazioni)
