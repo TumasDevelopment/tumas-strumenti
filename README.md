@@ -709,8 +709,10 @@ dell'immagine avviata. In Aspetto puoi cambiare la palette e il tema di
 avvio. In Aggiornamenti puoi preparare un aggiornamento o il ritorno alla
 versione precedente. La pagina Applicazioni elenca, cerca, installa e
 rimuove applicazioni Flatpak.
-La pagina Programmi Windows mostra cosa è pronto sul PC e permette di
-cercare i programmi conosciuti e verificarne la compatibilità.
+La pagina Programmi Windows mostra cosa è pronto sul PC, permette di cercare
+i programmi conosciuti e verificarne la compatibilità e, dopo una conferma,
+di installare Bottles, Steam e Heroic. Lo stato del dual boot e quello
+della macchina virtuale sono mostrati a solo scopo informativo.
 La pagina Librerie e codec permette di installare o rimuovere gruppi di
 librerie aggiuntive e di attivare o disattivare il codec H.264.
 La pagina Questo PC mostra i dati del computer e permette di creare un

@@ -1083,6 +1083,13 @@ sessione Plasma attiva.
    visibili nella pagina delle app consigliate durante la prova di
    installazione nella sezione [Tumas Benvenuto](#tumas-benvenuto).
 
+9. **Programmi Windows.** Apri «Programmi Windows». Confronta «Dual boot
+   con Windows» con `tumas compat dualboot` e «Windows in macchina
+   virtuale» con `tumas compat vm`. Scegli un'app non installata fra Bottles,
+   Steam e Heroic, premi il suo pulsante «Installa» e conferma. Verifica
+   che compaia il messaggio di riuscita, che lo stato indichi l'app come
+   installata e che il suo pulsante di installazione scompaia.
+
 ## Tumas Benvenuto
 
 Esegui le prove in una VM Tumas OS con Tumas Benvenuto e Tumas Center installati.
