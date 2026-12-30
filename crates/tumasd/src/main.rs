@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
-use std::sync::{Arc, Weak, mpsc};
+use std::sync::{Arc, OnceLock, Weak, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -16,12 +16,21 @@ const OGGETTO: &str = "/net/tumas/Tumasd1";
 type EsitoPolkit = (bool, bool, HashMap<String, String>);
 
 #[derive(Clone)]
-struct Bus(Weak<Connection>);
+struct Bus(Arc<OnceLock<Weak<Connection>>>);
+
+impl Bus {
+    fn connessione(&self) -> anyhow::Result<Arc<Connection>> {
+        self.0
+            .get()
+            .and_then(Weak::upgrade)
+            .context("Connessione D-Bus chiusa")
+    }
+}
 
 impl Autorizzatore for Bus {
     async fn autorizza(&self, chiamante: &str, azione: &str) -> anyhow::Result<bool> {
         anyhow::ensure!(!chiamante.is_empty(), "Mittente D-Bus mancante");
-        let connessione = self.0.upgrade().context("Connessione D-Bus chiusa")?;
+        let connessione = self.connessione()?;
         let soggetto = (
             "system-bus-name",
             HashMap::from([("name", Value::from(chiamante))]),
@@ -44,7 +53,7 @@ impl Autorizzatore for Bus {
 impl Notificatore for Bus {
     fn operazione_finita(&self, id: u64, operazione: &str, riuscita: bool, messaggio: &str) {
         let invia = || -> anyhow::Result<()> {
-            let connessione = self.0.upgrade().context("Connessione D-Bus chiusa")?;
+            let connessione = self.connessione()?;
             let esito = (id, operazione, riuscita, messaggio);
             connessione.emit_signal(None::<&str>, OGGETTO, NOME, "OperazioneFinita", &esito)?;
             Ok(())
@@ -264,16 +273,28 @@ impl Scrittore for Sistema {
     }
 }
 
-fn servi() -> anyhow::Result<()> {
-    let connessione = Builder::address("unix:path=/var/run/dbus/system_bus_socket")?
+fn prepara_connessione(builder: Builder<'_>) -> anyhow::Result<Arc<Connection>> {
+    let riferimento = Arc::new(OnceLock::new());
+    let bus = Bus(Arc::clone(&riferimento));
+    let servizio = Servizio::nuovo(bus.clone(), Sistema, Sistema, bus);
+    // L'interfaccia deve ascoltare prima che build avvii la lettura del socket.
+    let connessione = builder
         .method_timeout(Duration::from_secs(600))
+        .serve_at(OGGETTO, Interfaccia(servizio))?
         .build()
         .context("Impossibile connettersi al bus D-Bus di sistema")?;
     let connessione = Arc::new(connessione);
-    let bus = Bus(Arc::downgrade(&connessione));
-    let servizio = Servizio::nuovo(bus.clone(), Sistema, Sistema, bus);
-    let oggetti = connessione.object_server();
-    oggetti.at(OGGETTO, Interfaccia(servizio))?;
+    riferimento
+        .set(Arc::downgrade(&connessione))
+        .expect("Connessione D-Bus già inizializzata");
+    Ok(connessione)
+}
+
+fn servi() -> anyhow::Result<()> {
+    let connessione = prepara_connessione(Builder::address(
+        "unix:path=/var/run/dbus/system_bus_socket",
+    )?)?;
+    // Il bus consegna la richiesta in attesa appena acquisiamo il nome.
     connessione.request_name(NOME)?;
     for messaggio in MessageIterator::from(connessione.as_ref()) {
         messaggio.context("Errore di ricezione sul bus D-Bus di sistema")?;
@@ -292,6 +313,139 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod prove {
     use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+    use zbus::Message;
+    use zbus::message::Type;
+    use zbus::zvariant::{BE, LE, serialized};
+
+    fn leggi_messaggio(bus: &mut impl Read) -> anyhow::Result<serialized::Data<'static, 'static>> {
+        let mut byte = vec![0; 16];
+        bus.read_exact(&mut byte)?;
+        let endian = match byte[0] {
+            b'l' => LE,
+            b'B' => BE,
+            altro => bail!("Ordine dei byte D-Bus non valido: {altro}"),
+        };
+        let lunghezza = |inizio| {
+            let campo = byte[inizio..inizio + 4].try_into().unwrap();
+            match endian {
+                LE => u32::from_le_bytes(campo) as usize,
+                BE => u32::from_be_bytes(campo) as usize,
+            }
+        };
+        let totale = (16 + lunghezza(12)).next_multiple_of(8) + lunghezza(4);
+        ensure!(totale <= 4096, "Messaggio D-Bus di prova troppo lungo");
+        byte.resize(totale, 0);
+        bus.read_exact(&mut byte[16..])?;
+        Ok(serialized::Data::new(
+            byte,
+            serialized::Context::new_dbus(endian, 0),
+        ))
+    }
+
+    fn chiamata_da_bus(metodo: &str) -> Message {
+        Message::method_call(OGGETTO, metodo)
+            .unwrap()
+            .interface(NOME)
+            .unwrap()
+            .sender(":1.2")
+            .unwrap()
+            .destination(":1.1")
+            .unwrap()
+            .build(&())
+            .unwrap()
+    }
+
+    #[test]
+    fn risponde_alla_chiamata_ricevuta_durante_avvio() {
+        let scadenza = Duration::from_secs(3);
+        let (client, server) = UnixStream::pair().unwrap();
+        server.set_read_timeout(Some(scadenza)).unwrap();
+        server.set_write_timeout(Some(scadenza)).unwrap();
+        let (pronta, attendi_connessione) = mpsc::channel();
+
+        let finto_bus = thread::spawn(move || {
+            let mut bus = BufReader::new(server);
+            let mut zero = [1];
+            bus.read_exact(&mut zero).unwrap();
+            assert_eq!(zero, [0]);
+            let mut riga = String::new();
+            bus.read_line(&mut riga).unwrap();
+            assert!(riga.starts_with("AUTH EXTERNAL ") && riga.ends_with("\r\n"));
+            bus.get_mut()
+                .write_all(b"OK 1234567890abcdef1234567890abcdef\r\n")
+                .unwrap();
+            for attesa in ["NEGOTIATE_UNIX_FD\r\n", "BEGIN\r\n"] {
+                riga.clear();
+                bus.read_line(&mut riga).unwrap();
+                assert_eq!(riga, attesa);
+            }
+
+            let hello = leggi_messaggio(&mut bus).unwrap();
+            let (header, _): (Header<'_>, _) = hello.deserialize().unwrap();
+            assert_eq!(header.member().unwrap().as_str(), "Hello");
+            let risposta_hello = Message::method_return(&header)
+                .unwrap()
+                .build(&":1.1")
+                .unwrap();
+            let in_corso = chiamata_da_bus("OperazioneInCorso");
+            bus.get_mut().write_all(b"AGREE_UNIX_FD\r\n").unwrap();
+            let messaggi = [risposta_hello.data().bytes(), in_corso.data().bytes()].concat();
+            assert_eq!(bus.get_mut().write(&messaggi).unwrap(), messaggi.len());
+
+            let risposta = leggi_messaggio(&mut bus)
+                .expect("Manca la risposta a OperazioneInCorso durante l'avvio");
+            let (header, fine_header): (Header<'_>, _) = risposta.deserialize().unwrap();
+            assert_eq!(header.message_type(), Type::MethodReturn);
+            assert_eq!(
+                header.reply_serial(),
+                Some(in_corso.primary_header().serial_num())
+            );
+            let corpo = risposta.slice(fine_header.next_multiple_of(8)..);
+            assert_eq!(corpo.deserialize::<&str>().unwrap().0, "");
+
+            attendi_connessione.recv_timeout(scadenza).unwrap();
+            let aggiorna = chiamata_da_bus("Aggiorna");
+            bus.get_mut().write_all(aggiorna.data().bytes()).unwrap();
+            let verifica = leggi_messaggio(&mut bus).expect("Manca la richiesta a polkit");
+            let (header, _): (Header<'_>, _) = verifica.deserialize().unwrap();
+            assert_eq!(header.member().unwrap().as_str(), "CheckAuthorization");
+            let negata: EsitoPolkit = (false, false, HashMap::new());
+            let risposta_polkit = Message::method_return(&header)
+                .unwrap()
+                .build(&(negata,))
+                .unwrap();
+            bus.get_mut()
+                .write_all(risposta_polkit.data().bytes())
+                .unwrap();
+
+            let risposta = leggi_messaggio(&mut bus).expect("Manca la risposta ad Aggiorna");
+            let (header, fine_header): (Header<'_>, _) = risposta.deserialize().unwrap();
+            assert_eq!(header.message_type(), Type::Error);
+            assert_eq!(
+                header.reply_serial(),
+                Some(aggiorna.primary_header().serial_num())
+            );
+            assert_eq!(
+                header.error_name().unwrap().as_str(),
+                "net.tumas.Tumasd1.Error.NonAutorizzato"
+            );
+            let corpo = risposta.slice(fine_header.next_multiple_of(8)..);
+            assert_eq!(
+                corpo.deserialize::<&str>().unwrap().0,
+                "Autorizzazione negata."
+            );
+        });
+
+        #[expect(
+            deprecated,
+            reason = "La prova usa uno UnixStream standard con async-io"
+        )]
+        let _connessione = prepara_connessione(Builder::unix_stream(client)).unwrap();
+        pronta.send(()).unwrap();
+        finto_bus.join().unwrap();
+    }
 
     #[test]
     fn formatta_la_durata_in_minuti() {
