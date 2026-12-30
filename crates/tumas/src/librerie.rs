@@ -2,6 +2,7 @@ use std::process::ExitCode;
 
 use anyhow::{Result, bail};
 use clap::Subcommand;
+use serde::Serialize;
 use servizio::librerie::{GRUPPI, Gruppo};
 
 use crate::{
@@ -16,10 +17,14 @@ pub(crate) enum Comando {
     #[command(
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
-        override_usage = "tumas libs list"
+        override_usage = "tumas libs list [--json]"
     )]
     /// Elenca i gruppi di librerie disponibili
-    List,
+    List {
+        /// Stampa l'elenco in formato JSON
+        #[arg(long, help_heading = "Opzioni")]
+        json: bool,
+    },
     #[command(
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
@@ -43,8 +48,8 @@ pub(crate) enum Comando {
 }
 
 pub(crate) fn esegui(comando: Option<Comando>) -> Result<ExitCode> {
-    match comando.unwrap_or(Comando::List) {
-        Comando::List => elenca()?,
+    match comando.unwrap_or(Comando::List { json: false }) {
+        Comando::List { json } => elenca(json)?,
         Comando::Install { gruppi } => {
             crate::stampa_esito(esegui_installa_librerie(
                 &mut ClientDbus::default(),
@@ -58,12 +63,36 @@ pub(crate) fn esegui(comando: Option<Comando>) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn elenca() -> Result<()> {
+#[derive(Serialize)]
+struct RiepilogoGruppo {
+    nome: &'static str,
+    descrizione: &'static str,
+    dimensione_mb: Option<u32>,
+    stato: StatoGruppo,
+    pacchetti: &'static [&'static str],
+}
+
+fn elenca(json: bool) -> Result<()> {
     use std::borrow::Cow;
 
     let stato = stato::leggi()?;
     let avviata = stato.avviata()?;
     let prossima = stato.prossima().unwrap_or(avviata);
+    let gruppi = GRUPPI.map(|gruppo| {
+        let (descrizione, dimensione_mb) = metadati(gruppo.nome);
+        RiepilogoGruppo {
+            nome: gruppo.nome,
+            descrizione,
+            dimensione_mb,
+            stato: StatoGruppo::calcola(&gruppo, avviata.richiesti(), prossima.richiesti()),
+            pacchetti: gruppo.pacchetti,
+        }
+    });
+    if json {
+        println!("{}", serde_json::to_string_pretty(&gruppi)?);
+        return Ok(());
+    }
+
     let intestazione = [
         testo_statico!("GRUPPO", "GROUP"),
         testo_statico!("DESCRIZIONE", "DESCRIPTION"),
@@ -73,16 +102,16 @@ fn elenca() -> Result<()> {
     let mut righe = vec![intestazione.map(Cow::Borrowed)];
 
     let mut serve_riavvio = false;
-    for gruppo in &GRUPPI {
-        let (descrizione, mb) = metadati(gruppo.nome);
-        let dimensione = mb.map(|mb| testo!("circa {mb} MB", "about {mb} MB", mb = mb));
-        let stato = StatoGruppo::calcola(gruppo, avviata.richiesti(), prossima.richiesti());
-        serve_riavvio |= matches!(stato, StatoGruppo::Pronto | StatoGruppo::Tolto);
+    for gruppo in gruppi {
+        let dimensione = gruppo
+            .dimensione_mb
+            .map(|mb| testo!("circa {mb} MB", "about {mb} MB", mb = mb));
+        serve_riavvio |= matches!(gruppo.stato, StatoGruppo::Pronto | StatoGruppo::Tolto);
         righe.push([
             Cow::Borrowed(gruppo.nome),
-            Cow::Borrowed(descrizione),
+            Cow::Borrowed(gruppo.descrizione),
             Cow::Owned(dimensione.unwrap_or_default()),
-            Cow::Borrowed(stato.testo()),
+            Cow::Borrowed(gruppo.stato.testo()),
         ]);
     }
 
@@ -164,6 +193,8 @@ fn metadati(gruppo: &str) -> (&'static str, Option<u32>) {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
 enum StatoGruppo {
     Installato,
     Pronto,

@@ -115,7 +115,10 @@ fn mostra_aiuto_di_libs_in_italiano() {
             "libs [COMMAND]",
             "Gestisce le librerie aggiuntive di Tumas OS",
         ),
-        ("libs list", "Elenca i gruppi di librerie disponibili"),
+        (
+            "libs list [--json]",
+            "Elenca i gruppi di librerie disponibili",
+        ),
         (
             "libs install GROUP...",
             "Installa uno o più gruppi di librerie",
@@ -527,7 +530,11 @@ fn mostra_aiuto_inglese_di_ogni_comando() {
             "Manage the system H.264 (OpenH264) codec",
             &[],
         ),
-        ("codec status", "Show the H.264 codec status", &[]),
+        (
+            "codec status [--json]",
+            "Show the H.264 codec status",
+            &["Print the summary as JSON"],
+        ),
         ("codec enable", "Enable the H.264 codec", &[]),
         ("codec disable", "Disable the H.264 codec", &[]),
         ("codec license", "Show the H.264 codec license", &[]),
@@ -536,7 +543,11 @@ fn mostra_aiuto_inglese_di_ogni_comando() {
             "Manage the additional libraries of Tumas OS",
             &[],
         ),
-        ("libs list", "List the available library groups", &[]),
+        (
+            "libs list [--json]",
+            "List the available library groups",
+            &["Print the list as JSON"],
+        ),
         (
             "libs install GROUP...",
             "Install one or more library groups",

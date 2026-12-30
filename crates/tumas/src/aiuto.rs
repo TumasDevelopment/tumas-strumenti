@@ -164,7 +164,9 @@ fn migrazione(comando: Command) -> Command {
 
 fn codec(comando: Command) -> Command {
     descrivi(comando, "Manage the system H.264 (OpenH264) codec")
-        .mut_subcommand("status", |cmd| descrivi(cmd, "Show the H.264 codec status"))
+        .mut_subcommand("status", |cmd| {
+            descrivi_json(cmd, "Show the H.264 codec status", RIEPILOGO_JSON)
+        })
         .mut_subcommand("enable", |cmd| descrivi(cmd, "Enable the H.264 codec"))
         .mut_subcommand("disable", |cmd| descrivi(cmd, "Disable the H.264 codec"))
         .mut_subcommand("license", |cmd| {
@@ -175,7 +177,7 @@ fn codec(comando: Command) -> Command {
 fn librerie(comando: Command) -> Command {
     descrivi(comando, "Manage the additional libraries of Tumas OS")
         .mut_subcommand("list", |cmd| {
-            descrivi(cmd, "List the available library groups")
+            descrivi_json(cmd, "List the available library groups", ELENCO_JSON)
         })
         .mut_subcommand("install", |cmd| {
             descrivi(cmd, "Install one or more library groups")

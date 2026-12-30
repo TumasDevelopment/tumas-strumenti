@@ -558,7 +558,8 @@ L'immagine le ignora.
 ### Codec H.264
 
 ```text
-tumas codec [status]
+tumas codec
+tumas codec status [--json]
 tumas codec enable
 tumas codec disable
 tumas codec license
@@ -572,6 +573,10 @@ dalla licenza di Cisco:
 ```text
 OpenH264 Video Codec provided by Cisco Systems, Inc.
 ```
+
+Con `--json`, `status` restituisce un oggetto con `stato` (`attivo`,
+`disattivato` o `da-scaricare`), `versione` (stringa o `null` se assente o
+vuota) e `attribuzione` (la riga di Cisco).
 
 Se il codec è attivo, il riepilogo indica `tumas codec disable` per
 disattivarlo; se è disattivato, indica `tumas codec enable` per attivarlo. Se è
@@ -598,7 +603,8 @@ ignorate.
 ### Librerie su richiesta
 
 ```sh
-tumas libs [list]
+tumas libs
+tumas libs list [--json]
 tumas libs install compat java
 tumas libs remove java
 ```
@@ -607,6 +613,11 @@ tumas libs remove java
 stato. Con `install` e `remove` puoi indicare uno o più nomi della tabella.
 In `tumas libs install gtk2`, `gtk2` è il nome del gruppo. Il comando
 accetta solo i gruppi elencati qui.
+
+Con `--json`, `list` restituisce un array con un oggetto per gruppo.
+Ogni oggetto contiene `nome`, `descrizione` nella lingua del comando,
+`dimensione_mb` (intero o `null`), `stato` (`installato`, `pronto`,
+`tolto`, `non-installato` o `parziale`) e `pacchetti` (array di nomi).
 
 Per l'installazione serve una connessione a Internet. I pacchetti vengono
 dai repository di Fedora. Installazione e rimozione richiedono

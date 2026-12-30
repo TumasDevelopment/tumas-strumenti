@@ -8,6 +8,7 @@ use std::{
 
 use anyhow::{Result, anyhow, bail};
 use clap::Subcommand;
+use serde::Serialize;
 
 use crate::{
     MODELLO_AIUTO, compat,
@@ -23,10 +24,14 @@ pub(crate) enum Comando {
         name = "status",
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
-        override_usage = "tumas codec status"
+        override_usage = "tumas codec status [--json]"
     )]
     /// Mostra lo stato del codec H.264
-    Stato,
+    Stato {
+        /// Stampa il riepilogo in formato JSON
+        #[arg(long, help_heading = "Opzioni")]
+        json: bool,
+    },
     #[command(
         name = "enable",
         disable_help_flag = true,
@@ -59,8 +64,8 @@ pub(crate) fn esegui(comando: Option<Comando>) -> Result<ExitCode> {
         return Err(componente_mancante());
     }
 
-    match comando.unwrap_or(Comando::Stato) {
-        Comando::Stato => mostra_stato(script),
+    match comando.unwrap_or(Comando::Stato { json: false }) {
+        Comando::Stato { json } => mostra_stato(script, json),
         Comando::Attiva => cambia_stato(script, Azione::Attiva),
         Comando::Disattiva => cambia_stato(script, Azione::Disattiva),
         Comando::Licenza => mostra_licenza(script),
@@ -81,7 +86,14 @@ fn utente_effettivo() -> Option<u32> {
     riga.split_whitespace().nth(2)?.parse().ok()
 }
 
-fn mostra_stato(mut script: Command) -> Result<ExitCode> {
+#[derive(Serialize)]
+struct StatoCodec<'a> {
+    stato: &'a str,
+    versione: Option<&'a str>,
+    attribuzione: &'static str,
+}
+
+fn mostra_stato(mut script: Command, json: bool) -> Result<ExitCode> {
     let output = script
         .arg("status")
         .stdin(Stdio::null())
@@ -140,8 +152,19 @@ fn mostra_stato(mut script: Command) -> Result<ExitCode> {
         )),
     };
 
+    let versione = (!versione.is_empty()).then_some(versione);
+    if json {
+        let riepilogo = StatoCodec {
+            stato,
+            versione,
+            attribuzione: RIGA_CISCO,
+        };
+        println!("{}", serde_json::to_string_pretty(&riepilogo)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+
     println!("H.264 (OpenH264): {etichetta}");
-    if !versione.is_empty() {
+    if let Some(versione) = versione {
         println!(
             "{}",
             testo!(

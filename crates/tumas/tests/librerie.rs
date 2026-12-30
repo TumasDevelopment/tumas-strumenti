@@ -8,6 +8,7 @@ use std::{
 };
 
 use serde_json::{Value, json};
+use servizio::librerie::GRUPPI;
 
 const COMPAT: [&str; 4] = [
     "fuse-libs",
@@ -166,6 +167,92 @@ fn mostra_tutti_gli_stati_e_i_testi_nelle_due_lingue() {
             .map(|riga| &riga[colonna_stato..])
             .collect();
         assert_eq!(colonna, stati);
+    }
+}
+
+#[test]
+fn mostra_tutti_gli_stati_json_nelle_due_lingue() {
+    let avviati = [COMPAT.as_slice(), &["java-25-openjdk", "winetricks"]].concat();
+    let prossimi = [
+        COMPAT.as_slice(),
+        &[
+            "python3-pip",
+            "pipx",
+            "python3-tkinter",
+            "winetricks",
+            "cabextract",
+        ],
+    ]
+    .concat();
+    let prova = Prova::nuova(
+        "stati-json",
+        &[
+            deployment(false, Some(&prossimi)),
+            deployment(true, Some(&avviati)),
+        ],
+    );
+    let stati = [
+        "installato",
+        "pronto",
+        "tolto",
+        "non-installato",
+        "non-installato",
+        "non-installato",
+        "non-installato",
+        "parziale",
+    ];
+    let dimensioni = [None, None, None, Some(80), Some(270), None, Some(180), None];
+    for (lingua, compat) in [
+        ("it", "Librerie per AppImage e programmi Linux meno recenti"),
+        ("en", "Libraries for AppImage and older Linux programs"),
+    ] {
+        let righe: Vec<Value> =
+            serde_json::from_str(&prova.elenco(lingua, &["libs", "list", "--json"])).unwrap();
+        assert_eq!(righe.len(), GRUPPI.len());
+        assert_eq!(righe[0]["descrizione"], compat);
+        for (indice, (riga, gruppo)) in righe.iter().zip(&GRUPPI).enumerate() {
+            assert_eq!(riga.as_object().unwrap().len(), 5);
+            assert!(riga["descrizione"].is_string());
+            assert_eq!(riga["nome"], gruppo.nome);
+            assert_eq!(riga["dimensione_mb"], json!(dimensioni[indice]));
+            assert_eq!(riga["stato"], stati[indice]);
+            assert_eq!(riga["pacchetti"], json!(gruppo.pacchetti));
+        }
+    }
+}
+
+#[test]
+fn gli_errori_di_rpm_ostree_lasciano_stdout_json_vuoto() {
+    let prova = Prova::nuova("errori-json", &[]);
+    fs::write(
+        prova.0.join("rpm-ostree"),
+        "#!/bin/sh\necho errore >&2\nexit 4\n",
+    )
+    .unwrap();
+    for lingua in ["it", "en"] {
+        let testo = prova.esegui(lingua, &["libs", "list"]);
+        let json = prova.esegui(lingua, &["libs", "list", "--json"]);
+        assert_eq!(json.status.code(), Some(1));
+        assert_eq!(json.status, testo.status);
+        assert!(json.stdout.is_empty(), "{json:?}");
+        assert!(!json.stderr.is_empty());
+        assert_eq!(json.stderr, testo.stderr);
+    }
+}
+
+#[test]
+fn mostra_l_opzione_json_nell_aiuto_di_list() {
+    let prova = Prova::nuova("aiuto-json", &[]);
+    for (lingua, uso, opzione) in [
+        ("it", "Uso", "Stampa l'elenco in formato JSON"),
+        ("en", "Usage", "Print the list as JSON"),
+    ] {
+        let aiuto = prova.elenco(lingua, &["libs", "list", "-h"]);
+        assert!(
+            aiuto.contains(&format!("{uso}: tumas libs list [--json]\n")),
+            "{aiuto}"
+        );
+        assert!(aiuto.contains(opzione), "{aiuto}");
     }
 }
 

@@ -152,6 +152,52 @@ fn mostra_gli_stati_nelle_due_lingue() {
 }
 
 #[test]
+fn mostra_gli_stati_json_nelle_due_lingue() {
+    let prova = Prova::nuova("stati-json");
+    for stato in ["attivo", "disattivato", "da-scaricare"] {
+        for (riga_versione, versione) in [
+            (format!("versione={VERSIONE}\n"), format!("\"{VERSIONE}\"")),
+            ("versione= \n".into(), "null".into()),
+            (String::new(), "null".into()),
+        ] {
+            let risposta = format!("stato={stato}\n{riga_versione}");
+            let atteso = format!(
+                "{{\n  \"stato\": \"{stato}\",\n  \"versione\": {versione},\n  \"attribuzione\": \"{RIGA_CISCO}\"\n}}\n"
+            );
+            for lingua in ["it", "en"] {
+                let output = prova
+                    .tumas(lingua, &["status", "--json"])
+                    .env("TUMAS_STATUS_TESTO", &risposta)
+                    .output()
+                    .unwrap();
+                verifica(output, 0, &atteso, "");
+            }
+        }
+    }
+}
+
+#[test]
+fn gli_errori_di_status_json_lasciano_stdout_vuoto() {
+    let prova = Prova::nuova("errori-json");
+    for lingua in ["it", "en"] {
+        for caso in ["uscita", "risposta", "mancante"] {
+            let esegui = |argomenti: &[&str]| {
+                let mut comando = prova.tumas(lingua, argomenti);
+                match caso {
+                    "uscita" => comando.env("TUMAS_STATUS_USCITA", "4"),
+                    "risposta" => comando.env("TUMAS_STATUS_TESTO", "stato=strano\n"),
+                    _ => comando.env("TUMAS_OPENH264", prova.0.join("inesistente")),
+                };
+                comando.output().unwrap()
+            };
+            let testo = esegui(&["status"]);
+            assert!(!testo.stderr.is_empty());
+            verifica(esegui(&["status", "--json"]), 1, "", testo.stderr);
+        }
+    }
+}
+
+#[test]
 fn usa_status_senza_sottocomando() {
     let prova = Prova::nuova("predefinito");
     let risposta = "stato=strano\nversione=vecchia\nriga libera\naltro=valore\n stato = attivo \n versione = nuova=2 \n";
@@ -391,7 +437,20 @@ fn mostra_l_aiuto_del_codec_nelle_due_lingue() {
                 }),
                 "{aiuto}"
             );
-            verifica_aiuto(&[comando, "-h"], attesa, &format!("codec {comando}"));
+            let opzioni = if comando == "status" { " [--json]" } else { "" };
+            let aiuto = verifica_aiuto(
+                &[comando, "-h"],
+                attesa,
+                &format!("codec {comando}{opzioni}"),
+            );
+            if comando == "status" {
+                let descrizione_json = if lingua == "it" {
+                    "Stampa il riepilogo in formato JSON"
+                } else {
+                    "Print the summary as JSON"
+                };
+                assert!(aiuto.contains(descrizione_json), "{aiuto}");
+            }
         }
     }
 }
