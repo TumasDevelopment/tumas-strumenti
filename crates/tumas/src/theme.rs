@@ -87,12 +87,19 @@ pub(crate) fn esegui_tema_avvio(
     palette: &str,
     variante: &str,
 ) -> Result<&'static str> {
-    if !PALETTE.iter().any(|voce| voce.nome == palette) {
+    let Some(voce) = PALETTE.iter().find(|voce| voce.nome == palette) else {
         bail!(testo!(
             "Palette sconosciuta: {palette}\nUso: {uso}",
             "Unknown palette: {palette}\nUsage: {uso}",
             palette = palette,
             uso = USO_AVVIO
+        ));
+    };
+    if !voce.avvio {
+        bail!(testo!(
+            "Palette riservata al desktop: {palette}.",
+            "Desktop-only palette: {palette}.",
+            palette = palette
         ));
     }
     let variante_dbus = match variante {
@@ -121,32 +128,44 @@ struct Palette {
     chiaro: &'static str,
     scuro: &'static str,
     sfondi: &'static str,
+    avvio: bool,
 }
 
-const PALETTE: [Palette; 4] = [
+const PALETTE: [Palette; 5] = [
     Palette {
         nome: "tumas-it",
         chiaro: "org.tumas.tumasitchiaro.desktop",
         scuro: "org.tumas.tumasit.desktop",
         sfondi: "TumasIT",
+        avvio: true,
     },
     Palette {
         nome: "solarized",
         chiaro: "org.tumas.solarizedchiaro.desktop",
         scuro: "org.tumas.solarized.desktop",
         sfondi: "Solarized",
+        avvio: true,
     },
     Palette {
         nome: "tumas-net",
         chiaro: "org.tumas.tumasdevelopmentchiaro.desktop",
         scuro: "org.tumas.tumasdevelopment.desktop",
         sfondi: "TumasDevelopment",
+        avvio: true,
     },
     Palette {
         nome: "tumas-org",
         chiaro: "org.tumas.tumasfoundation.desktop",
         scuro: "org.tumas.tumasfoundationscuro.desktop",
         sfondi: "TumasFoundation",
+        avvio: true,
+    },
+    Palette {
+        nome: "tumas-contrasto",
+        chiaro: "org.tumas.tumasaltocontrastochiaro.desktop",
+        scuro: "org.tumas.tumasaltocontrastoscuro.desktop",
+        sfondi: "TumasAltoContrasto",
+        avvio: false,
     },
 ];
 
@@ -176,9 +195,6 @@ fn imposta(nome: &str, variante: &str) -> Result<()> {
     let kwrite = env::var_os("TUMAS_KWRITECONFIG6").unwrap_or_else(|| "kwriteconfig6".into());
     let automatico = variante == "auto";
     let chiaro = if automatico {
-        scrivi_kdeglobals(&kwrite, "DefaultLightLookAndFeel", palette.chiaro)?;
-        scrivi_kdeglobals(&kwrite, "DefaultDarkLookAndFeel", palette.scuro)?;
-        scrivi_kdeglobals(&kwrite, "AutomaticLookAndFeel", "true")?;
         ora_locale().is_some_and(|ora| (7..19).contains(&ora))
     } else {
         variante == "light"
@@ -190,7 +206,11 @@ fn imposta(nome: &str, variante: &str) -> Result<()> {
     };
 
     esegui_comando(Command::new(apply).args(["-a", tema]))?;
-    if !automatico {
+    if automatico {
+        scrivi_kdeglobals(&kwrite, "DefaultLightLookAndFeel", palette.chiaro)?;
+        scrivi_kdeglobals(&kwrite, "DefaultDarkLookAndFeel", palette.scuro)?;
+        scrivi_kdeglobals(&kwrite, "AutomaticLookAndFeel", "true")?;
+    } else {
         scrivi_kdeglobals(&kwrite, "AutomaticLookAndFeel", "false")?;
     }
     let uri = format!(

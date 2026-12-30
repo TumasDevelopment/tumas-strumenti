@@ -44,6 +44,10 @@ impl Prova {
             .env("TUMAS_PLASMA_APPLY_LOOKANDFEEL", self.0.join("apply"))
             .env("TUMAS_KWRITECONFIG6", self.0.join("kwrite"))
             .env("TUMAS_REGISTRO", registro)
+            .env(
+                "DBUS_SYSTEM_BUS_ADDRESS",
+                format!("unix:path={}", self.0.join("bus-inesistente").display()),
+            )
             .env("PATH", &self.0)
             .env_remove("TUMAS_ORA");
         if let Some(ora) = ora {
@@ -63,7 +67,7 @@ impl Drop for Prova {
     }
 }
 
-const PALETTE: [(&str, &str, &str, &str); 4] = [
+const PALETTE: [(&str, &str, &str, &str); 5] = [
     ("tumas-it", "tumasitchiaro", "tumasit", "TumasIT"),
     ("solarized", "solarizedchiaro", "solarized", "Solarized"),
     (
@@ -77,6 +81,12 @@ const PALETTE: [(&str, &str, &str, &str); 4] = [
         "tumasfoundation",
         "tumasfoundationscuro",
         "TumasFoundation",
+    ),
+    (
+        "tumas-contrasto",
+        "tumasaltocontrastochiaro",
+        "tumasaltocontrastoscuro",
+        "TumasAltoContrasto",
     ),
 ];
 
@@ -112,7 +122,8 @@ fn elenca_le_palette() {
     let prova = Prova::nuova("elenco");
     verifica_successo(
         prova.esegui(&["list"], None),
-        "tumas-it: chiara e scura\nsolarized: chiara e scura\ntumas-net: chiara e scura\ntumas-org: chiara e scura\n",
+        "tumas-it: chiara e scura\nsolarized: chiara e scura\ntumas-net: chiara e scura\n\
+         tumas-org: chiara e scura\ntumas-contrasto: chiara e scura\n",
     );
     assert!(prova.chiamate().is_empty());
 }
@@ -122,7 +133,8 @@ fn elenca_le_palette_in_inglese() {
     let prova = Prova::nuova("elenco-inglese");
     verifica_successo(
         prova.esegui_in_lingua(&["list"], None, "en"),
-        "tumas-it: light and dark\nsolarized: light and dark\ntumas-net: light and dark\ntumas-org: light and dark\n",
+        "tumas-it: light and dark\nsolarized: light and dark\ntumas-net: light and dark\n\
+         tumas-org: light and dark\ntumas-contrasto: light and dark\n",
     );
     assert!(prova.chiamate().is_empty());
 }
@@ -154,10 +166,11 @@ fn chiamate_auto(chiaro: &str, scuro: &str, cartella: &str, giorno: bool, data: 
         (scuro, "images_dark")
     };
     format!(
-        "{KDE} DefaultLightLookAndFeel org.tumas.{chiaro}.desktop\n\
+        "{data}apply -a org.tumas.{tema}.desktop\n\
+         {KDE} DefaultLightLookAndFeel org.tumas.{chiaro}.desktop\n\
          {KDE} DefaultDarkLookAndFeel org.tumas.{scuro}.desktop\n\
          {KDE} AutomaticLookAndFeel true\n\
-         {data}apply -a org.tumas.{tema}.desktop\n{}",
+         {}",
         sfondo(cartella, immagini)
     )
 }
@@ -240,6 +253,27 @@ fn rifiuta_argomenti_non_validi_senza_chiamate() {
             format!("{errore}{USO}")
         );
         assert!(prova.chiamate().is_empty());
+    }
+}
+
+#[test]
+fn rifiuta_la_palette_riservata_al_desktop_per_avvio() {
+    let prova = Prova::nuova("avvio-solo-desktop");
+    for (lingua, errore) in [
+        ("it", "Palette riservata al desktop: tumas-contrasto.\n"),
+        ("en", "Desktop-only palette: tumas-contrasto.\n"),
+    ] {
+        for variante in ["light", "dark"] {
+            assert_eq!(
+                verifica_errore(prova.esegui_in_lingua(
+                    &["boot", "tumas-contrasto", variante],
+                    None,
+                    lingua
+                )),
+                errore
+            );
+            assert!(prova.chiamate().is_empty());
+        }
     }
 }
 

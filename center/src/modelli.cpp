@@ -91,6 +91,9 @@ bool ElencoPalette::leggi(const QString &testo)
 
 QString ElencoPalette::nomeLeggibile(const QString &nome) const
 {
+    if (nome == QStringLiteral("tumas-contrasto")) {
+        return QStringLiteral("Tumas Alto Contrasto");
+    }
     auto parole = nome.split(u'-', Qt::SkipEmptyParts);
     for (auto &parola : parole) {
         if (parola.compare(QStringLiteral("it"), Qt::CaseInsensitive) == 0) {

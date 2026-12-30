@@ -76,7 +76,8 @@ tumas theme set PALETTE dark
 tumas theme set PALETTE auto
 ```
 
-`theme list` mostra le palette `tumas-it`, `solarized`, `tumas-net` e `tumas-org`.
+`theme list` mostra le palette `tumas-it`, `solarized`, `tumas-net`, `tumas-org`
+e `tumas-contrasto` (Tumas Alto Contrasto).
 Sostituisci `PALETTE` con uno di questi nomi. `set` cambia il tema globale di
 Plasma e lo sfondo del blocco schermo. Quando si esegue `set` con `auto`, viene
 applicata la variante chiara dalle 07:00 incluse alle 19:00 escluse, secondo
@@ -103,8 +104,8 @@ tumas theme boot PALETTE light|dark
 ```
 
 `theme boot` imposta il tema di avvio e lo sfondo della schermata di accesso.
-Scegli una palette tra quelle mostrate da `theme list` e una delle due
-varianti, `light` o `dark`.
+Scegli una palette tra `tumas-it`, `solarized`, `tumas-net` e `tumas-org`
+e una delle due varianti, `light` o `dark`. `tumas-contrasto` è riservata al desktop.
 
 `update`, `rollback` e `theme boot` chiamano `tumasd` sul bus D-Bus di sistema.
 Polkit chiede l'autorizzazione di amministratore. `theme set` resta senza

@@ -11,14 +11,19 @@ Kirigami.ScrollablePage {
     property bool letturaRichiesta: false
     property string operazione: ""
     property int indicePalette: -1
-    readonly property string paletteScelta: palette.nomi[indicePalette] ?? ""
+    readonly property string paletteScelta: elencoPalette.nomi[indicePalette] ?? ""
     readonly property bool puoApplicare: paletteScelta !== "" && !comando.occupato
+    readonly property bool puoApplicareAvvio: puoApplicare
+        && ["tumas-it", "solarized", "tumas-net", "tumas-org"].includes(paletteScelta)
 
     title: qsTr("Aspetto")
 
-    ElencoPalette { id: palette }
+    ElencoPalette { id: elencoPalette }
 
     function esegui(azione, variante) {
+        if (azione === "boot" && !puoApplicareAvvio)
+            return
+
         messaggio.text = ""
         operazione = azione
         if (azione === "list") {
@@ -53,10 +58,10 @@ Kirigami.ScrollablePage {
                     || qsTr("Operazione non riuscita (codice %1).").arg(codiceUscita)
             } else if (azione === "list") {
                 const selezione = pagina.paletteScelta
-                if (!palette.leggi(uscitaStandard))
-                    messaggio.text = palette.errore
+                if (!elencoPalette.leggi(uscitaStandard))
+                    messaggio.text = elencoPalette.errore
                 else if (pagina.paletteScelta !== selezione)
-                    pagina.indicePalette = palette.nomi.indexOf(selezione)
+                    pagina.indicePalette = elencoPalette.nomi.indexOf(selezione)
             } else {
                 messaggio.type = Kirigami.MessageType.Positive
                 messaggio.text = azione === "set" ? qsTr("Tema applicato.")
@@ -81,11 +86,12 @@ Kirigami.ScrollablePage {
         }
 
         Repeater {
-            model: palette.nomi
+            model: elencoPalette.nomi
             Controls.RadioButton {
                 required property string modelData
                 required property int index
-                text: palette.nomeLeggibile(modelData)
+                objectName: "palette-" + modelData
+                text: elencoPalette.nomeLeggibile(modelData)
                 checked: pagina.indicePalette === index
                 onClicked: pagina.indicePalette = index
             }
@@ -93,16 +99,19 @@ Kirigami.ScrollablePage {
 
         RowLayout {
             Controls.Button {
+                objectName: "desktopChiaro"
                 text: qsTr("Chiaro")
                 enabled: pagina.puoApplicare
                 onClicked: pagina.esegui("set", "light")
             }
             Controls.Button {
+                objectName: "desktopScuro"
                 text: qsTr("Scuro")
                 enabled: pagina.puoApplicare
                 onClicked: pagina.esegui("set", "dark")
             }
             Controls.Button {
+                objectName: "desktopAutomatico"
                 text: qsTr("Automatico")
                 enabled: pagina.puoApplicare
                 onClicked: pagina.esegui("set", "auto")
@@ -119,13 +128,15 @@ Kirigami.ScrollablePage {
 
         RowLayout {
             Controls.Button {
+                objectName: "avvioChiaro"
                 text: qsTr("Chiaro")
-                enabled: pagina.puoApplicare
+                enabled: pagina.puoApplicareAvvio
                 onClicked: pagina.esegui("boot", "light")
             }
             Controls.Button {
+                objectName: "avvioScuro"
                 text: qsTr("Scuro")
-                enabled: pagina.puoApplicare
+                enabled: pagina.puoApplicareAvvio
                 onClicked: pagina.esegui("boot", "dark")
             }
         }

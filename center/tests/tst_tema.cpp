@@ -2,6 +2,8 @@
 #include "modelli.h"
 
 #include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -18,6 +20,19 @@ class TestTema : public QObject
         QFile file(percorso);
         return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
             && file.write(contenuto) == contenuto.size();
+    }
+
+    static QQuickItem *cercaControllo(QQuickItem *radice, const QString &nome)
+    {
+        if (radice->objectName() == nome) {
+            return radice;
+        }
+        for (auto *figlio : radice->childItems()) {
+            if (auto *controllo = cercaControllo(figlio, nome)) {
+                return controllo;
+            }
+        }
+        return nullptr;
     }
 
 private slots:
@@ -101,6 +116,7 @@ exit 0
         QTest::newRow("solarized") << QString("solarized") << QString("Solarized");
         QTest::newRow("tumas-development") << QString("tumas-development") << QString("Tumas Development");
         QTest::newRow("tumas-foundation") << QString("tumas-foundation") << QString("Tumas Foundation");
+        QTest::newRow("tumas-contrasto") << QString("tumas-contrasto") << QString("Tumas Alto Contrasto");
         QTest::newRow("it-misto") << QString("tumas-iT") << QString("Tumas IT");
         QTest::newRow("vuoto") << QString("") << QString("");
     }
@@ -139,7 +155,69 @@ exit 0
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), attesi);
     }
+
+    void aspettoRiservaAltoContrastoAlDesktop()
+    {
+        const auto elenco = directory_.filePath("elenco-palette");
+        QVERIFY(scriviFile(elenco,
+            "tumas-it: chiara e scura\nsolarized: chiara e scura\n"
+            "tumas-net: chiara e scura\ntumas-org: chiara e scura\n"
+            "tumas-contrasto: chiara e scura\n"));
+        QVERIFY(scriviFile(argomenti_, {}));
+        qputenv("TUMAS_STDOUT", QFile::encodeName(elenco));
+
+        ComandoTumas comando;
+        QSignalSpy finito(&comando, &ComandoTumas::finito);
+        qmlRegisterType<ElencoPalette>("Tumas.Center", 1, 0, "ElencoPalette");
+        QQmlApplicationEngine motore;
+        motore.setInitialProperties({{"comando", QVariant::fromValue(&comando)}, {"letturaRichiesta", true}});
+        motore.load(QUrl(QStringLiteral("qrc:/PaginaAspetto.qml")));
+        QCOMPARE(motore.rootObjects().size(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(finito.size(), 1, 5000);
+        qunsetenv("TUMAS_STDOUT");
+        QCOMPARE(finito.first().at(0).toInt(), 0);
+
+        auto *pagina = qobject_cast<QQuickItem *>(motore.rootObjects().constFirst());
+        QVERIFY(pagina);
+        auto *esistente = cercaControllo(pagina, "palette-tumas-it");
+        auto *contrasto = cercaControllo(pagina, "palette-tumas-contrasto");
+        auto *avvioChiaro = cercaControllo(pagina, "avvioChiaro");
+        auto *avvioScuro = cercaControllo(pagina, "avvioScuro");
+        QVERIFY(esistente);
+        QVERIFY(contrasto);
+        QVERIFY(avvioChiaro);
+        QVERIFY(avvioScuro);
+        QCOMPARE(contrasto->property("text").toString(), QStringLiteral("Tumas Alto Contrasto"));
+
+        QVERIFY(QMetaObject::invokeMethod(esistente, "clicked"));
+        QVERIFY(avvioChiaro->isEnabled());
+        QVERIFY(avvioScuro->isEnabled());
+
+        QVERIFY(QMetaObject::invokeMethod(contrasto, "clicked"));
+        QCOMPARE(pagina->property("paletteScelta").toString(), QStringLiteral("tumas-contrasto"));
+        QVERIFY(!avvioChiaro->isEnabled());
+        QVERIFY(!avvioScuro->isEnabled());
+        for (const auto *nome : {"desktopChiaro", "desktopScuro", "desktopAutomatico"}) {
+            auto *pulsante = cercaControllo(pagina, nome);
+            QVERIFY2(pulsante && pulsante->isEnabled(), nome);
+        }
+
+        QSignalSpy attivita(&comando, &ComandoTumas::occupatoCambiato);
+        for (const auto *variante : {"light", "dark"}) {
+            QVERIFY(QMetaObject::invokeMethod(pagina, "esegui",
+                Q_ARG(QVariant, QVariant("boot")), Q_ARG(QVariant, QVariant(variante))));
+            QVERIFY(attivita.isEmpty());
+        }
+        QFile file(argomenti_);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("theme\nlist\n--fine--\n"));
+
+        QVERIFY(QMetaObject::invokeMethod(esistente, "clicked"));
+        QCOMPARE(pagina->property("paletteScelta").toString(), QStringLiteral("tumas-it"));
+        QVERIFY(avvioChiaro->isEnabled());
+        QVERIFY(avvioScuro->isEnabled());
+    }
 };
 
-QTEST_GUILESS_MAIN(TestTema)
+QTEST_MAIN(TestTema)
 #include "tst_tema.moc"
