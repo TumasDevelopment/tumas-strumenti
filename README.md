@@ -711,6 +711,8 @@ versione precedente. La pagina Applicazioni elenca, cerca, installa e
 rimuove applicazioni Flatpak.
 La pagina Programmi Windows mostra cosa è pronto sul PC e permette di
 cercare i programmi conosciuti e verificarne la compatibilità.
+La pagina Questo PC mostra i dati del computer e permette di creare un
+rapporto per l'assistenza.
 Se provi a chiudere la finestra durante un'operazione, l'app chiede conferma.
 
 L'app non usa D-Bus direttamente e gira senza privilegi. Esegue il comando

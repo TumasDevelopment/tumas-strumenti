@@ -77,6 +77,14 @@ Kirigami.ApplicationWindow {
                 onTriggered: finestra.mostraPagina(sistema)
             },
             Kirigami.Action {
+                text: qsTr("Questo PC")
+                icon.name: "computer-laptop-symbolic"
+                checkable: true
+                Controls.ActionGroup.group: navigazione
+                checked: finestra.pageStack.currentItem === pc
+                onTriggered: finestra.mostraPagina(pc)
+            },
+            Kirigami.Action {
                 text: qsTr("Aspetto")
                 icon.name: "preferences-desktop-theme-global"
                 checkable: true
@@ -119,6 +127,10 @@ Kirigami.ApplicationWindow {
             id: sistema
             comando: comandoTumas
             stato: statoSistema
+        }
+        PaginaPc {
+            id: pc
+            comando: comandoTumas
         }
         PaginaAspetto {
             id: aspetto
