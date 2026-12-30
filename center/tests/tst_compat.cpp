@@ -13,7 +13,7 @@
 namespace {
 const QByteArray statoValido =
     "{\"wine\":\"wine-10.0\",\"bottles\":false,\"steam\":true,\"heroic\":false,"
-    "\"dxvk\":true,\"ntsync\":true,\"gamemode\":false}";
+    "\"dxvk\":true,\"vkd3d_proton\":false,\"ntsync\":true,\"gamemode\":false}";
 const QByteArray elencoValido =
     "[{\"nome\":\"Esempio Uno\",\"stato\":\"parziale\",\"via\":\"bottles\",\"nota\":\"Nota\","
     "\"protondb\":\"https://www.protondb.com/search?q=Esempio%20Uno\"},"
@@ -230,7 +230,8 @@ exit "$(cat "$risposta.codice")"
         QCOMPARE(testo(pagina, "statoBottles"), QString("Bottles: non installato"));
         QCOMPARE(testo(pagina, "statoSteam"), QString("Steam: installato"));
         QCOMPARE(testo(pagina, "statoHeroic"), QString("Heroic: non installato"));
-        QCOMPARE(testo(pagina, "statoDxvk"), QString("DXVK: installato"));
+        QCOMPARE(testo(pagina, "statoDxvk"), QString("DXVK: attivo"));
+        QCOMPARE(testo(pagina, "statoVkd3dProton"), QString("VKD3D-Proton: non attivo"));
         QCOMPARE(testo(pagina, "statoNtsync"), QString("NTSYNC: attivo"));
         QCOMPARE(testo(pagina, "statoGamemode"), QString("GameMode: non attivo"));
         QCOMPARE(testo(pagina, "programma-Esempio Uno"), QString("Esempio Uno"));

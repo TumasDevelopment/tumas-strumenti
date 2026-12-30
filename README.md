@@ -181,9 +181,13 @@ può non partire. Completa la guida e ripeti `tumas compat run FILE`.
 `status` mostra la versione di Wine di sistema e indica se Bottles, Steam
 (`com.valvesoftware.Steam`) e Heroic (`com.heroicgameslauncher.hgl`) sono
 installati in Flatpak. Mostra anche `NTSYNC: attivo` o `NTSYNC: non attivo`,
-`DXVK: installato` o `DXVK: non installato` e `GameMode: attivo` o
-`GameMode: non attivo`. `--json` stampa lo stesso riepilogo con le chiavi
-booleane `ntsync`, `dxvk` e `gamemode` per questi tre controlli.
+`DXVK: attivo` o `DXVK: non attivo`, `VKD3D-Proton: attivo` o
+`VKD3D-Proton: non attivo` e `GameMode: attivo` o `GameMode: non attivo`.
+DXVK e VKD3D-Proton sono attivi quando il collegamento in `/etc/alternatives`
+punta esattamente alla DLL prevista e quella DLL esiste. `--json` stampa lo
+stesso riepilogo con le chiavi booleane `ntsync`, `dxvk`, `vkd3d_proton` e
+`gamemode` per questi quattro controlli. I programmi a 32 bit usano sempre le
+DLL DirectX di Wine; Bottles, Steam e Heroic usano le proprie copie.
 
 `compat list` mostra tutte le voci se ometti `TEXT`. Con `TEXT` cerca nel nome
 senza distinguere maiuscole e minuscole. Per ogni voce mostra nome, stato,
@@ -271,7 +275,8 @@ L'immagine non include Bottles, Steam o Heroic. Puoi installarli da Flathub con
 indicare eseguibili alternativi per `flatpak`, `wine`, `lsblk` e `timedatectl`,
 rispettivamente.
 `TUMAS_RADICE` sostituisce la radice dei percorsi che `compat` controlla per
-NTSYNC, DXVK, GameMode e per il file della lista. Queste variabili valgono solo
+NTSYNC, per i collegamenti e le DLL di DXVK e VKD3D-Proton, per GameMode e per
+il file della lista. Queste variabili valgono solo
 nelle build con `debug_assertions` attivo, come quelle di `cargo test`.
 Nell'immagine sono ignorate.
 

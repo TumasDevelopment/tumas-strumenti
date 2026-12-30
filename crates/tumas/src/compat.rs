@@ -22,7 +22,10 @@ const BOTTLES: &str = "com.usebottles.bottles";
 const STEAM: &str = "com.valvesoftware.Steam";
 const HEROIC: &str = "com.heroicgameslauncher.hgl";
 const NTSYNC: &str = "/dev/ntsync";
-const DXVK: &str = "/usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll";
+const DXVK: &str = "/etc/alternatives/wine-d3d11(x86-64)";
+const DXVK_DLL: &str = "/usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll";
+const VKD3D_PROTON: &str = "/etc/alternatives/wine-d3d12(x86-64)";
+const VKD3D_PROTON_DLL: &str = "/usr/lib64/wine-wow64/wine/x86_64-windows/vkd3d-proton-d3d12.dll";
 const GAMEMODE: &str = "/usr/bin/gamemoded";
 const USO_RUN: &str = "tumas compat run FILE [ARGUMENTS...]";
 
@@ -384,6 +387,11 @@ pub(crate) fn percorso(assoluto: &str) -> PathBuf {
     }
 }
 
+fn attivo(collegamento: &str, dll: &str) -> bool {
+    fs::read_link(percorso(collegamento))
+        .is_ok_and(|destinazione| destinazione == Path::new(dll) && percorso(dll).exists())
+}
+
 #[derive(Serialize)]
 struct Riepilogo {
     wine: Option<String>,
@@ -392,6 +400,7 @@ struct Riepilogo {
     heroic: bool,
     ntsync: bool,
     dxvk: bool,
+    vkd3d_proton: bool,
     gamemode: bool,
 }
 
@@ -407,7 +416,8 @@ fn mostra_stato(json: bool) -> Result<()> {
         steam: installato(STEAM),
         heroic: installato(HEROIC),
         ntsync: percorso(NTSYNC).exists(),
-        dxvk: percorso(DXVK).exists(),
+        dxvk: attivo(DXVK, DXVK_DLL),
+        vkd3d_proton: attivo(VKD3D_PROTON, VKD3D_PROTON_DLL),
         gamemode: percorso(GAMEMODE).exists(),
     };
     if json {
@@ -432,7 +442,8 @@ fn mostra_stato(json: bool) -> Result<()> {
             ("Steam", riepilogo.steam, installato),
             ("Heroic", riepilogo.heroic, installato),
             ("NTSYNC", riepilogo.ntsync, attivo),
-            ("DXVK", riepilogo.dxvk, installato),
+            ("DXVK", riepilogo.dxvk, attivo),
+            ("VKD3D-Proton", riepilogo.vkd3d_proton, attivo),
             ("GameMode", riepilogo.gamemode, attivo),
         ] {
             let negazione = if presente {

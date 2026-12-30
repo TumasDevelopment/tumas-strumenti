@@ -374,7 +374,8 @@ Kirigami.ScrollablePage {
                         ["statoBottles", qsTr("Bottles"), pagina.installazione(stato.bottles)],
                         ["statoSteam", qsTr("Steam"), pagina.installazione(stato.steam)],
                         ["statoHeroic", qsTr("Heroic"), pagina.installazione(stato.heroic)],
-                        ["statoDxvk", qsTr("DXVK"), pagina.installazione(stato.dxvk)],
+                        ["statoDxvk", qsTr("DXVK"), pagina.attivazione(stato.dxvk)],
+                        ["statoVkd3dProton", qsTr("VKD3D-Proton"), pagina.attivazione(stato.vkd3d_proton)],
                         ["statoNtsync", qsTr("NTSYNC"), pagina.attivazione(stato.ntsync)],
                         ["statoGamemode", qsTr("GameMode"), pagina.attivazione(stato.gamemode)]
                     ]

@@ -535,20 +535,25 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
    Nel JSON controlla che `bottles` valga `false` e che gli altri campi
    corrispondano al riepilogo testuale.
 
-   Verifica questi tre controlli di presenza. Se il rispettivo `test` riesce,
-   la riga deve riportare lo stato positivo e la chiave JSON deve valere
-   `true`. Se fallisce, verifica lo stato negativo e il valore `false`.
+   Verifica questi quattro controlli. Per NTSYNC e GameMode, se il rispettivo
+   `test` riesce, la riga deve riportare lo stato positivo e la chiave JSON deve
+   valere `true`; se fallisce, verifica lo stato negativo e il valore `false`.
+   Per DXVK e VKD3D-Proton sono attivi quando `readlink` restituisce
+   esattamente la DLL attesa e quella DLL esiste: per DXVK
+   `/usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll`, per
+   VKD3D-Proton
+   `/usr/lib64/wine-wow64/wine/x86_64-windows/vkd3d-proton-d3d12.dll`.
 
    | Controllo | Riga di `status` | Chiave JSON |
    | --- | --- | --- |
    | `test -e /dev/ntsync` | `NTSYNC: attivo` / `NTSYNC: non attivo` | `ntsync` |
-   | `test -e /usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll` | `DXVK: installato` / `DXVK: non installato` | `dxvk` |
+   | `readlink '/etc/alternatives/wine-d3d11(x86-64)'` | `DXVK: attivo` / `DXVK: non attivo` | `dxvk` |
+   | `readlink '/etc/alternatives/wine-d3d12(x86-64)'` | `VKD3D-Proton: attivo` / `VKD3D-Proton: non attivo` | `vkd3d_proton` |
    | `test -e /usr/bin/gamemoded` | `GameMode: attivo` / `GameMode: non attivo` | `gamemode` |
 
-   Confronta anche `test -e /usr/share/wine/dxvk` e
-   `test -x /usr/bin/gamemoded` con il riepilogo. Il primo verifica un altro
-   percorso. Il secondo verifica il permesso di esecuzione. Se gli esiti
-   differiscono, usa i controlli di presenza della tabella come riferimento.
+   Confronta anche `test -x /usr/bin/gamemoded` con il riepilogo: verifica il
+   permesso di esecuzione. Se gli esiti differiscono, usa i controlli della
+   tabella come riferimento.
 2. Esegui `tumas compat run programma.exe` e `tumas compat run pacchetto.msi`.
    Verifica che il programma parta con Wine e che l'installatore si apra con
    `msiexec`. Entrambi i comandi mostrano il suggerimento per installare Bottles.

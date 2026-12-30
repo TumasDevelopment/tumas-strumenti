@@ -2,7 +2,7 @@
 
 use std::{
     env, fs, io,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::{self, Command, Output},
 };
@@ -829,12 +829,12 @@ fn mostra_stato_in_testo_e_json() {
         (
             &["status"][..],
             "Wine di sistema: wine-11.0\nBottles: installato\nSteam: installato\nHeroic: non installato\n\
-             NTSYNC: non attivo\nDXVK: non installato\nGameMode: non attivo\n",
+             NTSYNC: non attivo\nDXVK: non attivo\nVKD3D-Proton: non attivo\nGameMode: non attivo\n",
         ),
         (
             &["status", "--json"][..],
             "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": true,\n  \"steam\": true,\n  \"heroic\": false,\n  \
-             \"ntsync\": false,\n  \"dxvk\": false,\n  \"gamemode\": false\n}\n",
+             \"ntsync\": false,\n  \"dxvk\": false,\n  \"vkd3d_proton\": false,\n  \"gamemode\": false\n}\n",
         ),
     ] {
         let output = prova
@@ -864,7 +864,7 @@ fn mostra_stato_in_inglese() {
     verifica_successo(
         output,
         "System Wine: wine-11.0\nBottles: installed\nSteam: installed\nHeroic: not installed\n\
-         NTSYNC: active\nDXVK: not installed\nGameMode: not active\n",
+         NTSYNC: active\nDXVK: not active\nVKD3D-Proton: not active\nGameMode: not active\n",
     );
     prova.verifica_chiamate(INFO_STATO, &[&["--version"]]);
 }
@@ -876,12 +876,12 @@ fn mostra_stato_senza_wine() {
         (
             &["status"][..],
             "Wine di sistema: non installato\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
-             NTSYNC: non attivo\nDXVK: non installato\nGameMode: non attivo\n",
+             NTSYNC: non attivo\nDXVK: non attivo\nVKD3D-Proton: non attivo\nGameMode: non attivo\n",
         ),
         (
             &["status", "--json"][..],
             "{\n  \"wine\": null,\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
-             \"ntsync\": false,\n  \"dxvk\": false,\n  \"gamemode\": false\n}\n",
+             \"ntsync\": false,\n  \"dxvk\": false,\n  \"vkd3d_proton\": false,\n  \"gamemode\": false\n}\n",
         ),
     ] {
         let output = prova
@@ -901,12 +901,12 @@ fn mostra_stato_senza_flatpak() {
         (
             &["status"][..],
             "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
-             NTSYNC: non attivo\nDXVK: non installato\nGameMode: non attivo\n",
+             NTSYNC: non attivo\nDXVK: non attivo\nVKD3D-Proton: non attivo\nGameMode: non attivo\n",
         ),
         (
             &["status", "--json"][..],
             "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
-             \"ntsync\": false,\n  \"dxvk\": false,\n  \"gamemode\": false\n}\n",
+             \"ntsync\": false,\n  \"dxvk\": false,\n  \"vkd3d_proton\": false,\n  \"gamemode\": false\n}\n",
         ),
     ] {
         let output = prova
@@ -922,25 +922,23 @@ fn mostra_stato_senza_flatpak() {
 #[test]
 fn mostra_stato_con_ntsync_dxvk_e_gamemode() {
     let prova = Prova::nuova("stato-componenti-presenti");
-    for percorso in [
-        "dev/ntsync",
-        "usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll",
-        "usr/bin/gamemoded",
-    ] {
+    for percorso in ["dev/ntsync", "usr/bin/gamemoded"] {
         let file = prova.0.join(percorso);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, "").unwrap();
     }
+    crea_dll_dxvk(&prova, DXVK_DLL);
+    crea_collegamento(&prova, DXVK, DXVK_DLL);
 
     verifica_successo(
         prova.esegui(&["status"]),
         "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
-         NTSYNC: attivo\nDXVK: installato\nGameMode: attivo\n",
+         NTSYNC: attivo\nDXVK: attivo\nVKD3D-Proton: non attivo\nGameMode: attivo\n",
     );
     verifica_successo(
         prova.esegui(&["status", "--json"]),
         "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
-         \"ntsync\": true,\n  \"dxvk\": true,\n  \"gamemode\": true\n}\n",
+         \"ntsync\": true,\n  \"dxvk\": true,\n  \"vkd3d_proton\": false,\n  \"gamemode\": true\n}\n",
     );
 }
 
@@ -953,7 +951,137 @@ fn mostra_stato_con_solo_ntsync() {
     verifica_successo(
         prova.esegui(&["status"]),
         "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
-         NTSYNC: attivo\nDXVK: non installato\nGameMode: non attivo\n",
+         NTSYNC: attivo\nDXVK: non attivo\nVKD3D-Proton: non attivo\nGameMode: non attivo\n",
+    );
+}
+
+const DXVK: &str = "/etc/alternatives/wine-d3d11(x86-64)";
+const DXVK_DLL: &str = "/usr/lib64/wine-wow64/wine/x86_64-windows/dxvk-d3d11.dll";
+const VKD3D_PROTON: &str = "/etc/alternatives/wine-d3d12(x86-64)";
+const VKD3D_PROTON_DLL: &str = "/usr/lib64/wine-wow64/wine/x86_64-windows/vkd3d-proton-d3d12.dll";
+
+fn crea_file(prova: &Prova, percorso: &str) {
+    let file = prova.0.join(percorso.trim_start_matches('/'));
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, "").unwrap();
+}
+
+fn crea_dll_dxvk(prova: &Prova, dll: &str) {
+    crea_file(prova, dll);
+}
+
+fn crea_collegamento(prova: &Prova, collegamento: &str, destinazione: &str) {
+    let collegamento = prova.0.join(collegamento.trim_start_matches('/'));
+    fs::create_dir_all(collegamento.parent().unwrap()).unwrap();
+    symlink(destinazione, collegamento).unwrap();
+}
+
+#[test]
+fn mostra_stato_con_dxvk_e_vkd3d_proton_attivi() {
+    let prova = Prova::nuova("stato-dxvk-vkd3d-attivi");
+    crea_dll_dxvk(&prova, DXVK_DLL);
+    crea_dll_dxvk(&prova, VKD3D_PROTON_DLL);
+    crea_collegamento(&prova, DXVK, DXVK_DLL);
+    crea_collegamento(&prova, VKD3D_PROTON, VKD3D_PROTON_DLL);
+
+    verifica_successo(
+        prova.esegui(&["status"]),
+        "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
+         NTSYNC: non attivo\nDXVK: attivo\nVKD3D-Proton: attivo\nGameMode: non attivo\n",
+    );
+    verifica_successo(
+        prova.esegui(&["status", "--json"]),
+        "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
+         \"ntsync\": false,\n  \"dxvk\": true,\n  \"vkd3d_proton\": true,\n  \"gamemode\": false\n}\n",
+    );
+}
+
+#[test]
+fn mostra_stato_con_solo_dxvk_attivo() {
+    let prova = Prova::nuova("stato-solo-dxvk");
+    crea_dll_dxvk(&prova, DXVK_DLL);
+    crea_collegamento(&prova, DXVK, DXVK_DLL);
+
+    verifica_successo(
+        prova.esegui(&["status"]),
+        "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
+         NTSYNC: non attivo\nDXVK: attivo\nVKD3D-Proton: non attivo\nGameMode: non attivo\n",
+    );
+    verifica_successo(
+        prova.esegui(&["status", "--json"]),
+        "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
+         \"ntsync\": false,\n  \"dxvk\": true,\n  \"vkd3d_proton\": false,\n  \"gamemode\": false\n}\n",
+    );
+}
+
+#[test]
+fn mostra_stato_non_attivo_con_collegamenti_alle_dll_di_wine() {
+    let prova = Prova::nuova("stato-dll-wine");
+    crea_dll_dxvk(&prova, DXVK_DLL);
+    crea_dll_dxvk(&prova, VKD3D_PROTON_DLL);
+    crea_file(
+        &prova,
+        "/usr/lib64/wine-wow64/wine/x86_64-windows/wine-d3d11.dll",
+    );
+    crea_file(
+        &prova,
+        "/usr/lib64/wine-wow64/wine/x86_64-windows/wine-d3d12.dll",
+    );
+    crea_collegamento(
+        &prova,
+        DXVK,
+        "/usr/lib64/wine-wow64/wine/x86_64-windows/wine-d3d11.dll",
+    );
+    crea_collegamento(
+        &prova,
+        VKD3D_PROTON,
+        "/usr/lib64/wine-wow64/wine/x86_64-windows/wine-d3d12.dll",
+    );
+
+    verifica_successo(
+        prova.esegui(&["status"]),
+        "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
+         NTSYNC: non attivo\nDXVK: non attivo\nVKD3D-Proton: non attivo\nGameMode: non attivo\n",
+    );
+    verifica_successo(
+        prova.esegui(&["status", "--json"]),
+        "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
+         \"ntsync\": false,\n  \"dxvk\": false,\n  \"vkd3d_proton\": false,\n  \"gamemode\": false\n}\n",
+    );
+}
+
+#[test]
+fn mostra_stato_non_attivo_con_collegamento_rotto() {
+    let prova = Prova::nuova("stato-collegamento-rotto");
+    crea_collegamento(&prova, DXVK, DXVK_DLL);
+
+    verifica_successo(
+        prova.esegui(&["status"]),
+        "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
+         NTSYNC: non attivo\nDXVK: non attivo\nVKD3D-Proton: non attivo\nGameMode: non attivo\n",
+    );
+    verifica_successo(
+        prova.esegui(&["status", "--json"]),
+        "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
+         \"ntsync\": false,\n  \"dxvk\": false,\n  \"vkd3d_proton\": false,\n  \"gamemode\": false\n}\n",
+    );
+}
+
+#[test]
+fn mostra_stato_non_attivo_con_file_normale_al_posto_del_collegamento() {
+    let prova = Prova::nuova("stato-file-normale");
+    crea_dll_dxvk(&prova, DXVK_DLL);
+    crea_file(&prova, DXVK);
+
+    verifica_successo(
+        prova.esegui(&["status"]),
+        "Wine di sistema: wine-11.0\nBottles: non installato\nSteam: non installato\nHeroic: non installato\n\
+         NTSYNC: non attivo\nDXVK: non attivo\nVKD3D-Proton: non attivo\nGameMode: non attivo\n",
+    );
+    verifica_successo(
+        prova.esegui(&["status", "--json"]),
+        "{\n  \"wine\": \"wine-11.0\",\n  \"bottles\": false,\n  \"steam\": false,\n  \"heroic\": false,\n  \
+         \"ntsync\": false,\n  \"dxvk\": false,\n  \"vkd3d_proton\": false,\n  \"gamemode\": false\n}\n",
     );
 }
 
