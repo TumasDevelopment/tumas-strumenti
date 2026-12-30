@@ -79,9 +79,10 @@ tumas theme set PALETTE auto
 `theme list` mostra le palette `tumas-it`, `solarized`, `tumas-net`, `tumas-org`
 e `tumas-contrasto` (Tumas Alto Contrasto).
 Sostituisci `PALETTE` con uno di questi nomi. `set` cambia il tema globale di
-Plasma e lo sfondo del blocco schermo. Quando si esegue `set` con `auto`, viene
-applicata la variante chiara dalle 07:00 incluse alle 19:00 escluse, secondo
-l'ora locale. Nelle altre ore viene applicata la variante scura.
+Plasma e lo sfondo del blocco schermo. Con `auto`, il comando applica subito
+la variante chiara dalle 07:00 incluse alle 19:00 escluse, secondo l'ora locale.
+Nelle altre ore applica la variante scura. Da quel momento Plasma cambia variante
+da solo all'alba e al tramonto. `light` e `dark` spengono il cambio automatico.
 
 ```sh
 tumas update

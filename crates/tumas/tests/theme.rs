@@ -169,8 +169,8 @@ fn chiamate_auto(chiaro: &str, scuro: &str, cartella: &str, giorno: bool, data: 
         "{data}apply -a org.tumas.{tema}.desktop\n\
          {KDE} DefaultLightLookAndFeel org.tumas.{chiaro}.desktop\n\
          {KDE} DefaultDarkLookAndFeel org.tumas.{scuro}.desktop\n\
-         {KDE} AutomaticLookAndFeel true\n\
-         {}",
+         {}\
+         kwrite --notify --file kdeglobals --group KDE --key AutomaticLookAndFeel true\n",
         sfondo(cartella, immagini)
     )
 }
@@ -363,6 +363,34 @@ fn si_ferma_al_primo_comando_fallito() {
             format!("apply -a org.tumas.tumasit.desktop\n{KDE} AutomaticLookAndFeel false\n")
         );
     }
+}
+
+#[test]
+fn non_attiva_auto_se_fallisce_la_scrittura_dello_sfondo() {
+    let prova = Prova::nuova("auto-fallito");
+    prova.script(
+        "kwrite",
+        "printf 'kwrite %s\\n' \"$*\" >> \"$TUMAS_REGISTRO\"\n\
+         case \" $* \" in *' --key PreviewImage '*) exit 42 ;; esac",
+    );
+    let percorso = prova.0.join("kwrite");
+    assert_eq!(
+        verifica_errore(prova.esegui(&["set", "tumas-it", "auto"], Some("12"))),
+        format!(
+            "Il comando {} è fallito con codice 42.\n",
+            percorso.display()
+        )
+    );
+    assert_eq!(
+        prova.chiamate(),
+        format!(
+            "apply -a org.tumas.tumasitchiaro.desktop\n\
+             {KDE} DefaultLightLookAndFeel org.tumas.tumasitchiaro.desktop\n\
+             {KDE} DefaultDarkLookAndFeel org.tumas.tumasit.desktop\n\
+             {}",
+            sfondo("TumasIT", "images")
+        )
+    );
 }
 
 #[test]

@@ -181,19 +181,28 @@ tumas theme set tumas-org light
 tumas theme set tumas-org dark
 ```
 
-Ripeti gli stessi controlli con `auto` per ogni palette. `TUMAS_ORA` permette
-di provare le ore di confine senza cambiare l'orologio della VM. Alle 07:00 il
-tema e lo sfondo devono essere chiari. Alle 19:00 devono essere scuri.
+Nella VM, ripeti questa prova per ogni palette, inclusa `tumas-contrasto`.
+Imposta `auto` e verifica che `kreadconfig6` risponda `true`.
 
 ```sh
-TUMAS_ORA=07 tumas theme set tumas-it auto
-TUMAS_ORA=19 tumas theme set tumas-it auto
-TUMAS_ORA=07 tumas theme set solarized auto
-TUMAS_ORA=19 tumas theme set solarized auto
-TUMAS_ORA=07 tumas theme set tumas-net auto
-TUMAS_ORA=19 tumas theme set tumas-net auto
-TUMAS_ORA=07 tumas theme set tumas-org auto
-TUMAS_ORA=19 tumas theme set tumas-org auto
+tumas theme set PALETTE auto
+kreadconfig6 --file kdeglobals --group KDE --key AutomaticLookAndFeel
+sudo timedatectl set-ntp false
+sudo timedatectl set-time 12:00:00
+```
+
+Attendi qualche secondo e controlla che il tema e lo sfondo del blocco schermo
+siano chiari. Resta nella stessa sessione e sposta l'orologio alle 23:00.
+
+```sh
+sudo timedatectl set-time 23:00:00
+```
+
+Attendi qualche secondo e controlla che entrambi siano scuri, sempre nella
+stessa sessione. Alla fine della prova riattiva l'ora automatica.
+
+```sh
+sudo timedatectl set-ntp true
 ```
 
 ## Aggiornamento, ritorno indietro e tema di avvio (tumasd)

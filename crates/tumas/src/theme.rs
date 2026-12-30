@@ -207,11 +207,10 @@ fn imposta(nome: &str, variante: &str) -> Result<()> {
 
     esegui_comando(Command::new(apply).args(["-a", tema]))?;
     if automatico {
-        scrivi_kdeglobals(&kwrite, "DefaultLightLookAndFeel", palette.chiaro)?;
-        scrivi_kdeglobals(&kwrite, "DefaultDarkLookAndFeel", palette.scuro)?;
-        scrivi_kdeglobals(&kwrite, "AutomaticLookAndFeel", "true")?;
+        scrivi_kdeglobals(&kwrite, "DefaultLightLookAndFeel", palette.chiaro, false)?;
+        scrivi_kdeglobals(&kwrite, "DefaultDarkLookAndFeel", palette.scuro, false)?;
     } else {
-        scrivi_kdeglobals(&kwrite, "AutomaticLookAndFeel", "false")?;
+        scrivi_kdeglobals(&kwrite, "AutomaticLookAndFeel", "false", false)?;
     }
     let uri = format!(
         "file:///usr/share/wallpapers/{}/contents/{immagini}/3840x2160.png",
@@ -225,6 +224,11 @@ fn imposta(nome: &str, variante: &str) -> Result<()> {
                 .args(["--group", "org.kde.image", "--group", "General"])
                 .args(["--key", chiave, &uri]),
         )?;
+    }
+    if automatico {
+        // --notify avvisa Plasma nella sessione aperta. Scrivi la chiave per ultima
+        // perché il cambio di tema può riallineare subito gli sfondi del blocco.
+        scrivi_kdeglobals(&kwrite, "AutomaticLookAndFeel", "true", true)?;
     }
     Ok(())
 }
@@ -246,9 +250,13 @@ fn ora_locale() -> Option<u8> {
     ora.parse().ok().filter(|&ora| ora < 24)
 }
 
-fn scrivi_kdeglobals(comando: &OsStr, chiave: &str, valore: &str) -> Result<()> {
+fn scrivi_kdeglobals(comando: &OsStr, chiave: &str, valore: &str, notifica: bool) -> Result<()> {
+    let mut comando = Command::new(comando);
+    if notifica {
+        comando.arg("--notify");
+    }
     esegui_comando(
-        Command::new(comando)
+        comando
             .args(["--file", "kdeglobals", "--group", "KDE"])
             .args(["--key", chiave, valore]),
     )
