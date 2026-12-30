@@ -1,4 +1,4 @@
-foreach(test IN ITEMS tst_comandotumas tst_modelli tst_tema tst_applicazioni tst_benvenuto tst_compat tst_pc)
+foreach(test IN ITEMS tst_comandotumas tst_modelli tst_tema tst_applicazioni tst_benvenuto tst_compat tst_pc tst_librerie)
     add_executable(${test} ${test}.cpp)
     target_link_libraries(${test} PRIVATE tumas-center-core Qt6::Test)
     add_test(NAME ${test} COMMAND ${test})
@@ -17,6 +17,11 @@ qt_add_resources(tst_compat "compat" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
 target_link_libraries(tst_pc PRIVATE Qt6::Quick KF6::Kirigami)
 qt_add_resources(tst_pc "pc" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
     FILES "${PROJECT_SOURCE_DIR}/qml/PaginaPc.qml"
+)
+
+target_link_libraries(tst_librerie PRIVATE Qt6::Quick KF6::Kirigami)
+qt_add_resources(tst_librerie "librerie" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
+    FILES "${PROJECT_SOURCE_DIR}/qml/PaginaLibrerie.qml"
 )
 
 add_executable(tst_benvenuto_navigazione tst_benvenuto_navigazione.cpp)

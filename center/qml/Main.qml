@@ -115,6 +115,14 @@ Kirigami.ApplicationWindow {
                 Controls.ActionGroup.group: navigazione
                 checked: finestra.pageStack.currentItem === compat
                 onTriggered: finestra.mostraPagina(compat)
+            },
+            Kirigami.Action {
+                text: qsTr("Librerie e codec")
+                icon.name: "applications-multimedia-symbolic"
+                checkable: true
+                Controls.ActionGroup.group: navigazione
+                checked: finestra.pageStack.currentItem === librerie
+                onTriggered: finestra.mostraPagina(librerie)
             }
         ]
     }
@@ -147,6 +155,10 @@ Kirigami.ApplicationWindow {
         }
         PaginaCompat {
             id: compat
+            comando: comandoTumas
+        }
+        PaginaLibrerie {
+            id: librerie
             comando: comandoTumas
         }
     }

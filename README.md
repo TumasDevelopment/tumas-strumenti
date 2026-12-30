@@ -711,6 +711,8 @@ versione precedente. La pagina Applicazioni elenca, cerca, installa e
 rimuove applicazioni Flatpak.
 La pagina Programmi Windows mostra cosa è pronto sul PC e permette di
 cercare i programmi conosciuti e verificarne la compatibilità.
+La pagina Librerie e codec permette di installare o rimuovere gruppi di
+librerie aggiuntive e di attivare o disattivare il codec H.264.
 La pagina Questo PC mostra i dati del computer e permette di creare un
 rapporto per l'assistenza.
 Se provi a chiudere la finestra durante un'operazione, l'app chiede conferma.
