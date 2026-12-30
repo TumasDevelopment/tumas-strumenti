@@ -303,8 +303,16 @@ Kirigami.ScrollablePage {
             visible: pagina.profili.length > 0
             enabled: pagina.disponibile
             currentIndex: -1
-            displayText: currentIndex < 0 ? qsTr("Scegli un profilo") : currentText
+            displayText: currentIndex < 0 ? qsTr("Scegli un profilo") : metricheProfilo.elidedText
             model: pagina.profili.map(profilo => qsTr("%1 (%2)").arg(profilo.nome).arg(profilo.radice))
+            TextMetrics {
+                id: metricheProfilo
+                font: sceltaProfilo.font
+                text: sceltaProfilo.currentText
+                elide: Text.ElideMiddle
+                elideWidth: Math.max(0, sceltaProfilo.width - sceltaProfilo.leftPadding
+                                     - sceltaProfilo.rightPadding - 2 * Kirigami.Units.gridUnit)
+            }
             delegate: Controls.ItemDelegate {
                 id: opzione
                 required property string modelData

@@ -1,10 +1,12 @@
 #include "comandotumas.h"
 
 #include <QFile>
+#include <QFontMetricsF>
 #include <QQmlApplicationEngine>
 #include <QQmlListReference>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -188,6 +190,42 @@ exit "$(cat "$TUMAS_MIGRA_PROVA/codice-$risposta")"
         QCOMPARE(scelta->property("currentIndex").toInt(), -1);
         for (const auto *nome : {"ntfsNonMontate", "bitlocker", "erroriLettura"})
             QVERIFY(controllo(pagina, nome)->isVisible());
+    }
+
+    void accorciaProfiloLungo()
+    {
+        QTest::failOnWarning(QRegularExpression(".*Binding loop.*"));
+        const QByteArray nome = "Profilo lungo " + QByteArray(300, 'X');
+        const QByteArray profiloLungo = QByteArray(profilo).replace("\"nome\": \"Utente d'esempio\"",
+                                                                   "\"nome\": \"" + nome + "\"");
+        QVERIFY(scrivi("find", ricerca(profiloLungo + "," + altroProfilo)));
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 1);
+        auto *scelta = controllo(pagina, "sceltaProfilo");
+        QVERIFY(scelta && scelta->isVisible());
+        const auto displayText = [scelta] { return scelta->property("displayText").toString(); };
+        QCOMPARE(scelta->property("currentIndex").toInt(), -1);
+        QCOMPARE(displayText(), QString("Scegli un profilo"));
+
+        QVERIFY(scelta->setProperty("currentIndex", 0));
+        const QString testoIntero = QString::fromUtf8(nome + " (" + radice + ")");
+        QCOMPARE(scelta->property("currentText").toString(), testoIntero);
+        QTRY_VERIFY(displayText() != testoIntero);
+        const QString testoAccorciato = displayText();
+        QVERIFY(testoAccorciato.startsWith("Profilo lungo "));
+        QVERIFY(testoAccorciato.endsWith("Utente d'esempio)"));
+        const QFontMetricsF metriche(scelta->property("font").value<QFont>());
+        QVERIFY(metriche.horizontalAdvance(testoAccorciato) <= scelta->width());
+
+        pagina->setWidth(400);
+        vista.finestra.resize(400, 600);
+        QTRY_VERIFY(displayText().size() < testoAccorciato.size());
+        QVERIFY(metriche.horizontalAdvance(displayText()) <= scelta->width());
+
+        QVERIFY(scelta->setProperty("currentIndex", 1));
+        QTRY_COMPARE(displayText(), scelta->property("currentText").toString());
     }
 
     void argomentiSimulazione_data()
