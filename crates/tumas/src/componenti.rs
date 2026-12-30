@@ -12,6 +12,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::{
@@ -32,12 +33,15 @@ enum Componente {
     Dotnet,
 }
 
+#[derive(Serialize)]
 struct Scheda {
     nome: &'static str,
     titolo: &'static str,
     scopo: &'static str,
+    #[serde(rename = "dimensione_mb")]
     dimensione: u32,
     licenza: &'static str,
+    nota: Option<&'static str>,
 }
 
 impl Componente {
@@ -52,6 +56,7 @@ impl Componente {
                 ),
                 dimensione: 26,
                 licenza: "https://aka.ms/VCRedistLicense",
+                nota: None,
             },
             Self::Dotnet => Scheda {
                 nome: "dotnet",
@@ -62,6 +67,10 @@ impl Componente {
                 ),
                 dimensione: 116,
                 licenza: "https://dotnet.microsoft.com/en-us/dotnet_library_license.htm",
+                nota: Some(testo_statico!(
+                    "Secondo la licenza, il software può raccogliere dati d'uso e inviarli a Microsoft.",
+                    "Under the license, the software may collect usage data and send it to Microsoft."
+                )),
             },
         }
     }
@@ -74,7 +83,13 @@ impl Componente {
 
 const COMPONENTI: [Componente; 2] = [Componente::Vcredist, Componente::Dotnet];
 
-pub(crate) fn esegui(componenti: &[String], accetta_licenza: bool) -> Result<ExitCode> {
+#[derive(Serialize)]
+struct Elenco {
+    destinazione: String,
+    componenti: [Scheda; COMPONENTI.len()],
+}
+
+pub(crate) fn esegui(componenti: &[String], accetta_licenza: bool, json: bool) -> Result<ExitCode> {
     let nomi = COMPONENTI.map(|componente| componente.scheda().nome);
     for nome in componenti {
         ensure!(
@@ -86,6 +101,22 @@ pub(crate) fn esegui(componenti: &[String], accetta_licenza: bool) -> Result<Exi
                 validi = nomi.join(", ")
             )
         );
+    }
+
+    if json {
+        ensure!(
+            componenti.is_empty() && !accetta_licenza,
+            testo_statico!(
+                "--json mostra solo l'elenco: non si usa con componenti o --accept-license.",
+                "--json only shows the list: it cannot be used with components or --accept-license."
+            )
+        );
+        let elenco = Elenco {
+            destinazione: percorso_installazione(),
+            componenti: COMPONENTI.map(Componente::scheda),
+        };
+        println!("{}", serde_json::to_string_pretty(&elenco)?);
+        return Ok(ExitCode::SUCCESS);
     }
 
     if componenti.is_empty() {
@@ -216,14 +247,9 @@ fn mostra(componenti: &[Componente], destinazione: Option<&str>) {
         }
         let licenza = testo_statico!("Licenza", "License");
         println!("  {licenza}: {}", scheda.licenza);
-        if matches!(componente, Componente::Dotnet) {
-            println!(
-                "{}",
-                testo_statico!(
-                    "  Nota: Secondo la licenza, il software può raccogliere dati d'uso e inviarli a Microsoft.",
-                    "  Note: Under the license, the software may collect usage data and send it to Microsoft."
-                )
-            );
+        if let Some(nota) = scheda.nota {
+            let etichetta = testo_statico!("Nota", "Note");
+            println!("  {etichetta}: {nota}");
         }
         if destinazione.is_some() {
             let configurazione = match componente {

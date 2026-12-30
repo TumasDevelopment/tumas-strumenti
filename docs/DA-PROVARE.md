@@ -660,6 +660,11 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
 10. Nella VM Tumas OS con Wine 11, esegui `tumas compat add`. Verifica che
     mostri `vcredist` e `dotnet`, le licenze e la nota sui dati d'uso di .NET.
     Ripetilo con la rete disconnessa e controlla che l'elenco sia identico.
+    Sempre senza rete, esegui `tumas compat add --json`. Verifica che il JSON
+    contenga `vcredist` e `dotnet`, nell'ordine, con `nota` a `null` per
+    `vcredist` e la frase sui dati d'uso per `dotnet`. Controlla che
+    `destinazione` usi `WINEPREFIX` se impostata e non vuota e `~/.wine` negli
+    altri casi. Ripeti senza Wine e verifica che l'elenco sia identico.
 11. Da un terminale, esegui `tumas compat add vcredist dotnet` come utente
     normale. Controlla i file, le licenze e la destinazione nel riepilogo.
     Premi Invio per rifiutare. Verifica che compaia `Installazione annullata.`

@@ -358,6 +358,112 @@ fn elenca_senza_eseguire_programmi() {
 }
 
 #[test]
+fn elenca_in_json_nella_lingua_del_sistema_senza_eseguire_programmi() {
+    let prova = Prova::nuova("elenco-json");
+    let cartella = prova.0.join("tmp");
+    let prefisso = cartella.join("prefisso Wine");
+    let prefisso = prefisso.to_str().unwrap();
+    for (locale, scopo_vcredist, scopo_dotnet, nota) in [
+        (
+            "it_IT.UTF-8",
+            "programmi scritti con Visual C++ 2017 e successivi",
+            "programmi Windows che usano .NET 10",
+            "Secondo la licenza, il software può raccogliere dati d'uso e inviarli a Microsoft.",
+        ),
+        (
+            "en_US.UTF-8",
+            "programs written with Visual C++ 2017 and later",
+            "Windows programs that use .NET 10",
+            "Under the license, the software may collect usage data and send it to Microsoft.",
+        ),
+    ] {
+        for (wineprefix, destinazione) in [
+            (Some(prefisso), prefisso),
+            (Some(""), "~/.wine"),
+            (None, "~/.wine"),
+        ] {
+            let mut comando = prova.comando(&["--json"]);
+            comando
+                .current_dir(&cartella)
+                .env("HOME", &cartella)
+                .env_remove("TUMAS_LINGUA")
+                .env("LC_ALL", locale);
+            if let Some(valore) = wineprefix {
+                comando.env("WINEPREFIX", valore);
+            }
+            let output = comando.output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert!(output.stderr.is_empty(), "{output:?}");
+            let elenco: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                elenco,
+                json!({
+                    "destinazione": destinazione,
+                    "componenti": [
+                        {
+                            "nome": "vcredist",
+                            "titolo": "Microsoft Visual C++ v14 Redistributable (x64, x86)",
+                            "scopo": scopo_vcredist,
+                            "dimensione_mb": 26,
+                            "licenza": "https://aka.ms/VCRedistLicense",
+                            "nota": null
+                        },
+                        {
+                            "nome": "dotnet",
+                            "titolo": "Microsoft .NET Desktop Runtime 10 (x64, x86)",
+                            "scopo": scopo_dotnet,
+                            "dimensione_mb": 116,
+                            "licenza": "https://dotnet.microsoft.com/en-us/dotnet_library_license.htm",
+                            "nota": nota
+                        }
+                    ]
+                })
+            );
+        }
+    }
+    assert!(!prova.0.join("registro").exists());
+    prova.verifica_pulizia();
+}
+
+#[test]
+fn rifiuta_argomenti_con_json_prima_di_eseguire_programmi() {
+    let prova = Prova::nuova("argomenti-json");
+    let cartella = prova.0.join("tmp");
+    for (lingua, conflitto, sconosciuto) in [
+        (
+            "it",
+            "--json mostra solo l'elenco: non si usa con componenti o --accept-license.\n",
+            "Componente sconosciuto «altro». Componenti validi: vcredist, dotnet.\n",
+        ),
+        (
+            "en",
+            "--json only shows the list: it cannot be used with components or --accept-license.\n",
+            "Unknown component \"altro\". Valid components: vcredist, dotnet.\n",
+        ),
+    ] {
+        for (argomenti, errore) in [
+            (&["--json", "vcredist"][..], conflitto),
+            (&["--json", "--accept-license"][..], conflitto),
+            (&["vcredist", "--accept-license", "--json"][..], conflitto),
+            (&["--json", "altro"][..], sconosciuto),
+        ] {
+            let output = prova
+                .comando(argomenti)
+                .current_dir(&cartella)
+                .env("HOME", &cartella)
+                .env("TUMAS_LINGUA", lingua)
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(1), "{output:?}");
+            assert!(output.stdout.is_empty(), "{output:?}");
+            assert_eq!(String::from_utf8_lossy(&output.stderr), errore);
+        }
+    }
+    assert!(!prova.0.join("registro").exists());
+    prova.verifica_pulizia();
+}
+
+#[test]
 fn valida_i_nomi_prima_di_eseguire_programmi() {
     let prova = Prova::nuova("nomi");
     let output = prova.comando(&["vcredist", "altro"]).output().unwrap();

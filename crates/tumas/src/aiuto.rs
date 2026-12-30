@@ -121,13 +121,15 @@ fn compat(comando: Command) -> Command {
         )
     })
     .mut_subcommand("add", |cmd| {
-        descrivi(cmd, "Install the Microsoft components for Windows programs").mut_arg(
-            "accetta_licenza",
-            |arg| {
-                arg.help_heading("Options")
-                    .help("Accept the licenses without asking")
-            },
+        descrivi_json(
+            cmd,
+            "Install the Microsoft components for Windows programs",
+            ELENCO_JSON,
         )
+        .mut_arg("accetta_licenza", |arg| {
+            arg.help_heading("Options")
+                .help("Accept the licenses without asking")
+        })
     })
 }
 

@@ -206,7 +206,7 @@ fn mostra_aiuto_dei_comandi_compat() {
         ),
         (
             &["compat", "add", "-h"][..],
-            "Uso: tumas compat add [COMPONENT...] [--accept-license]",
+            "Uso: tumas compat add [COMPONENT...] [--accept-license] [--json]",
             "Installa i componenti di Microsoft per i programmi Windows",
         ),
     ] {
@@ -233,7 +233,7 @@ fn mostra_aiuto_dei_comandi_compat() {
                     && riga.contains("Stampa lo stato in formato JSON")
             }));
         }
-        if argomenti == ["compat", "list", "-h"] {
+        if argomenti == ["compat", "list", "-h"] || argomenti == ["compat", "add", "-h"] {
             let (_, opzioni) = aiuto.split_once("Opzioni:\n").unwrap();
             assert!(opzioni.lines().any(|riga| {
                 riga.trim_start().starts_with("--json")
@@ -495,9 +495,12 @@ fn mostra_aiuto_inglese_di_ogni_comando() {
             &["Print the summary as JSON"],
         ),
         (
-            "compat add [COMPONENT...] [--accept-license]",
+            "compat add [COMPONENT...] [--accept-license] [--json]",
             "Install the Microsoft components for Windows programs",
-            &["Accept the licenses without asking"],
+            &[
+                "Accept the licenses without asking",
+                "Print the list as JSON",
+            ],
         ),
         (
             "migrate <COMMAND>",
@@ -599,6 +602,9 @@ fn mostra_aiuto_inglese_di_ogni_comando() {
             assert!(elenco.lines().any(|riga| {
                 riga.trim_start().starts_with("--accept-license")
                     && riga.ends_with("Accept the licenses without asking")
+            }));
+            assert!(elenco.lines().any(|riga| {
+                riga.trim_start().starts_with("--json") && riga.ends_with("Print the list as JSON")
             }));
         }
         for descrizione in ["Print this help", "Print tumas version"]

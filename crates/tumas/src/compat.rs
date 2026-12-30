@@ -106,7 +106,7 @@ pub(crate) enum Comando {
         name = "add",
         disable_help_flag = true,
         help_template = MODELLO_AIUTO,
-        override_usage = "tumas compat add [COMPONENT...] [--accept-license]"
+        override_usage = "tumas compat add [COMPONENT...] [--accept-license] [--json]"
     )]
     /// Installa i componenti di Microsoft per i programmi Windows
     Add {
@@ -115,6 +115,9 @@ pub(crate) enum Comando {
         /// Accetta le licenze senza chiedere conferma
         #[arg(long = "accept-license", help_heading = "Opzioni")]
         accetta_licenza: bool,
+        /// Stampa l'elenco in formato JSON
+        #[arg(long, help_heading = "Opzioni")]
+        json: bool,
     },
 }
 
@@ -146,7 +149,8 @@ impl Comando {
             Self::Add {
                 componenti,
                 accetta_licenza,
-            } => crate::componenti::esegui(&componenti, accetta_licenza),
+                json,
+            } => crate::componenti::esegui(&componenti, accetta_licenza, json),
         }
     }
 }

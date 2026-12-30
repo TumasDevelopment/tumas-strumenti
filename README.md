@@ -166,7 +166,7 @@ tumas compat status [--json]
 tumas compat list [TEXT] [--json]
 tumas compat dualboot [--json]
 tumas compat vm [--json]
-tumas compat add [COMPONENT...] [--accept-license]
+tumas compat add [COMPONENT...] [--accept-license] [--json]
 ```
 
 `run` accetta file esistenti con estensione `.exe` o `.msi`, anche in
@@ -204,7 +204,14 @@ giochi con anti-cheat a livello di kernel, driver per Windows e alcuni sistemi
 anticopia. La comunità amplia l'elenco. Per proporre una voce, modifica il
 file nel repository e apri una pull request.
 
-`tumas compat add` elenca i componenti disponibili. Con `vcredist` e `dotnet`
+`tumas compat add` elenca i componenti disponibili. Con `--json` stampa
+`destinazione` (`WINEPREFIX` se impostata e non vuota, altrimenti `~/.wine`)
+e l'array `componenti`. Ogni voce contiene `nome`, `titolo`, `scopo`,
+`dimensione_mb` (dimensione indicativa), `licenza` (URL) e `nota` (`null` se
+assente). Lo scopo e la nota seguono la lingua del sistema. Usa `--json`
+da sola per ottenere l'elenco anche senza Wine e senza rete.
+
+Con `vcredist` e `dotnet`, `tumas compat add`
 scarica da Microsoft Visual C++ v14 Redistributable e .NET Desktop Runtime 10
 nelle versioni x64 e x86. Mostra le licenze Microsoft e chiede conferma prima
 di scaricare. Con `--accept-license` basta il riepilogo. Controlla tutte le
