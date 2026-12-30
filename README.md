@@ -715,6 +715,8 @@ La pagina Librerie e codec permette di installare o rimuovere gruppi di
 librerie aggiuntive e di attivare o disattivare il codec H.264.
 La pagina Questo PC mostra i dati del computer e permette di creare un
 rapporto per l'assistenza.
+La pagina Migra da Windows trova i profili sui dischi montati, simula la
+migrazione e copia le cartelle scelte dopo una conferma.
 Se provi a chiudere la finestra durante un'operazione, l'app chiede conferma.
 
 L'app non usa D-Bus direttamente e gira senza privilegi. Esegue il comando

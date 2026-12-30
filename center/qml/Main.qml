@@ -123,6 +123,14 @@ Kirigami.ApplicationWindow {
                 Controls.ActionGroup.group: navigazione
                 checked: finestra.pageStack.currentItem === librerie
                 onTriggered: finestra.mostraPagina(librerie)
+            },
+            Kirigami.Action {
+                text: qsTr("Migra da Windows")
+                icon.name: "folder-download-symbolic"
+                checkable: true
+                Controls.ActionGroup.group: navigazione
+                checked: finestra.pageStack.currentItem === migra
+                onTriggered: finestra.mostraPagina(migra)
             }
         ]
     }
@@ -159,6 +167,10 @@ Kirigami.ApplicationWindow {
         }
         PaginaLibrerie {
             id: librerie
+            comando: comandoTumas
+        }
+        PaginaMigra {
+            id: migra
             comando: comandoTumas
         }
     }
