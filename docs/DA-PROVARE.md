@@ -582,16 +582,16 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
 6. Esegui `tumas compat list`, `tumas compat list office` e
    `tumas compat list --json`. L'elenco iniziale deve contenere solo Adobe
    Creative Cloud, Microsoft Office recente, giochi con anti-cheat a livello
-   di kernel, driver per Windows e alcuni sistemi anticopia. Il filtro
-   `office` deve mostrare solo Microsoft Office recente. Verifica nome, stato,
-   via, nota se presente e il collegamento alla ricerca del nome su ProtonDB
-   per ogni voce. Nel JSON verifica che l'array abbia cinque oggetti con i
+   di kernel, driver per Windows, alcuni sistemi anticopia e Notepad++.
+   Il filtro `office` deve mostrare solo Microsoft Office recente. Verifica
+   nome, stato, via, nota se presente e il collegamento alla ricerca del nome
+   su ProtonDB per ogni voce. Nel JSON verifica che l'array abbia sei oggetti con i
    campi `nome`, `stato`, `via`, `nota` e `protondb`. Controlla che `nota`
    valga `null` per le voci senza nota. Disconnetti la rete della VM, ripeti
    i tre comandi e verifica che diano gli stessi risultati. Poi riconnetti
    la rete.
 7. Verifica che `/usr/share/tumas/compat/programmi.toml` sia leggibile e
-   contenga le cinque voci. Per proporne una nuova, aggiungi un blocco
+   contenga le sei voci. Per proporne una nuova, aggiungi un blocco
    `[[programmi]]` a `crates/tumas/dati/compat/programmi.toml` nel repository
    con `nome`, `stato`, `via` e una `nota` facoltativa. Apri una pull request.
 8. Prova facoltativa nella VM. Sposta temporaneamente il file con `sudo`

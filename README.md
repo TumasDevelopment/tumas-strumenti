@@ -204,10 +204,10 @@ esempio `funziona` diventa `works`, `parziale` diventa `partial`,
 
 Il file è `crates/tumas/dati/compat/programmi.toml` nel repository e
 `/usr/share/tumas/compat/programmi.toml` nell'immagine. La lista iniziale
-contiene solo cinque voci: Adobe Creative Cloud, Microsoft Office recente,
-giochi con anti-cheat a livello di kernel, driver per Windows e alcuni sistemi
-anticopia. La comunità amplia l'elenco. Per proporre una voce, modifica il
-file nel repository e apri una pull request.
+contiene sei voci: Adobe Creative Cloud, Microsoft Office recente,
+giochi con anti-cheat a livello di kernel, driver per Windows, alcuni sistemi
+anticopia e Notepad++. La comunità amplia l'elenco. Per proporre una voce,
+modifica il file nel repository e apri una pull request.
 
 `tumas compat add` elenca i componenti disponibili. Con `--json` stampa
 `destinazione` (`WINEPREFIX` se impostata e non vuota, altrimenti `~/.wine`)

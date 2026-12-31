@@ -377,6 +377,12 @@ alcuni sistemi anticopia
   Via: nessuna
   Nota: dipende dal sistema
   ProtonDB: https://www.protondb.com/search?q=alcuni%20sistemi%20anticopia
+
+Notepad++
+  Stato: funziona
+  Via: wine
+  Nota: provata la versione 8.9.9.1 a 64 bit; per aggiornarlo scaricare il nuovo installatore, l'aggiornamento interno non funziona
+  ProtonDB: https://www.protondb.com/search?q=Notepad%2B%2B
 ";
     for argomenti in [&["list"][..], &["list", ""][..]] {
         verifica_successo(prova.esegui(argomenti), atteso);
@@ -492,6 +498,13 @@ fn mostra_lista_in_json() {
     "via": "nessuna",
     "nota": "dipende dal sistema",
     "protondb": "https://www.protondb.com/search?q=alcuni%20sistemi%20anticopia"
+  },
+  {
+    "nome": "Notepad++",
+    "stato": "funziona",
+    "via": "wine",
+    "nota": "provata la versione 8.9.9.1 a 64 bit; per aggiornarlo scaricare il nuovo installatore, l'aggiornamento interno non funziona",
+    "protondb": "https://www.protondb.com/search?q=Notepad%2B%2B"
   }
 ]
 "#,

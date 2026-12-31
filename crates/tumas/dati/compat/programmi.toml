@@ -25,3 +25,9 @@ nome = "alcuni sistemi anticopia"
 stato = "parziale"
 via = "nessuna"
 nota = "dipende dal sistema"
+
+[[programmi]]
+nome = "Notepad++"
+stato = "funziona"
+via = "wine"
+nota = "provata la versione 8.9.9.1 a 64 bit; per aggiornarlo scaricare il nuovo installatore, l'aggiornamento interno non funziona"
