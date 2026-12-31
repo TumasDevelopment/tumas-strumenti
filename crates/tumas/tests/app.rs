@@ -1,8 +1,9 @@
 #![cfg(unix)]
 
+mod comune;
+
 use std::{
     env, fs, io,
-    os::unix::fs::PermissionsExt,
     path::PathBuf,
     process::{self, Command, Output},
 };
@@ -19,7 +20,7 @@ impl Prova {
         fs::create_dir(&cartella).unwrap();
         let prova = Self(cartella);
         let flatpak = prova.0.join("flatpak");
-        fs::write(
+        comune::crea_programma(
             &flatpak,
             r#"#!/bin/sh
 printf '%s\n' "$@" > "$TUMAS_ARGOMENTI"
@@ -31,9 +32,7 @@ if [ "${TUMAS_USCITA_STDERR+x}" ]; then
 fi
 exit "${TUMAS_USCITA-0}"
 "#,
-        )
-        .unwrap();
-        fs::set_permissions(flatpak, fs::Permissions::from_mode(0o700)).unwrap();
+        );
         prova
     }
 
@@ -244,7 +243,7 @@ fn propaga_il_codice_e_il_dettaglio_di_list_e_search() {
 #[test]
 fn segnala_flatpak_interrotto() {
     let prova = Prova::nuova("interruzione");
-    fs::write(prova.0.join("flatpak"), "#!/bin/sh\nkill -TERM \"$$\"\n").unwrap();
+    comune::crea_programma(&prova.0.join("flatpak"), "#!/bin/sh\nkill -TERM \"$$\"\n");
     for (argomenti, messaggio) in [
         (&["install", ID][..], "Installazione non riuscita"),
         (&["remove", ID][..], "Rimozione non riuscita"),

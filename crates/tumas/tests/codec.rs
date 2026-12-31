@@ -1,8 +1,9 @@
 #![cfg(unix)]
 
+mod comune;
+
 use std::{
     env, fs,
-    os::unix::fs::PermissionsExt,
     path::PathBuf,
     process::{self, Command, Output},
 };
@@ -66,8 +67,7 @@ impl Prova {
         let prova = Self(cartella);
         for (nome, contenuto) in [(NOME_SCRIPT, SCRIPT), ("pkexec", PKEXEC)] {
             let percorso = prova.0.join(nome);
-            fs::write(&percorso, contenuto).unwrap();
-            fs::set_permissions(percorso, fs::Permissions::from_mode(0o700)).unwrap();
+            comune::crea_programma(&percorso, contenuto);
         }
         prova
     }

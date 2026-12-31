@@ -1,8 +1,9 @@
 #![cfg(unix)]
 
+mod comune;
+
 use std::{
     env, fs,
-    os::unix::fs::PermissionsExt,
     path::PathBuf,
     process::{self, Command},
 };
@@ -40,8 +41,7 @@ impl Prova {
         fs::create_dir(prova.0.join("radice")).unwrap();
         for (programma, _) in PROGRAMMI {
             let percorso = prova.0.join(programma);
-            fs::write(&percorso, SCRIPT).unwrap();
-            fs::set_permissions(percorso, fs::Permissions::from_mode(0o700)).unwrap();
+            comune::crea_programma(&percorso, SCRIPT);
         }
         prova.risposta("lspci", "", 0);
         prova.risposta("mokutil", "SecureBoot enabled\n", 0);

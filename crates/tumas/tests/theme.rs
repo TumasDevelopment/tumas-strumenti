@@ -1,8 +1,9 @@
 #![cfg(unix)]
 
+mod comune;
+
 use std::{
     env, fs,
-    os::unix::fs::PermissionsExt,
     path::PathBuf,
     process::{self, Command, Output},
 };
@@ -25,8 +26,7 @@ impl Prova {
 
     fn script(&self, nome: &str, corpo: &str) {
         let percorso = self.0.join(nome);
-        fs::write(&percorso, format!("#!/bin/sh\n{corpo}\n")).unwrap();
-        fs::set_permissions(percorso, fs::Permissions::from_mode(0o700)).unwrap();
+        comune::crea_programma(&percorso, &format!("#!/bin/sh\n{corpo}\n"));
     }
 
     fn esegui(&self, argomenti: &[&str], ora: Option<&str>) -> Output {

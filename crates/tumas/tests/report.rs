@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+mod comune;
+
 use std::{
     env, fs,
     os::unix::fs::{PermissionsExt, symlink},
@@ -69,9 +71,7 @@ impl Prova {
             "processor: 0\nmodel name: Processore di prova\n",
         );
         for (programma, _, stdout) in PROGRAMMI {
-            prova.scrivi(programma, SCRIPT);
-            fs::set_permissions(prova.0.join(programma), fs::Permissions::from_mode(0o700))
-                .unwrap();
+            comune::crea_programma(&prova.0.join(programma), SCRIPT);
             prova.risposta(programma, stdout, 0);
         }
         prova.immagine("tumas-fixture");
@@ -453,7 +453,7 @@ fn data_non_valida_o_mancante_e_home_vuota() {
 #[test]
 fn interrompe_journalctl_e_scrive_tutte_le_sezioni() {
     let prova = Prova::nuova("journalctl-bloccato");
-    prova.scrivi("journalctl", "#!/bin/sh\nexec sleep 30\n");
+    comune::crea_programma(&prova.0.join("journalctl"), "#!/bin/sh\nexec sleep 30\n");
     let inizio = Instant::now();
     successo(prova.tumas("it", &[]).env("TUMAS_REPORT_TEMPO_MAX", "1"));
     assert!(inizio.elapsed() < Duration::from_secs(15));
@@ -471,8 +471,8 @@ fn interrompe_journalctl_e_scrive_tutte_le_sezioni() {
 #[test]
 fn conserva_l_output_parziale_con_le_pipe_aperte() {
     let prova = Prova::nuova("pipe-aperte");
-    prova.scrivi(
-        "df",
+    comune::crea_programma(
+        &prova.0.join("df"),
         "#!/bin/sh\necho parziale\nprintf 'peer 192.0.'\necho '2.23: errore' >&2\nsleep 30 &\nwait\n",
     );
     let inizio = Instant::now();
@@ -489,7 +489,7 @@ fn conserva_l_output_parziale_con_le_pipe_aperte() {
 #[test]
 fn segnala_in_inglese_un_comando_interrotto() {
     let prova = Prova::nuova("tempo-inglese");
-    prova.scrivi("df", "#!/bin/sh\nexec sleep 30\n");
+    comune::crea_programma(&prova.0.join("df"), "#!/bin/sh\nexec sleep 30\n");
     successo(prova.tumas("en", &[]).env("TUMAS_REPORT_TEMPO_MAX", "1"));
 
     let testo = prova.report(PREDEFINITO);

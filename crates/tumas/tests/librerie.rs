@@ -1,8 +1,9 @@
 #![cfg(unix)]
 
+mod comune;
+
 use std::{
     env, fs,
-    os::unix::fs::PermissionsExt,
     path::PathBuf,
     process::{self, Command, Output},
 };
@@ -30,8 +31,7 @@ impl Prova {
         fs::create_dir(&cartella).unwrap();
         let prova = Self(cartella);
         let programma = prova.0.join("rpm-ostree");
-        fs::write(&programma, SCRIPT).unwrap();
-        fs::set_permissions(programma, fs::Permissions::from_mode(0o700)).unwrap();
+        comune::crea_programma(&programma, SCRIPT);
         fs::write(
             prova.0.join("rpm-ostree.json"),
             json!({"deployments": deployments}).to_string(),
@@ -224,11 +224,10 @@ fn mostra_tutti_gli_stati_json_nelle_due_lingue() {
 #[test]
 fn gli_errori_di_rpm_ostree_lasciano_stdout_json_vuoto() {
     let prova = Prova::nuova("errori-json", &[]);
-    fs::write(
-        prova.0.join("rpm-ostree"),
+    comune::crea_programma(
+        &prova.0.join("rpm-ostree"),
         "#!/bin/sh\necho errore >&2\nexit 4\n",
-    )
-    .unwrap();
+    );
     for lingua in ["it", "en"] {
         let testo = prova.esegui(lingua, &["libs", "list"]);
         let json = prova.esegui(lingua, &["libs", "list", "--json"]);

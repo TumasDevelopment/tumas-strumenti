@@ -1,8 +1,9 @@
 #![cfg(unix)]
 
+mod comune;
+
 use std::{
     env, fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{self, Command, Output},
 };
@@ -24,15 +25,13 @@ impl Prova {
         let comando = self.0.join("rpm-ostree");
         let argomenti = self.0.join("argomenti");
         if let Some(script) = script {
-            fs::write(
+            comune::crea_programma(
                 &comando,
-                format!(
+                &format!(
                     "#!/bin/sh\n[ \"$#\" -eq 2 ] && [ \"$1\" = status ] && [ \"$2\" = --json ] || exit 2\n\
                      printf '%s\\n' \"$*\" > \"$TUMAS_ARGOMENTI\"\n{script}\n"
                 ),
-            )
-            .unwrap();
-            fs::set_permissions(&comando, fs::Permissions::from_mode(0o700)).unwrap();
+            );
         }
         let dati = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/dati");
         let output = Command::new(env!("CARGO_BIN_EXE_tumas"))

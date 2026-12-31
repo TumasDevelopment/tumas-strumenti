@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+mod comune;
+
 use std::{
     env, fs, io,
     os::unix::fs::{PermissionsExt, symlink},
@@ -119,8 +121,7 @@ impl Prova {
             ("df", DF),
         ] {
             let file = prova.0.join(nome);
-            fs::write(&file, contenuto).unwrap();
-            fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+            comune::crea_programma(&file, contenuto);
         }
         for nome in [
             "programma.exe",
@@ -296,8 +297,7 @@ impl Prova {
         fs::create_dir_all(&bin).unwrap();
         for nome in nomi {
             let file = bin.join(nome);
-            fs::write(&file, "#!/bin/sh\nexit 0\n").unwrap();
-            fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+            comune::crea_programma(&file, "#!/bin/sh\nexit 0\n");
         }
         bin
     }

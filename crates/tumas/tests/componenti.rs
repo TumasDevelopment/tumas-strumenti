@@ -1,8 +1,10 @@
 #![cfg(unix)]
 
+mod comune;
+
 use std::{
     env, fs,
-    os::unix::fs::{DirBuilderExt, PermissionsExt},
+    os::unix::fs::DirBuilderExt,
     path::PathBuf,
     process::{self, Command, Output, Stdio},
 };
@@ -253,8 +255,7 @@ impl Prova {
         fs::create_dir(prova.0.join("tmp")).unwrap();
         for programma in ["wine", "curl", "flatpak", "sha256sum", "sha512sum"] {
             let file = prova.0.join(programma);
-            fs::write(&file, PROGRAMMI).unwrap();
-            fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+            comune::crea_programma(&file, PROGRAMMI);
         }
         prova.release(&release_valida().to_string());
         prova

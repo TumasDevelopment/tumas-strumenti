@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+mod comune;
+
 use std::{
     env, fs,
     fs::{File, FileTimes},
@@ -44,8 +46,7 @@ impl Prova {
         fs::create_dir(&cartella).unwrap();
         let prova = Self(cartella);
         let script = prova.0.join("lsblk");
-        fs::write(&script, LSBLK).unwrap();
-        fs::set_permissions(script, fs::Permissions::from_mode(0o700)).unwrap();
+        comune::crea_programma(&script, LSBLK);
         prova
     }
 
@@ -670,8 +671,7 @@ impl ProvaCopia {
 
     fn script(&self, nome: &str, contenuto: &str) -> PathBuf {
         let percorso = self.temporanea.0.join(nome);
-        fs::write(&percorso, contenuto).unwrap();
-        fs::set_permissions(&percorso, fs::Permissions::from_mode(0o700)).unwrap();
+        comune::crea_programma(&percorso, contenuto);
         percorso
     }
 
