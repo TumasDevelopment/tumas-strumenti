@@ -592,7 +592,7 @@ fn installa(componenti: &[Componente], cartella: &Path) -> Result<()> {
             })?;
             completati.push(nome);
         }
-        configura(componente).map_err(|errore| {
+        configura(cartella, componente).map_err(|errore| {
             let messaggio = testo!(
                 "Configurazione di Wine per {nome} non riuscita: {errore}",
                 "Wine configuration for {nome} failed: {errore}",
@@ -628,30 +628,31 @@ fn installa_file(cartella: &Path, nome: &str) -> Result<()> {
             nome = nome
         )
     );
-    let stato = wine_senza_input()
+    let mut comando = wine_senza_input();
+    comando
         .arg(cartella.join(nome))
-        .args(["/install", "/quiet", "/norestart"])
-        .status()
-        .context(testo_statico!(
-            "Impossibile eseguire Wine.",
-            "Cannot run Wine."
-        ))?;
-    match stato.code() {
-        Some(0 | 194) => {}
-        Some(102) => println!(
+        .args(["/install", "/quiet", "/norestart"]);
+    let codice = esegui_wine(
+        comando,
+        cartella,
+        nome,
+        &[0, 102, 194],
+        testo_statico!("Impossibile eseguire Wine.", "Cannot run Wine."),
+    )?;
+    if codice == 102 {
+        println!(
             "{}",
             testo!(
                 "{nome}: era già presente una versione più recente.",
                 "{nome}: a newer version was already installed.",
                 nome = nome
             )
-        ),
-        _ => anyhow::bail!(descrivi_uscita(stato, "wine")),
+        );
     }
     Ok(())
 }
 
-fn configura(componente: Componente) -> Result<()> {
+fn configura(cartella: &Path, componente: Componente) -> Result<()> {
     let nome = componente.scheda().nome;
     println!(
         "{}",
@@ -663,6 +664,7 @@ fn configura(componente: Componente) -> Result<()> {
     );
     match componente {
         Componente::Vcredist => {
+            let chiave = r"HKCU\Software\Wine\DllOverrides";
             for dll in [
                 "concrt140",
                 "msvcp140",
@@ -677,18 +679,19 @@ fn configura(componente: Componente) -> Result<()> {
                 "vcruntime140_1",
                 "vcruntime140_threads",
             ] {
-                reg_add(r"HKCU\Software\Wine\DllOverrides", dll, "native,builtin")?;
+                reg_add(cartella, chiave, dll, "native,builtin")?;
             }
         }
         Componente::Dotnet => {
             reg_add(
+                cartella,
                 r"HKCU\Environment",
                 "DOTNET_SYSTEM_GLOBALIZATION_USENLS",
                 "1",
             )?;
             let caratteri = r"HKCU\Software\Wine\Fonts\Replacements";
             if !reg_query(caratteri, "Arial")? {
-                reg_add(caratteri, "Arial", "Liberation Sans")?;
+                reg_add(cartella, caratteri, "Arial", "Liberation Sans")?;
             }
         }
     }
@@ -704,23 +707,54 @@ fn wine_senza_input() -> Command {
     comando
 }
 
+fn esegui_wine(
+    mut comando: Command,
+    cartella: &Path,
+    nome: &str,
+    codici: &[i32],
+    errore_avvio: &'static str,
+) -> Result<i32> {
+    let percorso = cartella.join(format!("{nome}.stderr"));
+    let cattura = env::var_os("WINEDEBUG").is_none();
+    if cattura {
+        // I processi lasciati da Wine possono tenere aperta una pipe e bloccare l'attesa.
+        let file = fs::File::create(&percorso).context(testo_statico!(
+            "Impossibile creare il file per lo stderr di Wine.",
+            "Cannot create the file for Wine's stderr."
+        ))?;
+        comando.stderr(Stdio::from(file));
+    }
+    let stato = comando.status().context(errore_avvio)?;
+    if let Some(codice) = stato.code().filter(|codice| codici.contains(codice)) {
+        return Ok(codice);
+    }
+    if cattura && let Ok(mut file) = fs::File::open(percorso) {
+        let _ = io::copy(&mut file, &mut io::stderr().lock());
+    }
+    anyhow::bail!(descrivi_uscita(stato, "wine"));
+}
+
 fn reg() -> Command {
     let mut comando = wine_senza_input();
     comando.arg("reg").stdout(Stdio::null());
     comando
 }
 
-fn reg_add(chiave: &str, nome: &str, valore: &str) -> Result<()> {
-    let stato = reg()
-        .args([
-            "add", chiave, "/v", nome, "/t", "REG_SZ", "/d", valore, "/f",
-        ])
-        .status()
-        .context(testo_statico!(
+fn reg_add(cartella: &Path, chiave: &str, nome: &str, valore: &str) -> Result<()> {
+    let mut comando = reg();
+    comando.args([
+        "add", chiave, "/v", nome, "/t", "REG_SZ", "/d", valore, "/f",
+    ]);
+    esegui_wine(
+        comando,
+        cartella,
+        nome,
+        &[0],
+        testo_statico!(
             "Impossibile eseguire wine reg add.",
             "Cannot run wine reg add."
-        ))?;
-    ensure!(stato.success(), descrivi_uscita(stato, "wine"));
+        ),
+    )?;
     Ok(())
 }
 

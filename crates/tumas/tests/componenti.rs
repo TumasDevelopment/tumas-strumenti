@@ -132,6 +132,9 @@ case "$programma" in
                     ;;
                 add)
                     printf '%s\n' 'stdout di reg add'
+                    if [ "${WINE_STDERR-}" = 1 ]; then
+                        printf '%s\n' "wine: created the configuration directory '/home/utente/.wine'" >&2
+                    fi
                     if [ "${REG_ADD_FALLISCE-}" = "$5" ]; then
                         printf '%s\n' 'stderr di reg add' >&2
                         exit 43
@@ -141,7 +144,21 @@ case "$programma" in
                 *) exit 98 ;;
             esac
         fi
+        if [ "${WINE_STDERR-}" = 1 ]; then
+            printf 'MESA-EGL: warning: DRI3 error (%s)\n' "${1##*/}" >&2
+        fi
+        if [ "${WINE_FIGLIO-}" = "${1##*/}" ]; then
+            (
+                for _ in $(seq 50); do
+                    if [ -e "$PROVA/ferma-figlio" ]; then
+                        exec touch "$PROVA/figlio-finito"
+                    fi
+                    sleep 0.1
+                done
+            ) </dev/null >/dev/null &
+        fi
         if [ "${WINE_FALLISCE-}" = "${1##*/}" ]; then
+            if [ "${WINE_STDERR-}" = 1 ]; then printf '\377\n' >&2; fi
             exit 42
         fi
         exit "${WINE_USCITA-0}"
@@ -566,8 +583,16 @@ fn controlla_tutti_i_file_e_installa_in_ordine_senza_doppioni() {
             "vcredist",
         ])
         .env("WINEPREFIX", "")
+        .env("WINE_FIGLIO", FILE[0])
         .output()
         .unwrap();
+    fs::write(prova.0.join("ferma-figlio"), "").unwrap();
+    let fine = prova.0.join("figlio-finito");
+    let attesa = std::time::Instant::now();
+    while !fine.exists() && attesa.elapsed().as_secs() < 1 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(fine.exists(), "attesa dello stderr del figlio");
     assert!(output.status.success(), "{output:?}");
     assert!(output.stderr.is_empty(), "{output:?}");
     let stdout = String::from_utf8(output.stdout).unwrap();
@@ -640,11 +665,14 @@ Configuring Wine for vcredist…
         let output = prova
             .comando(&["vcredist", "--accept-license"])
             .env("WINEDEBUG", valore)
+            .env("WINE_STDERR", "1")
             .env("TUMAS_LINGUA", "en")
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
-        assert!(output.stderr.is_empty(), "{output:?}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.contains("MESA-EGL: warning: DRI3 error (vcredist-x64.exe)"));
+        assert!(stderr.contains("wine: created the configuration directory"));
         assert_eq!(String::from_utf8(output.stdout).unwrap(), atteso);
         assert_eq!(
             fs::read_to_string(prova.0.join("ambiente")).unwrap(),
@@ -828,12 +856,18 @@ fn rifiuta_file_incompleti_troppo_grandi_o_con_impronta_errata() {
 
 #[test]
 fn accetta_102_e_194_e_avvisa_di_bottles() {
-    for codice in ["102", "194"] {
-        let prova = Prova::nuova(codice);
+    let avviso = "Bottles is installed. tumas compat run opens programs with Bottles, \
+                  which uses its own libraries. These components apply only to system Wine.\n";
+    for (codice, bottles) in ["0", "102", "194"]
+        .into_iter()
+        .flat_map(|codice| [(codice, "0"), (codice, "1")])
+    {
+        let prova = Prova::nuova(&format!("{codice}-{bottles}"));
         let output = prova
             .comando(&["dotnet", "--accept-license"])
             .env("WINE_USCITA", codice)
-            .env("BOTTLES_INSTALLATO", "1")
+            .env("BOTTLES_INSTALLATO", bottles)
+            .env("WINE_STDERR", "1")
             .env("WINEPREFIX", "/home/utente/prefisso di prova")
             .env("TUMAS_LINGUA", "en")
             .output()
@@ -851,9 +885,7 @@ fn accetta_102_e_194_e_avvisa_di_bottles() {
             if codice == "102" { 2 } else { 0 }
         );
         assert!(!stdout.contains("[y/N]"));
-        assert!(stderr.contains("tumas compat run opens programs with Bottles"));
-        assert!(stderr.contains("These components apply only to system Wine."));
-        assert!(!stderr.contains("stderr di reg query"));
+        assert_eq!(stderr, if bottles == "1" { avviso } else { "" });
         prova.verifica_chiamate_wine(&FILE[2..], reg_dotnet());
         prova.verifica_pulizia();
     }
@@ -873,14 +905,18 @@ fn si_ferma_al_primo_errore_e_indica_i_file_installati() {
         let output = prova
             .comando(&["vcredist", "dotnet", "--accept-license"])
             .env("WINE_FALLISCE", file)
+            .env("WINE_STDERR", "1")
             .env("WINE_USCITA", codice)
             .output()
             .unwrap();
-        verifica_errore(
-            &output,
-            &format!(
-                "Installazione di {file} non riuscita: wine è uscito con codice 42.\nFile già installati in questa esecuzione: {completati}."
-            ),
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let tecnico = format!("MESA-EGL: warning: DRI3 error ({file})\n");
+        let errore = format!(
+            "Installazione di {file} non riuscita: wine è uscito con codice 42.\nFile già installati in questa esecuzione: {completati}.\n"
+        );
+        assert_eq!(
+            output.stderr,
+            [tecnico.as_bytes(), b"\xff\n", errore.as_bytes()].concat()
         );
         if indice < 2 {
             prova.verifica_chiamate_wine(&FILE[..=indice], []);

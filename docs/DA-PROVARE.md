@@ -687,9 +687,9 @@ installato. Usa un eseguibile e un pacchetto di prova, qui chiamati
     installi prima Visual C++ e poi .NET, entrambi prima x64 e poi x86.
     Controlla le quattro righe `Scaricamento di …` e una riga di
     configurazione di Wine dopo i due installatori di ciascun componente.
-    Con `WINEDEBUG` non definita, verifica che non compaiano le righe
-    `fixme:` o `err:` di Wine. Ripeti con `WINEDEBUG=fixme-all` per verificare
-    che i messaggi di Wine siano ancora visibili.
+    Con `WINEDEBUG` non definita e installazione riuscita, verifica l'assenza di
+    `fixme:`, `err:`, `MESA-EGL:` e `wine: created…` nel terminale e nel riquadro di
+    Tumas Center. Con `WINEDEBUG=fixme-all` verifica che si vedano i messaggi di Wine.
 
     In un prefisso nuovo, prova ad avviare con Wine PHP per Windows 8.6 x64
     e x86 oppure PHP 8.5 x64. Verifica che fallisca prima dell'installazione
