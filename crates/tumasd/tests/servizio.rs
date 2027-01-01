@@ -454,8 +454,8 @@ fn tutte_le_palette_e_varianti() {
         ("tumas-org", "TumasFoundation", "tumas-org", "tumas-org"),
     ] {
         for (variante, immagini, plymouth) in [
-            ("chiaro", "images", chiaro),
-            ("scuro", "images_dark", scuro),
+            ("chiaro", "accesso", chiaro),
+            ("scuro", "accesso_dark", scuro),
         ] {
             let id = chiama(servizio.imposta_tema_avvio(MITTENTE, palette, variante)).unwrap();
             successo(&servizio, &rx, id, "tema di avvio");

@@ -143,9 +143,10 @@ fn elenca_le_palette_in_inglese() {
 fn imposta_varianti_manuali() {
     let prova = Prova::nuova("manuale");
     for (nome, chiaro, scuro, cartella) in PALETTE {
-        for (variante, tema, immagini) in
-            [("light", chiaro, "images"), ("dark", scuro, "images_dark")]
-        {
+        for (variante, tema, immagini) in [
+            ("light", chiaro, "accesso"),
+            ("dark", scuro, "accesso_dark"),
+        ] {
             verifica_successo(prova.esegui(&["set", nome, variante], None), "");
             assert_eq!(
                 prova.chiamate(),
@@ -161,9 +162,9 @@ fn imposta_varianti_manuali() {
 
 fn chiamate_auto(chiaro: &str, scuro: &str, cartella: &str, giorno: bool, data: &str) -> String {
     let (tema, immagini) = if giorno {
-        (chiaro, "images")
+        (chiaro, "accesso")
     } else {
-        (scuro, "images_dark")
+        (scuro, "accesso_dark")
     };
     format!(
         "{data}apply -a org.tumas.{tema}.desktop\n\
@@ -388,7 +389,7 @@ fn non_attiva_auto_se_fallisce_la_scrittura_dello_sfondo() {
              {KDE} DefaultLightLookAndFeel org.tumas.tumasitchiaro.desktop\n\
              {KDE} DefaultDarkLookAndFeel org.tumas.tumasit.desktop\n\
              {}",
-            sfondo("TumasIT", "images")
+            sfondo("TumasIT", "accesso")
         )
     );
 }

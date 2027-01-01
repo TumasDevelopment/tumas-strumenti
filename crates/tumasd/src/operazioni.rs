@@ -176,9 +176,10 @@ impl Tema {
             "tumas-org" => ("tumas-org", "tumas-org", "TumasFoundation"),
             _ => return Err(Errore::ArgomentiNonValidi("Palette non valida.".into())),
         };
+        // Nella schermata di accesso, lo sfondo senza logo evita che il logo finisca dietro l'avatar.
         let (immagini, plymouth) = match variante {
-            "chiaro" => ("images", chiaro),
-            "scuro" => ("images_dark", scuro),
+            "chiaro" => ("accesso", chiaro),
+            "scuro" => ("accesso_dark", scuro),
             _ => return Err(Errore::ArgomentiNonValidi("Variante non valida.".into())),
         };
         Ok(Self {

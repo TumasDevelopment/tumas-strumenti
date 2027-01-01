@@ -199,10 +199,11 @@ fn imposta(nome: &str, variante: &str) -> Result<()> {
     } else {
         variante == "light"
     };
+    // Nel blocco schermo, lo sfondo senza logo evita che il logo finisca dietro l'avatar.
     let (tema, immagini) = if chiaro {
-        (palette.chiaro, "images")
+        (palette.chiaro, "accesso")
     } else {
-        (palette.scuro, "images_dark")
+        (palette.scuro, "accesso_dark")
     };
 
     esegui_comando(Command::new(apply).args(["-a", tema]))?;
