@@ -389,8 +389,7 @@ se compaiono negazioni `AVC` o `SELINUX_ERR` relative a `tumasd`, `bootc` o
 
 ### Prove delle opzioni di hardening
 
-Prova queste direttive una per volta in un override temporaneo dell'unità
-nella VM. Lascia `NoNewPrivileges=yes` attivo.
+L'unità installata contiene queste sei direttive.
 
 - `LockPersonality=yes`
 - `RestrictRealtime=yes`
@@ -399,32 +398,38 @@ nella VM. Lascia `NoNewPrivileges=yes` attivo.
 - `ProtectClock=yes`
 - `UMask=0022`
 
-Per ciascuna prova aggiungi solo la direttiva in esame nella sezione
-`[Service]` dell'override. Ricarica systemd, riavvia `tumasd` e ripeti le tre
-operazioni dalla sessione dell'utente normale. Esegui il rollback quando lo
-stato della VM lo consente. Dopo ciascuna operazione controlla il registro
-del servizio e cerca negazioni SELinux.
+Nella VM usa l'unità installata senza override. Controlla che le sei
+direttive siano attive.
 
 ```sh
-sudo systemctl daemon-reload
-sudo systemctl restart tumasd
-tumas update
-sudo journalctl -u tumasd
-sudo ausearch -m AVC,SELINUX_ERR -ts recent
-tumas rollback
-sudo journalctl -u tumasd
-sudo ausearch -m AVC,SELINUX_ERR -ts recent
-ls -ld /etc/plasmalogin.conf.d
-tumas theme boot tumas-it dark
+systemctl show tumasd.service -p LockPersonality -p RestrictRealtime \
+  -p SystemCallArchitectures -p ProtectHostname -p ProtectClock -p UMask
+```
+
+Dalla sessione dell'utente normale esegui le operazioni in quest'ordine.
+Riavvia tra un'operazione e l'altra quando serve.
+
+1. Installa un aggiornamento disponibile con `tumas update`.
+2. Cambia il tema di avvio con `tumas theme boot tumas-it dark`.
+3. Aggiungi un gruppo di librerie assente, per esempio con
+   `tumas libs install compat`.
+4. Torna alla versione precedente con `tumas rollback`.
+
+Dopo ciascuna operazione controlla il registro del servizio e cerca
+negazioni SELinux.
+
+```sh
 sudo journalctl -u tumasd
 sudo ausearch -m AVC,SELINUX_ERR -ts recent
 ```
 
-Se una prova fallisce, annota l'errore e rimuovi la direttiva dall'override.
-Rimuovila anche dopo una prova riuscita, poi ricarica systemd e riavvia il
-servizio prima di passare alla successiva. Attiva una direttiva in modo
-permanente solo dopo una prova riuscita. Lascia invariato il file
-`crates/tumasd/dati/tumasd.service` durante queste prove.
+Se un'operazione fallisce, annota l'errore. Per trovare la causa, disattiva
+una direttiva per volta in un override temporaneo in
+`/run/systemd/system/tumasd.service.d/`. Ricarica systemd con
+`sudo systemctl daemon-reload`, riavvia il servizio con
+`sudo systemctl restart tumasd` e ripeti l'operazione. A fine prova rimuovi
+l'override, ricarica systemd e riavvia il servizio. Modifica l'unità nel
+repository solo dopo aver individuato la direttiva responsabile.
 
 ## Errori attesi
 

@@ -59,6 +59,12 @@ fn unita_systemd() {
             ("BusName", "net.tumas.Tumasd1"),
             ("ExecStart", "/usr/libexec/tumasd"),
             ("NoNewPrivileges", "yes"),
+            ("LockPersonality", "yes"),
+            ("RestrictRealtime", "yes"),
+            ("SystemCallArchitectures", "native"),
+            ("ProtectHostname", "yes"),
+            ("ProtectClock", "yes"),
+            ("UMask", "0022"),
         ],
     );
     assert!(!righe(&unita).any(|riga| riga == "[Install]"));
@@ -74,7 +80,6 @@ fn unita_systemd() {
                     | "SystemCallFilter"
                     | "RestrictNamespaces"
                     | "RestrictSUIDSGID"
-                    | "UMask"
                     | "WantedBy"
             ),
             "Direttiva inattesa: {chiave}"

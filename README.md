@@ -727,6 +727,12 @@ L'immagine installa questi file per il servizio.
 - Politica del bus in `/usr/share/dbus-1/system.d/net.tumas.Tumasd1.conf`
 - Politica polkit in `/usr/share/polkit-1/actions/net.tumas.tumasd.policy`
 
+L'unità limita il servizio con `NoNewPrivileges`, `LockPersonality`,
+`RestrictRealtime`, `SystemCallArchitectures`, `ProtectHostname`,
+`ProtectClock` e `UMask`. Per consentire al servizio di avviare `bootc` e
+`rpm-ostree`, l'unità omette `ProtectSystem=strict`, `PrivateTmp` e i
+filtri delle chiamate di sistema.
+
 ## Tumas Center
 
 Tumas Center è l'app grafica di Tumas OS. La pagina Sistema mostra lo stato
