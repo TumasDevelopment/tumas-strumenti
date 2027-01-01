@@ -373,8 +373,9 @@ simbolici. Il JSON esprime la dimensione in byte. Gli errori di lettura sono
 contati e riportati.
 
 Per le partizioni NTFS non montate, `find` suggerisce di aprirle in Dolphin o
-di usare `udisksctl mount -b PERCORSO -o ro`. Per le partizioni BitLocker
-suggerisce di sbloccarle in Dolphin con la password o la chiave di ripristino.
+di usare `udisksctl mount -b PERCORSO -o ro`. Elenca solo le partizioni BitLocker
+ancora da sbloccare e suggerisce di sbloccarle in Dolphin con la password o la
+chiave di ripristino.
 Le partizioni di ripristino di Windows, con `PARTTYPE`
 `DE94BBA4-06D1-4D40-A16A-BFD50179D6AC` (maiuscole e minuscole equivalenti),
 sono escluse dagli elenchi NTFS e BitLocker sia da montate sia da non montate.
@@ -415,7 +416,7 @@ Il JSON di `find` contiene le seguenti chiavi.
 - `profili`, con `nome`, `radice` e `cartelle`. Ogni cartella contiene `nome`,
   `percorso`, `file` e `byte`.
 - `ntfs_non_montate`, con `percorso` ed `etichetta` per ciascuna partizione.
-- `bitlocker`, con `percorso` per ciascuna partizione.
+- `bitlocker`, con `percorso` per ciascuna partizione ancora da sbloccare.
 - `errori`, con `percorso` e `messaggio` per ciascun errore di lettura.
 
 Con `--json`, `copy` riporta `copiati`, `gia_presenti`, `saltati`, `errori`,

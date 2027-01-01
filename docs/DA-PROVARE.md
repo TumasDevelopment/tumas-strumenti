@@ -828,6 +828,8 @@ punto 1.
    NTFS proponga Dolphin o `udisksctl mount -b PERCORSO -o ro` con il
    percorso reale della partizione. Per BitLocker verifica il consiglio di
    sbloccarla in Dolphin con la password o la chiave di ripristino.
+   Dopo lo sblocco in Dolphin, riesegui `tumas migrate find` e verifica che la
+   partizione esca dall'elenco BitLocker e che il suo contenuto compaia come NTFS.
    Verifica che una partizione di ripristino con `PARTTYPE`
    `DE94BBA4-06D1-4D40-A16A-BFD50179D6AC` sia assente dagli elenchi NTFS e
    BitLocker e che i suoi profili non compaiano anche se è montata.

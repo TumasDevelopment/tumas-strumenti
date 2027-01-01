@@ -232,7 +232,9 @@ impl Riepilogo {
                             .map(str::to_owned),
                     });
                 }
-            } else if tipo.eq_ignore_ascii_case("bitlocker") {
+            } else if tipo.eq_ignore_ascii_case("bitlocker")
+                && blocco.children.as_ref().is_none_or(Vec::is_empty)
+            {
                 self.bitlocker.push(PartizioneBitLocker {
                     percorso: percorso(),
                 });

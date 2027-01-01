@@ -416,12 +416,59 @@ fn visita_il_figlio_ntfs_del_ripristino() {
 }
 
 #[test]
+fn trova_il_profilo_su_bitlocker_aperta_e_montata() {
+    let prova = Prova::nuova("bitlocker-montata");
+    let montaggio = prova.0.join("Windows");
+    let mario = montaggio.join("Users/Mario");
+    fs::create_dir_all(&mario).unwrap();
+    prova.scrivi_dischi(json!([{
+        "path": "/dev/sdb", "fstype": "BitLocker", "mountpoints": [null],
+        "children": [{
+            "path": "/dev/mapper/bitlk-1", "fstype": "ntfs", "mountpoints": [montaggio]
+        }]
+    }]));
+    assert_eq!(
+        prova.testo(),
+        format!(
+            "Partizione NTFS: {}\nProfilo: Mario ({})\n",
+            montaggio.display(),
+            mario.display()
+        )
+    );
+    let mut atteso = riepilogo_vuoto();
+    atteso["profili"] = json!([{"nome": "Mario", "radice": mario, "cartelle": []}]);
+    assert_eq!(prova.json(), atteso);
+}
+
+#[test]
+fn trova_bitlocker_aperta_ma_non_montata_come_ntfs() {
+    let prova = Prova::nuova("bitlocker-non-montata");
+    prova.scrivi_dischi(json!([{
+        "path": "/dev/sdb", "fstype": "BitLocker", "mountpoints": [null],
+        "children": [{
+            "path": "/dev/mapper/bitlk-1", "fstype": "ntfs", "mountpoints": [null]
+        }]
+    }]));
+    assert_eq!(
+        prova.testo(),
+        concat!(
+            "Nessuna partizione NTFS montata.\n",
+            "Partizione NTFS non montata: /dev/mapper/bitlk-1\n",
+            "  Aprila in Dolphin oppure montala in sola lettura con: udisksctl mount -b /dev/mapper/bitlk-1 -o ro\n"
+        )
+    );
+    let mut atteso = riepilogo_vuoto();
+    atteso["ntfs_non_montate"] = json!([{"percorso": "/dev/mapper/bitlk-1", "etichetta": null}]);
+    assert_eq!(prova.json(), atteso);
+}
+
+#[test]
 fn consiglia_come_aprire_ntfs_non_montata_e_bitlocker() {
     let prova = Prova::nuova("consigli");
     prova.scrivi_dischi(json!([
         {"fstype": "ntfs", "path": "/dev/nvme0n1p3", "name": "nvme0n1p3", "label": " Windows ",
          "mountpoints": [null, ""]},
-        {"fstype": "bitlocker", "path": "/dev/nvme0n1p4", "mountpoints": ["/cifrata"]}
+        {"fstype": "bitlocker", "path": "/dev/nvme0n1p4", "mountpoints": ["/cifrata"], "children": []}
     ]));
     assert_eq!(
         prova.testo(),
@@ -517,7 +564,8 @@ fn riconosce_i_tipi_in_maiuscolo_e_visita_i_figli_in_ordine() {
     prova.scrivi_dischi(json!([
         {"fstype": "NTFS", "name": "sda", "children": [
             {"fstype": "NTFS", "name": "sda1", "label": "  "},
-            {"fstype": "BITLOCKER", "children": [{"fstype": "NTFS", "name": "dm-0"}]}
+            {"fstype": "BITLOCKER", "children": [{"fstype": "NTFS", "name": "dm-0"}]},
+            {"fstype": "BITLOCKER"}
         ]},
         {"fstype": "BITLOCKER", "path": "/dev/sdb"}
     ]));
