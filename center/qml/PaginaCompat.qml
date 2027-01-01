@@ -572,6 +572,7 @@ Kirigami.ScrollablePage {
                     Controls.Button {
                         objectName: "licenza-" + rigaComponente.modelData.nome
                         text: qsTr("Leggi la licenza")
+                        Accessible.name: qsTr("Leggi la licenza: %1").arg(rigaComponente.modelData.titolo || rigaComponente.modelData.nome)
                         enabled: pagina.disponibile && pagina.wineSistema
                             && typeof rigaComponente.modelData.licenza === "string"
                             && rigaComponente.modelData.licenza.startsWith("https://")
@@ -584,6 +585,7 @@ Kirigami.ScrollablePage {
                     Controls.Button {
                         objectName: "installa-componente-" + rigaComponente.modelData.nome
                         text: qsTr("Installa")
+                        Accessible.name: qsTr("Installa %1").arg(rigaComponente.modelData.titolo || rigaComponente.modelData.nome)
                         enabled: pagina.disponibile && pagina.wineSistema
                         onClicked: {
                             confermaComponente.componente = rigaComponente.modelData
@@ -604,6 +606,7 @@ Kirigami.ScrollablePage {
             objectName: "cercaProgramma"
             Layout.fillWidth: true
             placeholderText: qsTr("Cerca un programma")
+            Accessible.name: placeholderText
         }
 
         Etichetta {
@@ -636,7 +639,9 @@ Kirigami.ScrollablePage {
                     visible: text.length > 0
                 }
                 Controls.Button {
+                    objectName: "protondb-" + riga.modelData.nome
                     text: qsTr("Cerca su ProtonDB")
+                    Accessible.name: qsTr("Cerca su ProtonDB: %1").arg(riga.modelData.nome)
                     visible: typeof riga.modelData.protondb === "string"
                         && riga.modelData.protondb.startsWith("https://www.protondb.com/")
                     onClicked: Qt.openUrlExternally(riga.modelData.protondb)

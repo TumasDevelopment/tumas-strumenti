@@ -201,6 +201,7 @@ Kirigami.ScrollablePage {
                 enabled: !pagina.comando.occupato
                 text: sezioneCodec.stato === "attivo" ? qsTr("Disattiva")
                     : sezioneCodec.stato === "da-scaricare" ? qsTr("Scarica e attiva") : qsTr("Attiva")
+                Accessible.name: qsTr("%1 il codec H.264").arg(text)
                 onClicked: {
                     const attivo = sezioneCodec.stato === "attivo"
                     const domanda = attivo ? qsTr("Disattivare il codec H.264?")
@@ -241,6 +242,7 @@ Kirigami.ScrollablePage {
                         visible: ["non-installato", "tolto", "parziale"].includes(riga.modelData.stato)
                         enabled: !pagina.comando.occupato
                         text: qsTr("Installa")
+                        Accessible.name: qsTr("Installa %1").arg(riga.modelData.descrizione || riga.modelData.nome)
                         onClicked: pagina.chiediConferma(["libs", "install", riga.modelData.nome], text,
                                                          qsTr("Installare il gruppo %1?").arg(riga.modelData.nome))
                     }
@@ -249,6 +251,7 @@ Kirigami.ScrollablePage {
                         visible: ["installato", "pronto", "parziale"].includes(riga.modelData.stato)
                         enabled: !pagina.comando.occupato
                         text: qsTr("Rimuovi")
+                        Accessible.name: qsTr("Rimuovi %1").arg(riga.modelData.descrizione || riga.modelData.nome)
                         onClicked: pagina.chiediConferma(["libs", "remove", riga.modelData.nome], text,
                                                          qsTr("Rimuovere il gruppo %1?").arg(riga.modelData.nome))
                     }

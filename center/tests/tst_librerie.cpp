@@ -1,4 +1,5 @@
 #include "comandotumas.h"
+#include <QAccessible>
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQmlListReference>
@@ -178,6 +179,58 @@ cat "$risposta"
                 QCOMPARE(testi, (QStringList{"<b>Programmi Qt 5</b>", "qt5", "circa 180 MB", "qt5-qtbase, qt5-qtdeclarative", gruppo.stato}));
             if (gruppo.nome == "gtk")
                 QCOMPARE(testi, (QStringList{"Programmi GTK", "gtk", "gtk2", gruppo.stato}));
+        }
+    }
+
+    void nomiAccessibiliGruppi()
+    {
+        QByteArray dati = gruppi;
+        QVERIFY(salva("librerie", dati.replace("\"descrizione\":\"Extra\"", "\"descrizione\":\"\"")));
+        Vista vista;
+        vista.apri();
+        QVERIFY(vista.pagina);
+        QTRY_COMPARE(vista.finito.size(), 2);
+
+        const struct { QString controllo; QString nome; } attesi[] = {
+            {"gruppoInstalla-qt5", "Installa <b>Programmi Qt 5</b>"},
+            {"gruppoInstalla-java", "Installa Java"},
+            {"gruppoRimuovi-gtk", "Rimuovi Programmi GTK"},
+            {"gruppoRimuovi-media", "Rimuovi Multimedia"},
+            {"gruppoInstalla-extra", "Installa extra"},
+            {"gruppoRimuovi-extra", "Rimuovi extra"}
+        };
+        for (const auto &atteso : attesi) {
+            auto *pulsante = cerca(vista.pagina, atteso.controllo);
+            QVERIFY(pulsante && pulsante->isVisible());
+            auto *interfaccia = QAccessible::queryAccessibleInterface(pulsante);
+            QVERIFY(interfaccia);
+            QCOMPARE(interfaccia->text(QAccessible::Name), atteso.nome);
+        }
+    }
+
+    void nomeAccessibileCodec()
+    {
+        Vista vista;
+        vista.apri();
+        QVERIFY(vista.pagina);
+        QTRY_COMPARE(vista.finito.size(), 2);
+        QCOMPARE(vista.testo("codecCambia"), QStringLiteral("Disattiva"));
+        auto *interfaccia = QAccessible::queryAccessibleInterface(cerca(vista.pagina, "codecCambia"));
+        QVERIFY(interfaccia);
+        QCOMPARE(interfaccia->text(QAccessible::Name), QStringLiteral("Disattiva il codec H.264"));
+
+        const struct { QByteArray stato; QString testo; QString nome; } attesi[] = {
+            {"disattivato", "Attiva", "Attiva il codec H.264"},
+            {"da-scaricare", "Scarica e attiva", "Scarica e attiva il codec H.264"}
+        };
+        int lettureAttese = 2;
+        for (const auto &atteso : attesi) {
+            QVERIFY(salva("codec", codec(atteso.stato)));
+            QVERIFY(vista.premi("aggiornaLibrerie"));
+            lettureAttese += 2;
+            QTRY_COMPARE(vista.finito.size(), lettureAttese);
+            QCOMPARE(vista.testo("codecCambia"), atteso.testo);
+            QCOMPARE(interfaccia->text(QAccessible::Name), atteso.nome);
         }
     }
 

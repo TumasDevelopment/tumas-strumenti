@@ -1,5 +1,6 @@
 #include "comandotumas.h"
 
+#include <QAccessible>
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQmlListReference>
@@ -263,6 +264,30 @@ exit "$(cat "$risposta.codice")"
         QTRY_COMPARE(testo(pagina, "nessunProgramma"), QString("Nessun programma nell'elenco."));
         QTRY_COMPARE(vista.finito.size(), 10);
         QCOMPARE(argomenti(), argomentiAttesi.repeated(2));
+    }
+
+    void nomiAccessibiliRicercaEProtonDB()
+    {
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+
+        auto *campo = cercaControllo(pagina, "cercaProgramma");
+        QVERIFY(campo && campo->isVisible());
+        auto *ricerca = QAccessible::queryAccessibleInterface(campo);
+        QVERIFY(ricerca);
+        const auto segnaposto = campo->property("placeholderText").toString();
+        QCOMPARE(segnaposto, QStringLiteral("Cerca un programma"));
+        QCOMPARE(ricerca->text(QAccessible::Name), segnaposto);
+        QVERIFY(campo->setProperty("text", "SeMP"));
+        QCOMPARE(ricerca->text(QAccessible::Name), segnaposto);
+
+        const QString nomePulsante = QStringLiteral("protondb-Esempio Uno");
+        QTRY_COMPARE(testo(pagina, nomePulsante), QStringLiteral("Cerca su ProtonDB"));
+        auto *protondb = QAccessible::queryAccessibleInterface(cercaControllo(pagina, nomePulsante));
+        QVERIFY(protondb);
+        QCOMPARE(protondb->text(QAccessible::Name), QStringLiteral("Cerca su ProtonDB: Esempio Uno"));
     }
 
     void statoFallito()
@@ -664,6 +689,45 @@ exit "$(cat "$risposta.codice")"
         QTRY_COMPARE(vista.finito.size(), 5);
         QCOMPARE(argomenti(), argomentiAttesi);
         QVERIFY(testo(pagina, "erroreComponenti").isEmpty());
+    }
+
+    void nomiAccessibiliComponenti_data()
+    {
+        QTest::addColumn<bool>("titoloVuoto");
+        QTest::newRow("titoli") << false;
+        QTest::newRow("titolo-vuoto") << true;
+    }
+
+    void nomiAccessibiliComponenti()
+    {
+        QFETCH(bool, titoloVuoto);
+        const QByteArray titoloDotnet = "Microsoft .NET Desktop Runtime 10 (x64, x86)";
+        if (titoloVuoto) {
+            QByteArray dati = componentiValidi;
+            QVERIFY(salva("add", dati.replace(titoloDotnet, QByteArray())));
+        }
+        Vista vista;
+        auto *pagina = vista.apri();
+        QVERIFY(pagina);
+        QTRY_COMPARE(vista.finito.size(), 5);
+
+        const struct { QString nome; QString titolo; } componenti[] = {
+            {"vcredist", "Microsoft Visual C++ v14 Redistributable (x64, x86)"},
+            {"dotnet", titoloVuoto ? QStringLiteral("dotnet") : QString::fromUtf8(titoloDotnet)}
+        };
+        for (const auto &componente : componenti) {
+            const auto licenza = "licenza-" + componente.nome;
+            QCOMPARE(testo(pagina, licenza), QStringLiteral("Leggi la licenza"));
+            auto *interfacciaLicenza = QAccessible::queryAccessibleInterface(cercaControllo(pagina, licenza));
+            QVERIFY(interfacciaLicenza);
+            QCOMPARE(interfacciaLicenza->text(QAccessible::Name), "Leggi la licenza: " + componente.titolo);
+
+            const auto installa = "installa-componente-" + componente.nome;
+            QCOMPARE(testo(pagina, installa), QStringLiteral("Installa"));
+            auto *interfacciaInstalla = QAccessible::queryAccessibleInterface(cercaControllo(pagina, installa));
+            QVERIFY(interfacciaInstalla);
+            QCOMPARE(interfacciaInstalla->text(QAccessible::Name), "Installa " + componente.titolo);
+        }
     }
 
     void datiComponenti()
