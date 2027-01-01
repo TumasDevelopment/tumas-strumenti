@@ -92,8 +92,11 @@ pub(crate) fn esegui_aggiorna(
     })
 }
 
-pub(crate) fn esegui_torna_indietro(client: &mut impl ClientTumasd) -> Result<&'static str> {
-    esegui_operazione(
+pub(crate) fn esegui_torna_indietro(
+    client: &mut impl ClientTumasd,
+    leggi_stato: impl Fn() -> Result<bool>,
+) -> Result<&'static str> {
+    let preparato = esegui_operazione(
         client,
         "ritorno alla versione precedente",
         ClientTumasd::torna_indietro,
@@ -101,7 +104,16 @@ pub(crate) fn esegui_torna_indietro(client: &mut impl ClientTumasd) -> Result<&'
             "Ritorno alla versione precedente preparato. Sarà attivo dal prossimo riavvio.",
             "Rollback to the previous version prepared. It will take effect after the next reboot."
         ),
-    )
+    )?;
+
+    Ok(if matches!(leggi_stato(), Ok(true)) {
+        testo_statico!(
+            "La versione in uso adesso partirà anche ai prossimi riavvii.",
+            "The version in use now will also start after the next reboots."
+        )
+    } else {
+        preparato
+    })
 }
 
 pub(crate) fn esegui_operazione<C: ClientTumasd>(

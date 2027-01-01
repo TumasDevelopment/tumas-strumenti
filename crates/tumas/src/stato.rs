@@ -25,6 +25,10 @@ impl StatoRpmOstree {
         self.deployments.first()
     }
 
+    pub(crate) fn prossima_in_uso(&self) -> bool {
+        self.prossima().is_some_and(|deployment| deployment.booted)
+    }
+
     pub(crate) fn checksum_in_attesa(&self) -> Option<&str> {
         self.deployments
             .iter()
@@ -215,6 +219,38 @@ mod prove {
             let stato: StatoRpmOstree =
                 serde_json::from_str(&format!(r#"{{"deployments":{deployments}}}"#)).unwrap();
             assert_eq!(stato.checksum_in_attesa(), atteso);
+        }
+    }
+
+    #[test]
+    fn riconosce_se_la_prossima_versione_e_in_uso() {
+        for (deployments, atteso) in [
+            (
+                r#"[
+                    {"booted":true,"checksum":"avviata","osname":"tumas"},
+                    {"booted":false,"checksum":"precedente","osname":"tumas"}
+                ]"#,
+                true,
+            ),
+            (
+                r#"[
+                    {"booted":false,"checksum":"precedente","osname":"tumas"},
+                    {"booted":true,"checksum":"avviata","osname":"tumas"}
+                ]"#,
+                false,
+            ),
+            (
+                r#"[
+                    {"booted":false,"staged":true,"checksum":"in-attesa","osname":"tumas"},
+                    {"booted":true,"checksum":"avviata","osname":"tumas"}
+                ]"#,
+                false,
+            ),
+            ("[]", false),
+        ] {
+            let stato: StatoRpmOstree =
+                serde_json::from_str(&format!(r#"{{"deployments":{deployments}}}"#)).unwrap();
+            assert_eq!(stato.prossima_in_uso(), atteso, "{deployments}");
         }
     }
 }

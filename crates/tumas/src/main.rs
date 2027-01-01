@@ -223,6 +223,7 @@ fn esegui() -> Result<ExitCode> {
         )),
         Ok(Some(Comando::Rollback)) => stampa_esito(tumasd::esegui_torna_indietro(
             &mut tumasd::ClientDbus::default(),
+            || stato::leggi().map(|stato| stato.prossima_in_uso()),
         )),
         Ok(Some(Comando::Theme { comando })) => comando.esegui(),
         Ok(Some(Comando::Install { id, si })) => {

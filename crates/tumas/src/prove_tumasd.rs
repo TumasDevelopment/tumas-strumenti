@@ -120,7 +120,7 @@ fn torna_indietro_e_attende_il_segnale() {
         ..Default::default()
     };
     assert_eq!(
-        esegui_torna_indietro(&mut client).unwrap(),
+        esegui_torna_indietro(&mut client, || Ok(false)).unwrap(),
         "Ritorno alla versione precedente preparato. Sarà attivo dal prossimo riavvio."
     );
     assert_eq!(
@@ -143,8 +143,72 @@ fn conferma_aggiornamento_e_rollback_in_inglese() {
         "Update prepared. It will take effect after the next reboot."
     );
     assert_eq!(
-        esegui_torna_indietro(&mut client).unwrap(),
+        esegui_torna_indietro(&mut client, || Ok(false)).unwrap(),
         "Rollback to the previous version prepared. It will take effect after the next reboot."
+    );
+}
+
+#[test]
+fn sceglie_il_messaggio_di_rollback_dopo_il_segnale() {
+    for (lingua, in_uso, preparato) in [
+        (
+            Lingua::Italiano,
+            "La versione in uso adesso partirà anche ai prossimi riavvii.",
+            "Ritorno alla versione precedente preparato. Sarà attivo dal prossimo riavvio.",
+        ),
+        (
+            Lingua::Inglese,
+            "The version in use now will also start after the next reboots.",
+            "Rollback to the previous version prepared. It will take effect after the next reboot.",
+        ),
+    ] {
+        let _lingua = LinguaDiProva::imposta(lingua);
+        for (stato, atteso) in [
+            (Ok(true), in_uso),
+            (Ok(false), preparato),
+            (Err("lettura fallita"), preparato),
+        ] {
+            let registro = Rc::new(RefCell::new(Vec::new()));
+            let mut client = ClientFinto {
+                registro: Some(Rc::clone(&registro)),
+                ..Default::default()
+            };
+            let messaggio = esegui_torna_indietro(&mut client, || {
+                registro.borrow_mut().push("leggi".into());
+                stato.map_err(|errore| anyhow!(errore))
+            })
+            .unwrap();
+            assert_eq!(messaggio, atteso, "{stato:?}");
+            assert_eq!(
+                *registro.borrow(),
+                [
+                    "iscrivi",
+                    "torna_indietro",
+                    "attendi:1:ritorno alla versione precedente",
+                    "leggi"
+                ]
+            );
+        }
+    }
+}
+
+#[test]
+fn non_legge_lo_stato_se_il_rollback_fallisce() {
+    let operazione = "ritorno alla versione precedente";
+    let messaggio = "Ritorno alla versione precedente non riuscito.";
+    let mut client = ClientFinto {
+        esito: Some(Ok(esito(1, operazione, false, messaggio))),
+        ..Default::default()
+    };
+    let errore = esegui_torna_indietro(&mut client, || panic!("lettura imprevista"));
+    assert_eq!(errore.unwrap_err().to_string(), messaggio);
+    assert_eq!(
+        client.chiamate,
+        [
+            "iscrivi",
+            "torna_indietro",
+            "attendi:1:ritorno alla versione precedente"
+        ]
     );
 }
 

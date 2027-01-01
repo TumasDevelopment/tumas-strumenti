@@ -51,7 +51,8 @@ Kirigami.ScrollablePage {
                 messaggio.text = azione === "update"
                     ? (uscitaStandard.trim()
                         || qsTr("Aggiornamento preparato. L'effetto si vede dal prossimo riavvio."))
-                    : qsTr("Ritorno alla versione precedente preparato. L'effetto si vede dal prossimo riavvio.")
+                    : (uscitaStandard.trim()
+                        || qsTr("Ritorno alla versione precedente preparato. L'effetto si vede dal prossimo riavvio."))
                 pagina.letturaRichiesta = true
             }
         }
