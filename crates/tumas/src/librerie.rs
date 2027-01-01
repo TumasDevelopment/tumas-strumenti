@@ -216,8 +216,8 @@ impl StatoGruppo {
         match (conta(avviata), conta(prossima)) {
             (0, 0) => Self::NonInstallato,
             (avviati, prossimi) if avviati == totale && prossimi == totale => Self::Installato,
-            (0, prossimi) if prossimi == totale => Self::Pronto,
-            (avviati, 0) if avviati == totale => Self::Tolto,
+            (_, prossimi) if prossimi == totale => Self::Pronto,
+            (_, 0) => Self::Tolto,
             _ => Self::Parziale,
         }
     }

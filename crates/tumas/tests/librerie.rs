@@ -83,13 +83,7 @@ fn mostra_tutti_gli_stati_e_i_testi_nelle_due_lingue() {
     let avviati = [COMPAT.as_slice(), &["java-25-openjdk", "winetricks"]].concat();
     let prossimi = [
         COMPAT.as_slice(),
-        &[
-            "python3-pip",
-            "pipx",
-            "python3-tkinter",
-            "winetricks",
-            "cabextract",
-        ],
+        &["python3-pip", "pipx", "python3-tkinter", "winetricks"],
     ]
     .concat();
     let prova = Prova::nuova(
@@ -176,13 +170,7 @@ fn mostra_tutti_gli_stati_json_nelle_due_lingue() {
     let avviati = [COMPAT.as_slice(), &["java-25-openjdk", "winetricks"]].concat();
     let prossimi = [
         COMPAT.as_slice(),
-        &[
-            "python3-pip",
-            "pipx",
-            "python3-tkinter",
-            "winetricks",
-            "cabextract",
-        ],
+        &["python3-pip", "pipx", "python3-tkinter", "winetricks"],
     ]
     .concat();
     let prova = Prova::nuova(
@@ -219,6 +207,79 @@ fn mostra_tutti_gli_stati_json_nelle_due_lingue() {
             assert_eq!(riga["stato"], stati[indice]);
             assert_eq!(riga["pacchetti"], json!(gruppo.pacchetti));
         }
+    }
+}
+
+#[test]
+fn mostra_lo_stato_di_compat_al_prossimo_riavvio() {
+    let completo = COMPAT.as_slice();
+    let senza_fuse = &COMPAT[1..];
+    for (caso, avviati, prossimi, stato, testo, avviso) in [
+        (
+            "compat-completato",
+            senza_fuse,
+            completo,
+            "pronto",
+            "pronto, serve un riavvio",
+            true,
+        ),
+        (
+            "compat-rimosso-da-parziale",
+            senza_fuse,
+            &[],
+            "tolto",
+            "tolto al prossimo riavvio",
+            true,
+        ),
+        (
+            "compat-senza-fuse-al-riavvio",
+            completo,
+            senza_fuse,
+            "parziale",
+            "installato in parte",
+            false,
+        ),
+        (
+            "compat-ancora-parziale",
+            senza_fuse,
+            senza_fuse,
+            "parziale",
+            "installato in parte",
+            false,
+        ),
+    ] {
+        let prova = Prova::nuova(
+            caso,
+            &[
+                deployment(false, Some(prossimi)),
+                deployment(true, Some(avviati)),
+            ],
+        );
+        let righe: Vec<Value> =
+            serde_json::from_str(&prova.elenco("it", &["libs", "list", "--json"])).unwrap();
+        assert_eq!(righe.len(), GRUPPI.len(), "{caso}");
+        assert_eq!(righe[0]["nome"], "compat", "{caso}");
+        assert_eq!(righe[0]["stato"], stato, "{caso}");
+        assert!(
+            righe[1..]
+                .iter()
+                .all(|riga| riga["stato"] == "non-installato"),
+            "{caso}: {righe:?}"
+        );
+
+        let elenco = prova.elenco("it", &["libs", "list"]);
+        let riga_compat = elenco
+            .lines()
+            .find(|riga| riga.starts_with("compat "))
+            .unwrap();
+        assert!(riga_compat.ends_with(testo), "{caso}: {riga_compat}");
+        assert_eq!(
+            elenco
+                .lines()
+                .any(|riga| riga == "Alcune modifiche saranno attive dopo il riavvio."),
+            avviso,
+            "{caso}: {elenco}"
+        );
     }
 }
 

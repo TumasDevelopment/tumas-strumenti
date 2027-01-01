@@ -1041,6 +1041,11 @@ politica polkit aggiornati. Esegui i comandi da una sessione normale.
    validi e uscire con un errore, senza aprire la finestra di autorizzazione.
 7. Esegui `tumas libs install compat` e annulla l'autorizzazione. Controlla
    che l'operazione venga negata e che lo stato di `compat` resti invariato.
+8. Se hai `compat` senza `fuse`, verifica con `tumas libs list` che lo stato
+   sia «installato in parte». Esegui `tumas libs install compat` e autorizza
+   l'operazione. Controlla che l'elenco mostri «pronto, serve un riavvio» e
+   l'avviso finale «Alcune modifiche saranno attive dopo il riavvio.»
+   Dopo il riavvio, verifica che `compat` risulti «installato».
 
 ## Report per l'assistenza
 

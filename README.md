@@ -659,7 +659,8 @@ La parte principale di Java è già nell'immagine, perciò il gruppo
 `java` occupa poco spazio.
 
 Chi ha installato `compat` con una versione precedente lo vede «installato in
-parte»: basta ripetere `tumas libs install compat` e riavviare.
+parte». Ripeti `tumas libs install compat` e riavvia. Dopo il comando e fino al
+riavvio, lo stato è «pronto, serve un riavvio».
 
 ### Report per l'assistenza
 
