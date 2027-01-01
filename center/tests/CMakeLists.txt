@@ -9,6 +9,11 @@ qt_add_resources(tst_tema "aspetto" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
     FILES "${PROJECT_SOURCE_DIR}/qml/PaginaAspetto.qml"
 )
 
+target_link_libraries(tst_applicazioni PRIVATE Qt6::Quick KF6::Kirigami)
+qt_add_resources(tst_applicazioni "applicazioni" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
+    FILES "${PROJECT_SOURCE_DIR}/qml/PaginaApplicazioni.qml"
+)
+
 target_link_libraries(tst_compat PRIVATE Qt6::Quick KF6::Kirigami)
 qt_add_resources(tst_compat "compat" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
     FILES "${PROJECT_SOURCE_DIR}/qml/PaginaCompat.qml"

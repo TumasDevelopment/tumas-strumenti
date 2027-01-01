@@ -126,8 +126,10 @@ Kirigami.ScrollablePage {
 
             Controls.TextField {
                 id: campoRicerca
+                objectName: "campoRicerca"
                 Layout.fillWidth: true
                 placeholderText: qsTr("Cerca su Flathub")
+                Accessible.name: campoRicerca.placeholderText
             }
 
             Controls.Button {
@@ -150,6 +152,8 @@ Kirigami.ScrollablePage {
 
             Controls.TextArea {
                 id: risultato
+                objectName: "risultato"
+                Accessible.name: qsTr("Risultati della ricerca")
                 readOnly: true
                 textFormat: TextEdit.PlainText
                 font: Kirigami.Theme.fixedWidthFont
@@ -161,18 +165,24 @@ Kirigami.ScrollablePage {
 
             Controls.TextField {
                 id: campoId
+                objectName: "campoId"
                 Layout.fillWidth: true
                 placeholderText: qsTr("ID dell'applicazione")
+                Accessible.name: campoId.placeholderText
             }
 
             Controls.Button {
+                objectName: "installaDaId"
                 text: qsTr("Installa")
+                Accessible.name: qsTr("Installa l'applicazione con l'ID indicato")
                 enabled: pagina.puoModificare
                 onClicked: pagina.chiediConferma("install", campoId.text)
             }
 
             Controls.Button {
+                objectName: "rimuoviDaId"
                 text: qsTr("Rimuovi")
+                Accessible.name: qsTr("Rimuovi l'applicazione con l'ID indicato")
                 enabled: pagina.puoModificare
                 onClicked: pagina.chiediConferma("remove", campoId.text)
             }
@@ -225,7 +235,9 @@ Kirigami.ScrollablePage {
                 }
 
                 Controls.Button {
+                    objectName: "rimuovi-" + riga.modelData.id
                     text: qsTr("Rimuovi")
+                    Accessible.name: qsTr("Rimuovi %1").arg(riga.modelData.nome.trim() || riga.modelData.id)
                     enabled: riga.modelData.id.trim().length > 0 && !pagina.comando.occupato
                     onClicked: pagina.chiediConferma("remove", riga.modelData.id)
                 }

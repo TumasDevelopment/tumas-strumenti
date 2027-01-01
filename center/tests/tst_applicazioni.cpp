@@ -1,7 +1,11 @@
 #include "comandotumas.h"
 #include "modelli.h"
 
+#include <QAccessible>
 #include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -30,6 +34,26 @@ class TestApplicazioni : public QObject
             && file.write(contenuto) == contenuto.size();
     }
 
+    static QQuickItem *cercaControllo(QQuickItem *radice, const QString &nome)
+    {
+        if (radice->objectName() == nome) {
+            return radice;
+        }
+        for (auto *figlio : radice->childItems()) {
+            if (auto *controllo = cercaControllo(figlio, nome)) {
+                return controllo;
+            }
+        }
+        return nullptr;
+    }
+
+    static void verificaNomeAccessibile(QObject *controllo, const QString &atteso)
+    {
+        auto *interfaccia = QAccessible::queryAccessibleInterface(controllo);
+        QVERIFY(interfaccia);
+        QCOMPARE(interfaccia->text(QAccessible::Name), atteso);
+    }
+
 private slots:
     void initTestCase()
     {
@@ -38,10 +62,12 @@ private slots:
         argomenti_ = directory_.filePath("argomenti");
         QVERIFY(scriviFile(programma, R"(#!/bin/sh
 printf '%s\n' "$@" '--fine--' >> "$TUMAS_ARGOMENTI"
+if [ -n "$TUMAS_STDOUT" ]; then cat "$TUMAS_STDOUT"; fi
 )"));
         QVERIFY(QFile::setPermissions(programma, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         qputenv("TUMAS_COMANDO", QFile::encodeName(programma));
         qputenv("TUMAS_ARGOMENTI", QFile::encodeName(argomenti_));
+        qunsetenv("TUMAS_STDOUT");
     }
 
     void elencoValido_data()
@@ -122,7 +148,69 @@ printf '%s\n' "$@" '--fine--' >> "$TUMAS_ARGOMENTI"
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), attesi);
     }
+
+    void nomiAccessibili()
+    {
+        const auto elenco = directory_.filePath("elenco-applicazioni");
+        QVERIFY(scriviFile(elenco, (intestazione + calcolatrice
+            + QStringLiteral("org.gnome.TextEditor\t   \t49.0\tflathub\n")).toUtf8()));
+        QVERIFY(scriviFile(argomenti_, {}));
+        QVERIFY(qputenv("TUMAS_STDOUT", QFile::encodeName(elenco)));
+        const auto pulisci = qScopeGuard([] { qunsetenv("TUMAS_STDOUT"); });
+
+        ComandoTumas comando;
+        QSignalSpy finito(&comando, &ComandoTumas::finito);
+        qmlRegisterType<ElencoApplicazioni>("Tumas.Center", 1, 0, "ElencoApplicazioni");
+        QQmlApplicationEngine motore;
+        motore.setInitialProperties({{"comando", QVariant::fromValue(&comando)}, {"letturaRichiesta", true}});
+        motore.load(QUrl(QStringLiteral("qrc:/PaginaApplicazioni.qml")));
+        QCOMPARE(motore.rootObjects().size(), 1);
+        auto *pagina = qobject_cast<QQuickItem *>(motore.rootObjects().constFirst());
+        QVERIFY(pagina);
+        QTRY_COMPARE_WITH_TIMEOUT(finito.size(), 1, 5000);
+        QCOMPARE(finito.first().at(0).toInt(), 0);
+        QVERIFY(pagina->property("elencoLetto").toBool());
+
+        const struct {
+            const char *oggetto;
+            QString nome;
+            QString testo;
+        } campi[] = {
+            {"campoRicerca", QStringLiteral("Cerca su Flathub"), QStringLiteral("calcolatrice")},
+            {"campoId", QStringLiteral("ID dell'applicazione"), QStringLiteral("org.gnome.Calculator")},
+        };
+        for (const auto &campo : campi) {
+            auto *controllo = cercaControllo(pagina, QString::fromLatin1(campo.oggetto));
+            QVERIFY2(controllo, campo.oggetto);
+            QCOMPARE(controllo->property("placeholderText").toString(), campo.nome);
+            verificaNomeAccessibile(controllo, campo.nome);
+            QVERIFY(controllo->setProperty("text", campo.testo));
+            QCOMPARE(controllo->property("text").toString(), campo.testo);
+            verificaNomeAccessibile(controllo, campo.nome);
+        }
+
+        auto *risultato = cercaControllo(pagina, QStringLiteral("risultato"));
+        QVERIFY(risultato);
+        verificaNomeAccessibile(risultato, QStringLiteral("Risultati della ricerca"));
+
+        const struct {
+            const char *oggetto;
+            QString testo;
+            QString nome;
+        } pulsanti[] = {
+            {"installaDaId", QStringLiteral("Installa"), QStringLiteral("Installa l'applicazione con l'ID indicato")},
+            {"rimuoviDaId", QStringLiteral("Rimuovi"), QStringLiteral("Rimuovi l'applicazione con l'ID indicato")},
+            {"rimuovi-org.gnome.Calculator", QStringLiteral("Rimuovi"), QStringLiteral("Rimuovi Calcolatrice")},
+            {"rimuovi-org.gnome.TextEditor", QStringLiteral("Rimuovi"), QStringLiteral("Rimuovi org.gnome.TextEditor")},
+        };
+        for (const auto &pulsante : pulsanti) {
+            auto *controllo = cercaControllo(pagina, QString::fromLatin1(pulsante.oggetto));
+            QVERIFY2(controllo, pulsante.oggetto);
+            QCOMPARE(controllo->property("text").toString(), pulsante.testo);
+            verificaNomeAccessibile(controllo, pulsante.nome);
+        }
+    }
 };
 
-QTEST_GUILESS_MAIN(TestApplicazioni)
+QTEST_MAIN(TestApplicazioni)
 #include "tst_applicazioni.moc"
