@@ -1,5 +1,6 @@
 #include "comandotumas.h"
 
+#include <QAccessible>
 #include <QFile>
 #include <QFontMetricsF>
 #include <QQmlApplicationEngine>
@@ -208,11 +209,15 @@ exit "$(cat "$TUMAS_MIGRA_PROVA/codice-$risposta")"
         const auto displayText = [scelta] { return scelta->property("displayText").toString(); };
         QCOMPARE(scelta->property("currentIndex").toInt(), -1);
         QCOMPARE(displayText(), QString("Scegli un profilo"));
+        auto *interfaccia = QAccessible::queryAccessibleInterface(scelta);
+        QVERIFY(interfaccia);
+        QCOMPARE(interfaccia->text(QAccessible::Name), QStringLiteral("Scegli un profilo"));
 
         QVERIFY(scelta->setProperty("currentIndex", 0));
         const QString testoIntero = QString::fromUtf8(nome + " (" + radice + ")");
         QCOMPARE(scelta->property("currentText").toString(), testoIntero);
         QTRY_VERIFY(displayText() != testoIntero);
+        QCOMPARE(interfaccia->text(QAccessible::Name), QStringLiteral("Profilo: %1").arg(testoIntero));
         const QString testoAccorciato = displayText();
         QVERIFY(testoAccorciato.startsWith("Profilo lungo "));
         QVERIFY(testoAccorciato.endsWith("Utente d'esempio)"));
@@ -226,6 +231,7 @@ exit "$(cat "$TUMAS_MIGRA_PROVA/codice-$risposta")"
 
         QVERIFY(scelta->setProperty("currentIndex", 1));
         QTRY_COMPARE(displayText(), scelta->property("currentText").toString());
+        QCOMPARE(interfaccia->text(QAccessible::Name), QStringLiteral("Profilo: Altro (/sorgente/Users/Altro)"));
     }
 
     void argomentiSimulazione_data()

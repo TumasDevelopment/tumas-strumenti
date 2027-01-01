@@ -109,18 +109,21 @@ Kirigami.ScrollablePage {
             Controls.Button {
                 objectName: "desktopChiaro"
                 text: qsTr("Chiaro")
+                Accessible.name: qsTr("%1 per il desktop").arg(text)
                 enabled: pagina.puoApplicare
                 onClicked: pagina.esegui("set", "light")
             }
             Controls.Button {
                 objectName: "desktopScuro"
                 text: qsTr("Scuro")
+                Accessible.name: qsTr("%1 per il desktop").arg(text)
                 enabled: pagina.puoApplicare
                 onClicked: pagina.esegui("set", "dark")
             }
             Controls.Button {
                 objectName: "desktopAutomatico"
                 text: qsTr("Automatico")
+                Accessible.name: qsTr("%1 per il desktop").arg(text)
                 enabled: pagina.puoApplicare
                 onClicked: pagina.esegui("set", "auto")
             }
@@ -138,12 +141,14 @@ Kirigami.ScrollablePage {
             Controls.Button {
                 objectName: "avvioChiaro"
                 text: qsTr("Chiaro")
+                Accessible.name: qsTr("%1 per l'avvio e l'accesso").arg(text)
                 enabled: pagina.puoApplicareAvvio
                 onClicked: pagina.esegui("boot", "light")
             }
             Controls.Button {
                 objectName: "avvioScuro"
                 text: qsTr("Scuro")
+                Accessible.name: qsTr("%1 per l'avvio e l'accesso").arg(text)
                 enabled: pagina.puoApplicareAvvio
                 onClicked: pagina.esegui("boot", "dark")
             }

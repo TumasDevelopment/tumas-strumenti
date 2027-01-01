@@ -304,6 +304,7 @@ Kirigami.ScrollablePage {
             enabled: pagina.disponibile
             currentIndex: -1
             displayText: currentIndex < 0 ? qsTr("Scegli un profilo") : metricheProfilo.elidedText
+            Accessible.name: currentIndex < 0 ? qsTr("Scegli un profilo") : qsTr("Profilo: %1").arg(currentText)
             model: pagina.profili.map(profilo => qsTr("%1 (%2)").arg(profilo.nome).arg(profilo.radice))
             TextMetrics {
                 id: metricheProfilo

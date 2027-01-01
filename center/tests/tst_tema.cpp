@@ -1,6 +1,7 @@
 #include "comandotumas.h"
 #include "modelli.h"
 
+#include <QAccessible>
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -216,6 +217,26 @@ exit 0
         QCOMPARE(pagina->property("paletteScelta").toString(), QStringLiteral("tumas-it"));
         QVERIFY(avvioChiaro->isEnabled());
         QVERIFY(avvioScuro->isEnabled());
+
+        const struct {
+            const char *oggetto;
+            const char *testo;
+            const char *nomeAccessibile;
+        } pulsanti[] = {
+            {"desktopChiaro", "Chiaro", "Chiaro per il desktop"},
+            {"desktopScuro", "Scuro", "Scuro per il desktop"},
+            {"desktopAutomatico", "Automatico", "Automatico per il desktop"},
+            {"avvioChiaro", "Chiaro", "Chiaro per l'avvio e l'accesso"},
+            {"avvioScuro", "Scuro", "Scuro per l'avvio e l'accesso"},
+        };
+        for (const auto &atteso : pulsanti) {
+            auto *pulsante = cercaControllo(pagina, QString::fromUtf8(atteso.oggetto));
+            QVERIFY2(pulsante, atteso.oggetto);
+            auto *interfaccia = QAccessible::queryAccessibleInterface(pulsante);
+            QVERIFY2(interfaccia, atteso.oggetto);
+            QCOMPARE(interfaccia->text(QAccessible::Name), QString::fromUtf8(atteso.nomeAccessibile));
+            QCOMPARE(pulsante->property("text").toString(), QString::fromUtf8(atteso.testo));
+        }
     }
 };
 
