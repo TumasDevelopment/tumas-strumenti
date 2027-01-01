@@ -309,6 +309,29 @@ versione di partenza con `tumas version` e controlla lo stato con `tumas status`
    subito dopo l'installazione del pacchetto. Controlla la stessa riga nel
    registro, poi riavvia e verifica di nuovo il pacchetto e l'immagine.
 
+### Ritorno indietro con pacchetti aggiunti
+
+Parti dalla VM dopo il primo aggiornamento e riavvio della prova precedente.
+Con `rpm-ostree status` annota l'immagine precedente e il pacchetto che
+aveva. Controlla con `bootc status --json` che `status.rollback.incompatible`
+sia `true` e `status.staged` sia `null`. Salva uno snapshot della VM e
+ripristinalo prima di ogni caso.
+
+1. Senza modifiche in attesa, esegui `tumas rollback`. Deve riuscire e il
+   registro di `tumasd` deve indicare l'uso di `rpm-ostree rollback`. Riavvia
+   e verifica con `tumas status` e `rpm -q NOME_PACCHETTO` che siano in uso
+   l'immagine precedente e il suo pacchetto aggiunto.
+2. Scegli un secondo pacchetto assente dalla VM e aggiungilo con
+   `sudo rpm-ostree install ALTRO_PACCHETTO`. Esegui `tumas rollback` prima
+   di riavviare. Deve riuscire e il registro deve indicare che scarta le
+   modifiche in attesa. Riavvia e verifica l'immagine precedente con `tumas status`.
+   Con `rpm -q` verifica che il primo pacchetto sia installato e il secondo sia assente.
+3. Esegui `tumas rollback` e, senza riavviare, `tumas theme boot solarized dark`.
+   Controlla con `bootc status --json` che `status.rollbackQueued` sia `true`
+   e `status.staged` sia un oggetto. Esegui di nuovo `tumas rollback`. Deve
+   fallire e il registro deve indicare di riavviare prima di riprovare.
+   `rpm-ostree status` deve mostrare ancora la versione precedente.
+
 ### Aggiornamento dopo la scelta del tema di avvio
 
 1. In una VM Tumas OS senza pacchetti aggiunti e con un aggiornamento

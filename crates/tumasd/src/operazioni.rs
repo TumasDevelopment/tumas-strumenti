@@ -71,9 +71,9 @@ impl Operazione {
             Self::Aggiorna => esecutore
                 .esegui(scegli_aggiornamento(esecutore), &["upgrade"])
                 .context("Aggiornamento fallito"),
-            Self::TornaIndietro => esecutore
-                .esegui(Programma::Bootc, &["rollback"])
-                .context("Ritorno alla versione precedente fallito"),
+            Self::TornaIndietro => {
+                torna_indietro(esecutore).context("Ritorno alla versione precedente fallito")
+            }
             Self::ImpostaTemaAvvio(tema) => tema.applica(esecutore, scrittore),
             Self::InstallaLibrerie(pacchetti) => {
                 let mut argomenti = vec!["install", "--idempotent", "--allow-inactive", "-y"];
@@ -93,15 +93,15 @@ impl Operazione {
     }
 }
 
-fn scegli_aggiornamento(esecutore: &dyn Esecutore) -> Programma {
-    let leggi_stato = || -> anyhow::Result<Value> {
-        let uscita = esecutore.leggi(Programma::Bootc, &["status", "--json"])?;
-        let stato: Value = serde_json::from_str(&uscita).context("JSON non valido")?;
-        ensure!(stato.is_object(), "JSON non previsto");
-        Ok(stato)
-    };
+fn leggi_stato(esecutore: &dyn Esecutore) -> anyhow::Result<Value> {
+    let uscita = esecutore.leggi(Programma::Bootc, &["status", "--json"])?;
+    let stato: Value = serde_json::from_str(&uscita).context("JSON non valido")?;
+    ensure!(stato.is_object(), "JSON non previsto");
+    Ok(stato)
+}
 
-    match leggi_stato() {
+fn scegli_aggiornamento(esecutore: &dyn Esecutore) -> Programma {
+    match leggi_stato(esecutore) {
         Ok(stato)
             if ["staged", "booted"].into_iter().any(|versione| {
                 stato["status"][versione]["incompatible"].as_bool() == Some(true)
@@ -120,6 +120,36 @@ fn scegli_aggiornamento(esecutore: &dyn Esecutore) -> Programma {
             Programma::Bootc
         }
     }
+}
+
+fn torna_indietro(esecutore: &dyn Esecutore) -> anyhow::Result<()> {
+    let stato = match leggi_stato(esecutore) {
+        Ok(stato) => stato,
+        Err(causa) => {
+            eprintln!("Impossibile leggere lo stato di bootc, uso bootc rollback: {causa:#}");
+            return esecutore.esegui(Programma::Bootc, &["rollback"]);
+        }
+    };
+    let stato = &stato["status"];
+    if stato["rollback"]["incompatible"].as_bool() != Some(true) {
+        return esecutore.esegui(Programma::Bootc, &["rollback"]);
+    }
+    if stato["staged"].is_object() {
+        // Con un ritorno già preparato, cleanup -p può eliminare la versione precedente.
+        ensure!(
+            stato["rollbackQueued"].as_bool() == Some(false),
+            "Il ritorno risulta già preparato e ci sono altre modifiche in attesa. Riavviare prima di riprovare."
+        );
+        eprintln!(
+            "Pacchetti aggiunti nella versione precedente: scarto le modifiche in attesa e uso rpm-ostree rollback."
+        );
+        esecutore
+            .esegui(Programma::RpmOstree, &["cleanup", "-p"])
+            .context("Impossibile scartare le modifiche in attesa")?;
+    } else {
+        eprintln!("Pacchetti aggiunti nella versione precedente: uso rpm-ostree rollback.");
+    }
+    esecutore.esegui(Programma::RpmOstree, &["rollback"])
 }
 
 pub(crate) struct Tema {
@@ -216,6 +246,8 @@ mod prove {
         for (programma, argomenti, secondi) in [
             (Programma::Bootc, &["upgrade", "--quiet"][..], 2700),
             (Programma::Bootc, &["rollback"][..], 600),
+            (Programma::RpmOstree, &["rollback"][..], 600),
+            (Programma::RpmOstree, &["cleanup", "-p"][..], 600),
             (Programma::RpmOstree, &["kargs"][..], 600),
             (Programma::RpmOstree, &["upgrade"][..], 2700),
             (Programma::RpmOstree, &["install", "pacchetto"][..], 2700),

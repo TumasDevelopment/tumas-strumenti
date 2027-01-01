@@ -198,7 +198,10 @@ fn aggiornamento_e_ritorno_con_una_sola_operazione_alla_volta() {
         "ritorno alla versione precedente",
     );
     let rollback = comando(Programma::Bootc, &["rollback"]);
-    assert_eq!(finti.eventi(), [autorizzazione("torna-indietro"), rollback]);
+    assert_eq!(
+        finti.eventi(),
+        [autorizzazione("torna-indietro"), lettura_stato(), rollback]
+    );
 }
 
 #[test]
@@ -262,6 +265,114 @@ fn aggiorna_con_il_programma_indicato_dallo_stato_di_bootc() {
                 comando(atteso, &["upgrade"]),
             ],
             "Stato di prova: {stato:?}"
+        );
+    }
+}
+
+#[test]
+fn torna_indietro_con_il_programma_indicato_dallo_stato_di_bootc() {
+    let bootc = || comando(Programma::Bootc, &["rollback"]);
+    let rpm_ostree = || comando(Programma::RpmOstree, &["rollback"]);
+    let pulizia = || comando(Programma::RpmOstree, &["cleanup", "-p"]);
+    let modifiche_in_attesa =
+        r#"{"status":{"rollback":{"incompatible":true},"staged":{},"rollbackQueued":false}}"#;
+    for (stato, comandi, comando_fallisce) in [
+        (Some(STATO_COMPATIBILE), vec![bootc()], false),
+        (
+            Some(
+                r#"{"status":{"booted":{"incompatible":true},"staged":{},"rollback":{"incompatible":false},"rollbackQueued":true}}"#,
+            ),
+            vec![bootc()],
+            false,
+        ),
+        (
+            Some(
+                r#"{"status":{"rollback":{"incompatible":"true"},"staged":{},"rollbackQueued":false}}"#,
+            ),
+            vec![bootc()],
+            false,
+        ),
+        (
+            Some(r#"{"status":{"rollback":{},"staged":{}}}"#),
+            vec![bootc()],
+            false,
+        ),
+        (
+            Some(
+                r#"{"status":{"rollback":{"incompatible":true},"staged":null,"rollbackQueued":true}}"#,
+            ),
+            vec![rpm_ostree()],
+            false,
+        ),
+        (
+            Some(r#"{"status":{"rollback":{"incompatible":true}}}"#),
+            vec![rpm_ostree()],
+            false,
+        ),
+        (
+            Some(
+                r#"{"status":{"rollback":{"incompatible":true},"staged":"in attesa","rollbackQueued":false}}"#,
+            ),
+            vec![rpm_ostree()],
+            false,
+        ),
+        (
+            Some(modifiche_in_attesa),
+            vec![pulizia(), rpm_ostree()],
+            false,
+        ),
+        (
+            Some(
+                r#"{"status":{"rollback":{"incompatible":true},"staged":{},"rollbackQueued":true}}"#,
+            ),
+            vec![],
+            false,
+        ),
+        (
+            Some(r#"{"status":{"rollback":{"incompatible":true},"staged":{}}}"#),
+            vec![],
+            false,
+        ),
+        (
+            Some(
+                r#"{"status":{"rollback":{"incompatible":true},"staged":{},"rollbackQueued":"false"}}"#,
+            ),
+            vec![],
+            false,
+        ),
+        (Some(modifiche_in_attesa), vec![pulizia()], true),
+        (Some("testo non JSON"), vec![bootc()], false),
+        (Some("null"), vec![bootc()], false),
+        (None, vec![bootc()], false),
+    ] {
+        let (servizio, finti, rx) = prepara();
+        {
+            let mut registro = finti.0.lock().unwrap();
+            registro.stato_bootc = stato;
+            registro.lettura_fallisce = stato.is_none();
+            registro.comando_fallisce = comando_fallisce;
+        }
+        let id = chiama(servizio.torna_indietro(MITTENTE)).unwrap();
+        let riuscita_attesa = !comandi.is_empty() && !comando_fallisce;
+        let (id_segnale, operazione, riuscita, messaggio) = rx.recv_timeout(ATTESA).unwrap();
+        assert_eq!(
+            (id_segnale, operazione.as_str(), riuscita),
+            (id, "ritorno alla versione precedente", riuscita_attesa),
+            "Stato di prova: {stato:?}, comando fallisce: {comando_fallisce}"
+        );
+        let messaggio_atteso = if riuscita_attesa {
+            "La modifica sarà attiva dal prossimo riavvio."
+        } else {
+            "Ritorno alla versione precedente non riuscito. Dettagli nel registro di sistema: journalctl -u tumasd."
+        };
+        assert_eq!(messaggio, messaggio_atteso);
+        assert_eq!(servizio.operazione_in_corso(), "");
+        let mut attesi = vec![autorizzazione("torna-indietro"), lettura_stato()];
+        attesi.extend(comandi);
+        assert_eq!(
+            finti.eventi(),
+            attesi,
+            "Stato di prova: {stato:?}, comando fallisce: {comando_fallisce}"
         );
     }
 }

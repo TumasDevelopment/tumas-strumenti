@@ -100,6 +100,9 @@ attesa del riavvio, come un tema di avvio appena scelto.
 Se non ci sono novità, `update` lo dice e puoi continuare senza riavviare
 quando non ci sono modifiche in attesa.
 
+`rollback` funziona anche con i pacchetti aggiunti. Ripristina la versione
+precedente con i pacchetti che aveva e scarta le modifiche in attesa del riavvio.
+
 ```text
 tumas theme boot PALETTE light|dark
 ```
