@@ -170,10 +170,10 @@ pub(crate) struct Tema {
 impl Tema {
     pub(crate) fn valida(palette: &str, variante: &str) -> Result<Self, Errore> {
         let (chiaro, scuro, cartella) = match palette {
-            "tumas-it" => ("tumas-it", "tumas-it", "TumasIT"),
+            "tumas-it" => ("tumas-it-chiaro", "tumas-it", "TumasIT"),
             "solarized" => ("solarized-chiaro", "solarized", "Solarized"),
-            "tumas-net" => ("tumas-net", "tumas-net", "TumasDevelopment"),
-            "tumas-org" => ("tumas-org", "tumas-org", "TumasFoundation"),
+            "tumas-net" => ("tumas-net-chiaro", "tumas-net", "TumasDevelopment"),
+            "tumas-org" => ("tumas-org", "tumas-org-scuro", "TumasFoundation"),
             _ => return Err(Errore::ArgomentiNonValidi("Palette non valida.".into())),
         };
         // Nella schermata di accesso, lo sfondo senza logo evita che il logo finisca dietro l'avatar.
@@ -203,10 +203,13 @@ impl Tema {
         esecutore.esegui(Programma::RpmOstree, &[
             "kargs",
             "--delete-if-present=plymouth.splash=tumas-it",
+            "--delete-if-present=plymouth.splash=tumas-it-chiaro",
             "--delete-if-present=plymouth.splash=solarized",
             "--delete-if-present=plymouth.splash=solarized-chiaro",
             "--delete-if-present=plymouth.splash=tumas-net",
+            "--delete-if-present=plymouth.splash=tumas-net-chiaro",
             "--delete-if-present=plymouth.splash=tumas-org",
+            "--delete-if-present=plymouth.splash=tumas-org-scuro",
             &format!("--append=plymouth.splash={}", self.plymouth),
         ]).context("Impossibile aggiornare il tema Plymouth. Il file della schermata di accesso resta modificato")
     }

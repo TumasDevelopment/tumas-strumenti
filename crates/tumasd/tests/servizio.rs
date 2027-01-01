@@ -448,10 +448,20 @@ fn operazioni_accettate_hanno_id_crescenti_riportati_nei_segnali() {
 fn tutte_le_palette_e_varianti() {
     let (servizio, finti, rx) = prepara();
     for (palette, cartella, chiaro, scuro) in [
-        ("tumas-it", "TumasIT", "tumas-it", "tumas-it"),
+        ("tumas-it", "TumasIT", "tumas-it-chiaro", "tumas-it"),
         ("solarized", "Solarized", "solarized-chiaro", "solarized"),
-        ("tumas-net", "TumasDevelopment", "tumas-net", "tumas-net"),
-        ("tumas-org", "TumasFoundation", "tumas-org", "tumas-org"),
+        (
+            "tumas-net",
+            "TumasDevelopment",
+            "tumas-net-chiaro",
+            "tumas-net",
+        ),
+        (
+            "tumas-org",
+            "TumasFoundation",
+            "tumas-org",
+            "tumas-org-scuro",
+        ),
     ] {
         for (variante, immagini, plymouth) in [
             ("chiaro", "accesso", chiaro),
@@ -475,10 +485,13 @@ fn tutte_le_palette_e_varianti() {
                 &[
                     "kargs",
                     "--delete-if-present=plymouth.splash=tumas-it",
+                    "--delete-if-present=plymouth.splash=tumas-it-chiaro",
                     "--delete-if-present=plymouth.splash=solarized",
                     "--delete-if-present=plymouth.splash=solarized-chiaro",
                     "--delete-if-present=plymouth.splash=tumas-net",
+                    "--delete-if-present=plymouth.splash=tumas-net-chiaro",
                     "--delete-if-present=plymouth.splash=tumas-org",
+                    "--delete-if-present=plymouth.splash=tumas-org-scuro",
                     &format!("--append=plymouth.splash={plymouth}"),
                 ],
             );
