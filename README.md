@@ -654,6 +654,9 @@ l'autorizzazione di un amministratore e diventano effettive dopo il riavvio.
 La parte principale di Java è già nell'immagine, perciò il gruppo
 `java` occupa poco spazio.
 
+Chi ha installato `compat` con una versione precedente lo vede «installato in
+parte»: basta ripetere `tumas libs install compat` e riavviare.
+
 ### Report per l'assistenza
 
 `tumas report [--output FILE]` scrive un rapporto locale in

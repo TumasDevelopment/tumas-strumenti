@@ -11,7 +11,8 @@ use std::{
 use serde_json::{Value, json};
 use servizio::librerie::GRUPPI;
 
-const COMPAT: [&str; 4] = [
+const COMPAT: [&str; 5] = [
+    "fuse",
     "fuse-libs",
     "libxcrypt-compat",
     "ncurses-compat-libs",
@@ -218,6 +219,43 @@ fn mostra_tutti_gli_stati_json_nelle_due_lingue() {
             assert_eq!(riga["stato"], stati[indice]);
             assert_eq!(riga["pacchetti"], json!(gruppo.pacchetti));
         }
+    }
+}
+
+#[test]
+fn il_gruppo_compat_installato_in_parte_indica_il_pacchetto_mancante() {
+    let vecchio_compat = [
+        "fuse-libs",
+        "libxcrypt-compat",
+        "ncurses-compat-libs",
+        "libnsl",
+    ];
+    let prova = Prova::nuova(
+        "compat-parziale",
+        &[deployment(true, Some(&vecchio_compat))],
+    );
+    for (lingua, descrizione, atteso) in [
+        (
+            "it",
+            "Librerie per AppImage e programmi Linux meno recenti",
+            "installato in parte",
+        ),
+        (
+            "en",
+            "Libraries for AppImage and older Linux programs",
+            "partly installed",
+        ),
+    ] {
+        let elenco = prova.elenco(lingua, &["libs", "list"]);
+        assert!(
+            elenco.contains(&format!("compat   {descrizione}                {atteso}\n")),
+            "{elenco}"
+        );
+        let righe: Vec<Value> =
+            serde_json::from_str(&prova.elenco(lingua, &["libs", "list", "--json"])).unwrap();
+        assert_eq!(righe[0]["nome"], "compat");
+        assert_eq!(righe[0]["stato"], "parziale");
+        assert_eq!(righe[0]["pacchetti"], json!(COMPAT));
     }
 }
 

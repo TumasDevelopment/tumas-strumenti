@@ -9,6 +9,7 @@ pub const GRUPPI: [Gruppo; 8] = [
     Gruppo {
         nome: "compat",
         pacchetti: &[
+            "fuse",
             "fuse-libs",
             "libxcrypt-compat",
             "ncurses-compat-libs",

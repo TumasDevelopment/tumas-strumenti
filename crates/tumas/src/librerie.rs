@@ -370,7 +370,7 @@ mod prove {
             assert_eq!(
                 messaggio_pacchetti(&gruppi),
                 format!(
-                    "{prefisso}: fuse-libs, libxcrypt-compat, ncurses-compat-libs, libnsl, winetricks, cabextract"
+                    "{prefisso}: fuse, fuse-libs, libxcrypt-compat, ncurses-compat-libs, libnsl, winetricks, cabextract"
                 )
             );
             assert!(valida_gruppi(&[]).is_err());

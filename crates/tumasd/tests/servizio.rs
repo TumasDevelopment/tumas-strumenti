@@ -654,6 +654,7 @@ fn sorgenti_di_produzione_senza_shell_o_ambiente() {
 fn comandi_librerie_usano_i_pacchetti_in_ordine_senza_doppioni() {
     let (servizio, finti, rx) = prepara();
     let compat = [
+        "fuse",
         "fuse-libs",
         "libxcrypt-compat",
         "ncurses-compat-libs",

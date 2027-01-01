@@ -1012,7 +1012,11 @@ politica polkit aggiornati. Esegui i comandi da una sessione normale.
    l'elenco dei pacchetti, il messaggio sullo scaricamento e lo stato
    «pronto, serve un riavvio» per entrambi i gruppi.
 3. Riavvia e verifica che entrambi i gruppi risultino «installato». Avvia
-   una AppImage di prova e controlla con `java -version` che Java 25 risponda.
+   una AppImage di prova del vecchio tipo, che richiede FUSE 2, e controlla che
+   si avvii senza errori su `libfuse.so.2` o `fusermount`. Controlla che
+   `java -version` risponda: risponde anche senza il gruppo, perché la parte di
+   Java senza finestre è già nell'immagine. Per provare il gruppo serve un
+   programma Java con una finestra.
 4. Con i gruppi installati e un aggiornamento disponibile, esegui
    `tumas update`, riavvia e verifica che i gruppi funzionino ancora. Questa
    prova dipende da T-066. Se la VM usa una versione precedente, annota
