@@ -274,10 +274,38 @@ fn torna_indietro_con_il_programma_indicato_dallo_stato_di_bootc() {
     let bootc = || comando(Programma::Bootc, &["rollback"]);
     let rpm_ostree = || comando(Programma::RpmOstree, &["rollback"]);
     let pulizia = || comando(Programma::RpmOstree, &["cleanup", "-p"]);
+    let ritorno_preparato =
+        r#"{"status":{"rollback":{"incompatible":false},"staged":null,"rollbackQueued":true}}"#;
     let modifiche_in_attesa =
         r#"{"status":{"rollback":{"incompatible":true},"staged":{},"rollbackQueued":false}}"#;
     for (stato, comandi, comando_fallisce) in [
         (Some(STATO_COMPATIBILE), vec![bootc()], false),
+        (Some(ritorno_preparato), vec![rpm_ostree()], false),
+        (
+            Some(r#"{"status":{"rollback":{"incompatible":false},"rollbackQueued":true}}"#),
+            vec![rpm_ostree()],
+            false,
+        ),
+        (Some(ritorno_preparato), vec![rpm_ostree()], true),
+        (
+            Some(
+                r#"{"status":{"rollback":{"incompatible":false},"staged":null,"rollbackQueued":false}}"#,
+            ),
+            vec![bootc()],
+            false,
+        ),
+        (
+            Some(
+                r#"{"status":{"rollback":{"incompatible":false},"staged":null,"rollbackQueued":"true"}}"#,
+            ),
+            vec![bootc()],
+            false,
+        ),
+        (
+            Some(r#"{"status":{"rollback":null,"staged":null,"rollbackQueued":true}}"#),
+            vec![bootc()],
+            false,
+        ),
         (
             Some(
                 r#"{"status":{"booted":{"incompatible":true},"staged":{},"rollback":{"incompatible":false},"rollbackQueued":true}}"#,

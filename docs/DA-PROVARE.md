@@ -332,6 +332,19 @@ ripristinalo prima di ogni caso.
    fallire e il registro deve indicare di riavviare prima di riprovare.
    `rpm-ostree status` deve mostrare ancora la versione precedente.
 
+### Ritorno dopo la scelta dal menu di avvio
+
+1. In una VM Tumas OS con due versioni senza pacchetti aggiunti, riavvia e
+   scegli la seconda voce nel menu di avvio.
+2. Annota la versione in uso con `tumas status` e controlla con
+   `bootc status --json` che `status.rollbackQueued` sia `true`.
+3. Esegui `tumas rollback` e controlla che `journalctl -u tumasd` indichi
+   l'uso di `rpm-ostree rollback`.
+4. Riavvia senza toccare il menu e controlla con `tumas status` che sia
+   ancora in uso la versione scelta.
+5. Ripeti la prova con pacchetti aggiunti solo nella versione che scegli dal
+   menu, poi con pacchetti aggiunti solo nell'altra versione.
+
 ### Aggiornamento dopo la scelta del tema di avvio
 
 1. In una VM Tumas OS senza pacchetti aggiunti e con un aggiornamento

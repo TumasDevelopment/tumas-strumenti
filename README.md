@@ -103,6 +103,10 @@ quando non ci sono modifiche in attesa.
 `rollback` funziona anche con i pacchetti aggiunti. Ripristina la versione
 precedente con i pacchetti che aveva e scarta le modifiche in attesa del riavvio.
 
+Se hai scelto la versione precedente dal menu di avvio, `tumas rollback` la
+rende predefinita. Esegui il comando una volta sola e riavvia. Ripeterlo prima
+del riavvio annulla il ritorno.
+
 ```text
 tumas theme boot PALETTE light|dark
 ```

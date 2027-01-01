@@ -132,6 +132,15 @@ fn torna_indietro(esecutore: &dyn Esecutore) -> anyhow::Result<()> {
     };
     let stato = &stato["status"];
     if stato["rollback"]["incompatible"].as_bool() != Some(true) {
+        // rollbackQueued è vero anche dopo la scelta dal menu di avvio,
+        // dove bootc rollback non cambia l'ordine di avvio.
+        if stato["rollback"].is_object()
+            && stato["rollbackQueued"].as_bool() == Some(true)
+            && !stato["staged"].is_object()
+        {
+            eprintln!("Ritorno già preparato o scelta dal menu di avvio: uso rpm-ostree rollback.");
+            return esecutore.esegui(Programma::RpmOstree, &["rollback"]);
+        }
         return esecutore.esegui(Programma::Bootc, &["rollback"]);
     }
     if stato["staged"].is_object() {
