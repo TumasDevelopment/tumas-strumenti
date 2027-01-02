@@ -1,5 +1,6 @@
 #include "comandotumas.h"
 #include "modelli.h"
+#include "tastoinvio.h"
 
 #include <QApplication>
 #include <QQmlApplicationEngine>
@@ -9,6 +10,8 @@
 int main(int argc, char *argv[])
 {
     QApplication applicazione(argc, argv);
+    TastoInvio tastoInvio;
+    applicazione.installEventFilter(&tastoInvio);
     QGuiApplication::setDesktopFileName(QStringLiteral("net.tumas.Center"));
     qmlRegisterType<ComandoTumas>("Tumas.Center", 1, 0, "ComandoTumas");
     qmlRegisterType<StatoSistema>("Tumas.Center", 1, 0, "StatoSistema");

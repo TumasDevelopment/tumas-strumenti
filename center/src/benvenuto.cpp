@@ -1,6 +1,7 @@
 #include "comandotumas.h"
 #include "modelli.h"
 #include "statobenvenuto.h"
+#include "tastoinvio.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -11,6 +12,8 @@
 int main(int argc, char *argv[])
 {
     QApplication applicazione(argc, argv);
+    TastoInvio tastoInvio;
+    applicazione.installEventFilter(&tastoInvio);
     QGuiApplication::setDesktopFileName(QStringLiteral("net.tumas.Benvenuto"));
     QCommandLineParser parser;
     parser.addHelpOption();

@@ -43,6 +43,14 @@ qt_add_resources(tst_benvenuto_navigazione "benvenuto" PREFIX "/benvenuto"
 )
 add_test(NAME tst_benvenuto_navigazione COMMAND tst_benvenuto_navigazione)
 
+add_executable(tst_tastoinvio tst_tastoinvio.cpp ../src/tastoinvio.cpp)
+target_include_directories(tst_tastoinvio PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(tst_tastoinvio PRIVATE Qt6::Quick Qt6::Test)
+add_test(NAME tst_tastoinvio COMMAND tst_tastoinvio)
+set_tests_properties(tst_tastoinvio PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic"
+)
+
 add_executable(tst_operazioni tst_operazioni.cpp)
 target_link_libraries(tst_operazioni PRIVATE
     tumas-center-core Qt6::Quick Qt6::Test KF6::Kirigami
