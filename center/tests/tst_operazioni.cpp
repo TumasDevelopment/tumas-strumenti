@@ -62,8 +62,15 @@ class TestOperazioni : public QObject
         QQmlExpression mostra(contesto, vista.finestra, QString("mostraPagina(%1)").arg(idPagina));
         mostra.evaluate();
         QVERIFY2(!mostra.hasError(), qPrintable(mostra.error().toString()));
+        const auto paginaDisponibile = [pagina] {
+            // In Compat, disponibile richiede anche che la coda delle letture sia vuota.
+            const auto disponibile = pagina->property("disponibile");
+            return !disponibile.isValid() || disponibile.toBool();
+        };
         QTRY_VERIFY(pagina->isVisible() && !pagina->property("letturaRichiesta").toBool()
-                    && !vista.comando->occupato());
+                    && !pagina->property("elencoRichiesto").toBool()
+                    && pagina->property("operazione").toString().isEmpty()
+                    && !vista.comando->occupato() && paginaDisponibile());
 
         QQuickItem *pulsante = nullptr;
         if (idPagina == "applicazioni") {
