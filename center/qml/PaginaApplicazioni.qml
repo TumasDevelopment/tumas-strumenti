@@ -76,7 +76,7 @@ Kirigami.ScrollablePage {
         }
     }
 
-    Kirigami.PromptDialog {
+    FinestraConferma {
         id: conferma
         property string azione
         property string idApplicazione

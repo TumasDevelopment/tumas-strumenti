@@ -259,7 +259,7 @@ Kirigami.ScrollablePage {
         wrapMode: Text.Wrap
     }
 
-    Kirigami.PromptDialog {
+    FinestraConferma {
         id: conferma
         objectName: "confermaCompat"
         property string nomeApplicazione
@@ -288,7 +288,7 @@ Kirigami.ScrollablePage {
         ]
     }
 
-    Kirigami.PromptDialog {
+    FinestraConferma {
         id: confermaComponente
         objectName: "confermaComponente"
         property var componente: null

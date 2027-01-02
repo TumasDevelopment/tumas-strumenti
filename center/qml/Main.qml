@@ -29,7 +29,7 @@ Kirigami.ApplicationWindow {
             avvisoChiusura.close()
     }
 
-    Kirigami.PromptDialog {
+    FinestraConferma {
         id: avvisoChiusura
         objectName: "avvisoChiusura"
         title: qsTr("Operazione in corso")

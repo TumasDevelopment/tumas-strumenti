@@ -12,16 +12,19 @@ qt_add_resources(tst_tema "aspetto" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
 target_link_libraries(tst_applicazioni PRIVATE Qt6::Quick KF6::Kirigami)
 qt_add_resources(tst_applicazioni "applicazioni" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
     FILES "${PROJECT_SOURCE_DIR}/qml/PaginaApplicazioni.qml"
+          "${PROJECT_SOURCE_DIR}/qml/FinestraConferma.qml"
 )
 
 target_link_libraries(tst_compat PRIVATE Qt6::Quick KF6::Kirigami)
 qt_add_resources(tst_compat "compat" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
     FILES "${PROJECT_SOURCE_DIR}/qml/PaginaCompat.qml"
+          "${PROJECT_SOURCE_DIR}/qml/FinestraConferma.qml"
 )
 
 target_link_libraries(tst_migra PRIVATE Qt6::Quick KF6::Kirigami)
 qt_add_resources(tst_migra "migra" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
     FILES "${PROJECT_SOURCE_DIR}/qml/PaginaMigra.qml"
+          "${PROJECT_SOURCE_DIR}/qml/FinestraConferma.qml"
 )
 
 target_link_libraries(tst_pc PRIVATE Qt6::Quick KF6::Kirigami)
@@ -32,6 +35,7 @@ qt_add_resources(tst_pc "pc" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
 target_link_libraries(tst_librerie PRIVATE Qt6::Quick KF6::Kirigami)
 qt_add_resources(tst_librerie "librerie" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/qml"
     FILES "${PROJECT_SOURCE_DIR}/qml/PaginaLibrerie.qml"
+          "${PROJECT_SOURCE_DIR}/qml/FinestraConferma.qml"
 )
 
 add_executable(tst_benvenuto_navigazione tst_benvenuto_navigazione.cpp)

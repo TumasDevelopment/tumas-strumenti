@@ -118,7 +118,7 @@ Kirigami.ScrollablePage {
         contentItem: Etichetta { text: messaggio.text }
     }
 
-    Kirigami.PromptDialog {
+    FinestraConferma {
         id: conferma
         objectName: "confermaLibrerie"
         property var argomenti: []

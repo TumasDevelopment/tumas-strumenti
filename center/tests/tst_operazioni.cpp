@@ -43,6 +43,82 @@ class TestOperazioni : public QObject
         }
     };
 
+    static void verificaFocusConferma(const QString &idPagina, const QString &nomeConferma,
+                                      bool disattivaPulsante)
+    {
+        Vista vista;
+        vista.apri(QUrl("qrc:/Main.qml"));
+        QVERIFY(vista.finestra && vista.comando);
+        vista.finestra->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(vista.finestra));
+
+        auto *contesto = qmlContext(vista.finestra);
+        auto *sistema = qobject_cast<QQuickItem *>(contesto->objectForName("sistema"));
+        auto *pagina = qobject_cast<QQuickItem *>(contesto->objectForName(idPagina));
+        QVERIFY(sistema && pagina);
+        QTRY_VERIFY(vista.finestra->activeFocusItem()
+                    && (sistema->hasActiveFocus() || sistema->isAncestorOf(vista.finestra->activeFocusItem())));
+
+        QQmlExpression mostra(contesto, vista.finestra, QString("mostraPagina(%1)").arg(idPagina));
+        mostra.evaluate();
+        QVERIFY2(!mostra.hasError(), qPrintable(mostra.error().toString()));
+        QTRY_VERIFY(pagina->isVisible() && !pagina->property("letturaRichiesta").toBool()
+                    && !vista.comando->occupato());
+
+        QQuickItem *pulsante = nullptr;
+        if (idPagina == "applicazioni") {
+            auto *campo = pagina->findChild<QObject *>("campoId");
+            QVERIFY(campo && campo->setProperty("text", QStringLiteral("org.example.App")));
+            pulsante = pagina->findChild<QQuickItem *>("installaDaId");
+        } else {
+            for (auto *elemento : pagina->findChildren<QQuickItem *>()) {
+                if (elemento->inherits("QQuickButton") && elemento->isVisible()
+                        && elemento->isEnabled() && elemento->activeFocusOnTab()) {
+                    pulsante = elemento;
+                    break;
+                }
+            }
+        }
+        QVERIFY(pulsante && pulsante->isVisible() && pulsante->isEnabled());
+        pulsante->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_COMPARE(vista.finestra->activeFocusItem(), pulsante);
+
+        int numeroConferme = 0;
+        auto *conferma = nomeConferma == "avvisoChiusura" ? vista.avviso : nullptr;
+        for (auto *figlio : pagina->findChildren<QObject *>()) {
+            const auto *meta = figlio->metaObject();
+            if (meta->indexOfProperty("customFooterActions") < 0 || meta->indexOfProperty("opened") < 0)
+                continue;
+            ++numeroConferme;
+            if (figlio->objectName() == nomeConferma)
+                conferma = figlio;
+        }
+        QCOMPARE(numeroConferme, idPagina == "compat" ? 2 : 1);
+        QVERIFY(conferma);
+        QVERIFY(QMetaObject::invokeMethod(conferma, "open"));
+        QTRY_VERIFY(conferma->property("opened").toBool());
+        QVERIFY(!pulsante->hasActiveFocus());
+
+        if (disattivaPulsante) {
+            QVERIFY(QMetaObject::invokeMethod(conferma, "close"));
+            QVERIFY(conferma->property("visible").toBool());
+            pulsante->setEnabled(false);
+            QVERIFY(!pulsante->isEnabled());
+        } else {
+            QTest::keyClick(vista.finestra, Qt::Key_Escape);
+        }
+        QTRY_VERIFY(!conferma->property("visible").toBool());
+
+        if (disattivaPulsante) {
+            auto *attivo = vista.finestra->activeFocusItem();
+            QVERIFY(attivo && attivo->isVisible());
+            QVERIFY(attivo != sistema && !sistema->isAncestorOf(attivo));
+            pulsante->setEnabled(true);
+        }
+        QTRY_COMPARE(vista.finestra->activeFocusItem(), pulsante);
+        QVERIFY(!sistema->hasActiveFocus() && !sistema->isAncestorOf(vista.finestra->activeFocusItem()));
+    }
+
 private slots:
     void initTestCase()
     {
@@ -87,6 +163,31 @@ esac
             const auto percorso = directory_.filePath(QString::fromLatin1(nome));
             QVERIFY(!QFile::exists(percorso) || QFile::remove(percorso));
         }
+    }
+
+    void focusDopoConferma_data()
+    {
+        QTest::addColumn<QString>("idPagina");
+        QTest::addColumn<QString>("nomeConferma");
+        QTest::newRow("aggiornamenti") << QString("aggiornamenti") << QString();
+        QTest::newRow("applicazioni") << QString("applicazioni") << QString();
+        QTest::newRow("compat") << QString("compat") << QString("confermaCompat");
+        QTest::newRow("componente") << QString("compat") << QString("confermaComponente");
+        QTest::newRow("librerie") << QString("librerie") << QString("confermaLibrerie");
+        QTest::newRow("migra") << QString("migra") << QString("confermaCopia");
+        QTest::newRow("avvisoChiusura") << QString("applicazioni") << QString("avvisoChiusura");
+    }
+
+    void focusDopoConferma()
+    {
+        QFETCH(QString, idPagina);
+        QFETCH(QString, nomeConferma);
+        verificaFocusConferma(idPagina, nomeConferma, false);
+    }
+
+    void focusDopoConfermaConPulsanteDisattivato()
+    {
+        verificaFocusConferma(QString("applicazioni"), QString(), true);
     }
 
     void chiusura_data()

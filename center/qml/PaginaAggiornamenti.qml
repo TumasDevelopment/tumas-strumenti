@@ -69,7 +69,7 @@ Kirigami.ScrollablePage {
         }
     }
 
-    Kirigami.PromptDialog {
+    FinestraConferma {
         id: conferma
         property string azione
         readonly property bool aggiorna: azione === "update"

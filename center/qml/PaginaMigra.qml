@@ -223,7 +223,7 @@ Kirigami.ScrollablePage {
         Etichetta { text: istruzioni; visible: text.length > 0 }
     }
 
-    Kirigami.PromptDialog {
+    FinestraConferma {
         id: conferma
         objectName: "confermaCopia"
         title: qsTr("Confermare la copia?")
